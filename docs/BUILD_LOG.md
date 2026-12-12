@@ -42,3 +42,47 @@ AndroidJUnitRunner passed 4 of 4 on the API 36 AOSP emulator with no active defa
 An ADB UI harness verified offline creation, a zero-minute estimate, dashboard updates, force-stop and relaunch with the saved task intact, editing, date and time selection, deadline preservation on deferral, completion, status filtering, sort selection, confirmed deletion and portrait input validation. The emulator initially displayed a System UI unresponsive dialog. The smoke check passed after System UI recovered.
 
 The final APK passed the instrumentation rerun and an offline portrait UI smoke check covering task creation, a nonzero importance value preserved across force-stop and relaunch, and task cancellation.
+
+## Development Order 003 — Platform qualification
+
+Qualification started from accepted commit `e515cb8f829131ce3edcea74674933760e1b2961`. Rebuilt T0 from `d14e14e` in a temporary directory for in-place APK upgrades. The API 31 AOSP x86_64 revision 5 image was checked against the SDK repository digest `58bff3cb182c79bbfe3980fe77b87b51b9f7ad71`. Tests used synthetic task data.
+
+The offline Gradle build assembled both APKs, ran five JVM tests and produced a lint report with zero errors and 15 warnings. AndroidJUnitRunner passed five tests on each of API 31 AOSP, API 36 AOSP, OPPO API 36 and Acer API 35. The added instrumentation asserts SQLite `PRAGMA quick_check` after 250 writes, measures warm repository reads and verifies the installed app lacks INTERNET permission. The JVM suite covers local day boundaries and the Prague daylight-saving gap and overlap.
+
+Two reliability changes were made. A rejected daylight-saving gap now disables Save until the deadline selection is corrected or explicitly cleared. A save request from an editor that has already closed is ignored, complementing the existing in-flight write guard. SQLite schema and app version remain at 1 and 0.2.0, respectively. Completed records survive force-stop. An unsubmitted draft is retained during a configuration change but is ephemeral after a full force-stop.
+
+The v2 signature verified. The debug APK is `app/build/outputs/apk/debug/app-debug.apk` (25,438,158 bytes), SHA-256 `a936951c57d1274ffd98796205c73d8b88d1872103e2536ec8178d58446abcec`.
+
+### Performance baseline
+
+Cold startup is Activity Manager `am start -W` TotalTime after each force-stop. Memory is total process PSS from a `dumpsys meminfo` snapshot after the last launch. The repository measurement is the median of 15 warm observations of 250 task rows, including dispatch and mapping. Emulator and device runs overlapped on the host. Use these as debug-build reference measurements.
+
+| Environment | Cold startup samples (ms) | PSS (KiB) | 250-row read median (ms) |
+| --- | --- | --- | --- |
+| API 31 emulator | 1,328 / 3,364 / 2,203 | 59,778 | 12.83 |
+| API 36 emulator | 2,384 / 3,041 / 2,366 | 64,660 | 13.02 |
+| OPPO Reno2 F | 1,156 / 1,260 / 1,159 | 74,249 | 121.26 |
+| Acer Iconia P10-11 | 2,006 / 1,669 / 1,658 | 96,737 | 62.22 |
+
+The UI harness verifies the expected list response through accessibility snapshots. Frame timing and input-to-render latency lack a standalone measurement.
+
+### Lint and privacy
+
+| Warning sites | Count | Classification |
+| --- | --- | --- |
+| Android Gradle Plugin and Gradle wrapper | 2 | Compatibility |
+| Room plugin, runtime and compiler | 3 | Maintainability |
+| Compose BOM, Activity Compose, Lifecycle ViewModel Compose, Lifecycle Runtime Compose | 4 | Maintainability |
+| AndroidX Test Runner and AndroidX JUnit | 2 | Maintainability |
+| Kotlin Android plugin, Kotlin Compose plugin and coroutines | 3 | Maintainability |
+| Missing explicit launcher icon | 1 | Cosmetic |
+
+The 14 version findings report newer releases. The tested SDK and toolchain combination is retained. The reported warnings identified no actionable security, privacy or functional reliability finding.
+
+The built APK requests only the AndroidX app-scoped receiver permission. The installed backup flag and database exclusions for cloud backup and device transfer passed on all four tested environments. Application source and dependencies showed no telemetry integration. Offline smoke tests verified the disconnected workflow. Real cloud restore, OEM device transfer and network packet capture were outside the measured coverage.
+
+The qualification harness is `tools/qualify_android.py`. For a disposable AVD, run `python tools/qualify_android.py <emulator-serial> <t0-apk> <app-apk> <android-test-apk>`. It sets the test emulator offline, installs and upgrades the app, runs the test APK, and exercises the UI. The `--installed-physical` mode runs the UI portion on an unlocked, offline test install after the separate install and instrumentation steps. It uses synthetic data and leaves the device's network and security settings to the operator.
+
+The UI qualification covered offline cold launch, create and edit, the native keyboard and date/time pickers, all five lifecycle states, deadline retention on deferral, importance and zero minutes, status filtering and sort selection, dashboard counts, cancelled and confirmed deletion, rapid repeat Save, force-stop persistence, overflow rejection and Back. The emulator checks also retained an open draft across a landscape-to-portrait configuration change. T0 contained no Room database, so its upgrade checked installation continuity and first schema creation.
+
+Both physical devices passed the portrait workflow and a landscape dashboard and editor smoke check. The original rotation settings were restored and the test APKs removed. The qualified app remains installed with the synthetic tasks deleted. The OPPO harness resumed after an edit assertion assumed a specific cursor location. The saved edit was present, and the remaining workflow passed.

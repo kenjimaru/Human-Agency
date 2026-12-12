@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.personalsupervisor.domain.Task
 import app.personalsupervisor.domain.TaskDetails
+import app.personalsupervisor.domain.resolveDeadline
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -56,6 +57,7 @@ internal fun TaskEditor(
     var estimate by rememberSaveable(task?.id) { mutableStateOf(details?.estimatedMinutes?.toString().orEmpty()) }
     var deadlineMillis by rememberSaveable(task?.id) { mutableStateOf(details?.deadline?.toEpochMilli()) }
     var error by rememberSaveable(task?.id) { mutableStateOf<String?>(null) }
+    var invalidDeadline by rememberSaveable(task?.id) { mutableStateOf(false) }
     val deadline = deadlineMillis?.let(Instant::ofEpochMilli)
     val context = LocalContext.current
 
@@ -85,25 +87,25 @@ internal fun TaskEditor(
                 DatePickerDialog(context, { _, year, month, day ->
                     TimePickerDialog(context, { _, hour, minute ->
                         val local = LocalDateTime.of(year, month + 1, day, hour, minute)
-                        val offset = zone.rules.getValidOffsets(local).firstOrNull()
-                        if (offset == null) {
-                            error = "That local time does not exist. Choose another time."
-                        } else {
-                            deadlineMillis = local.toInstant(offset).toEpochMilli()
-                            error = null
-                        }
+                        val selected = local.resolveDeadline(zone)
+                        invalidDeadline = selected == null
+                        if (selected != null) deadlineMillis = selected.toEpochMilli()
                     }, initial.hour, initial.minute, DateFormat.is24HourFormat(context)).show()
                 }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
             }) { Text("Choose deadline") }
-            if (deadline != null) {
-                TextButton(enabled = !busy, onClick = { deadlineMillis = null; error = null }) {
+            if (deadline != null || invalidDeadline) {
+                TextButton(enabled = !busy, onClick = { deadlineMillis = null; invalidDeadline = false }) {
                     Text("Clear")
                 }
             }
         }
+        if (invalidDeadline) {
+            Text("That local time does not exist. Choose another time or clear the deadline.",
+                color = MaterialTheme.colorScheme.error)
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy, onClick = {
+            Button(enabled = !busy && !invalidDeadline, onClick = {
                 val duration = estimate.trim()
                 val minutes = duration.toIntOrNull()
                 if (duration.isNotEmpty() && minutes == null) {

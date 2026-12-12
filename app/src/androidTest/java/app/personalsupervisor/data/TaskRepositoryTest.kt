@@ -1,7 +1,11 @@
 package app.personalsupervisor.data
 
+import android.Manifest
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.personalsupervisor.R
@@ -111,7 +115,30 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun checksIntegrityAndMeasuresWarmRepositoryRead(): Unit = runBlocking {
+        val repo = repository()
+        repeat(250) { repo.create(TaskDetails("Qualification fixture ${it + 1}")) }
+        database.openHelper.readableDatabase.query("PRAGMA quick_check").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("ok", cursor.getString(0))
+            assertFalse(cursor.moveToNext())
+        }
+        assertEquals(250, repo.observeTasks().first().size)
+        val samples = List(15) {
+            val start = SystemClock.elapsedRealtimeNanos()
+            val tasks = repo.observeTasks().first()
+            val elapsed = SystemClock.elapsedRealtimeNanos() - start
+            assertEquals(250, tasks.size)
+            elapsed / 1_000.0
+        }.sorted()
+        Log.i("SupervisorQualification", "250-row repository read, median=${samples[7]} us, " +
+            "min=${samples.first()} us, max=${samples.last()} us")
+    }
+
+    @Test
     fun installedApplicationExcludesDatabaseFromBothBackupModes() {
+        assertEquals(PackageManager.PERMISSION_DENIED,
+            context.checkSelfPermission(Manifest.permission.INTERNET))
         assertFalse(context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
         val exclusions = mutableSetOf<Pair<String, String>>()
         context.resources.getXml(R.xml.data_extraction_rules).use { rules ->

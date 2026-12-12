@@ -18,3 +18,17 @@ API 31 is the configured installation floor. Minimum-API runtime behavior and ph
 - The OPPO Reno2 F (API 36) and Acer Iconia P10-11 (API 35) were reachable over ADB and reported the Android lock screen. No test APK was installed on either device.
 - The Samsung Galaxy A33 5G, Xperia XZ3 and Nokia 6.1 Plus were absent from the ADB inventory.
 - The API 36 AOSP x86_64 emulator was available for offline instrumentation and UI testing. Physical layouts, the API 31 floor, and OEM-specific device-to-device backup behavior remain unverified.
+
+## Development Order 003 — qualification on 2026-12-13
+
+| Environment | Result | Coverage or blocker |
+| --- | --- | --- |
+| Samsung Galaxy A33 5G | Unqualified | No ADB transport. |
+| OPPO Reno2 F, LineageOS 23.2 GSI / API 36 | Qualified for tested workflows | T0 installed and launched, upgraded in place, then qualified over USB with no active default network. |
+| AOSP x86_64 emulator / API 31 | Qualified | Offline upgrade, instrumentation and full UI harness in landscape and portrait. |
+| Acer Iconia P10-11, Evolution X GSI / API 35 | Qualified for tested workflows | T0 installed and launched, upgraded in place, then qualified over USB with no active default network. |
+| AOSP x86_64 emulator / API 36 | Regression passed | Offline upgrade, instrumentation and full UI harness in landscape and portrait. |
+| Sony Xperia XZ3 SOV39 | Unqualified | No ADB transport. |
+| Nokia 6.1 Plus | Unqualified | No ADB transport. |
+
+The OPPO and Acer were locked at initial inventory and accessible later in the session. Physical results apply to the observed ROMs and builds. See [build log](BUILD_LOG.md) for functional coverage, measurements and remaining verification limits.

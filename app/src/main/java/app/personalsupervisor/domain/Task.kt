@@ -1,6 +1,7 @@
 package app.personalsupervisor.domain
 
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 
@@ -91,3 +92,7 @@ fun List<Task>.summarize(now: Instant, zone: ZoneId): TaskSummary {
         overdue = overdue,
     )
 }
+
+/** A gap has no instant. For an overlap, choose the earlier occurrence. */
+fun LocalDateTime.resolveDeadline(zone: ZoneId): Instant? =
+    zone.rules.getValidOffsets(this).firstOrNull()?.let { toInstant(it) }

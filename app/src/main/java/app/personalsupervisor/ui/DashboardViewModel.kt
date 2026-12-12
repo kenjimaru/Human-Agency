@@ -57,9 +57,12 @@ class DashboardViewModel(private val repository: TaskRepository) : ViewModel() {
         currentError.value = null
     }
 
-    fun save(id: String?, details: TaskDetails) = write {
-        if (id == null) repository.create(details) else repository.edit(id, details)
-        closeEditor()
+    fun save(id: String?, details: TaskDetails) {
+        if (currentEditor.value != id.orEmpty()) return
+        write {
+            if (id == null) repository.create(details) else repository.edit(id, details)
+            closeEditor()
+        }
     }
 
     fun setStatus(id: String, status: TaskStatus) = write { repository.setStatus(id, status) }

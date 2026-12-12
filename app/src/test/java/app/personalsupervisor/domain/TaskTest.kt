@@ -1,6 +1,7 @@
 package app.personalsupervisor.domain
 
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +61,16 @@ class TaskTest {
         assertEquals(listOf("none", "late", "done", "early"),
             tasks.forDisplay(null, TaskSort.Importance).map { it.id })
         assertEquals(listOf("done"), tasks.forDisplay(TaskStatus.Completed, TaskSort.Deadline).map { it.id })
+    }
+
+    @Test
+    fun rejectsSpringGapAndChoosesEarlierFallOccurrence() {
+        val prague = ZoneId.of("Europe/Prague")
+        assertNull(LocalDateTime.parse("2026-03-29T02:30:00").resolveDeadline(prague))
+        val deadline = LocalDateTime.parse("2026-10-25T02:30:00").resolveDeadline(prague)
+        assertEquals(Instant.parse("2026-10-25T00:30:00Z"), deadline)
+        assertEquals(LocalDateTime.parse("2026-10-24T20:30:00"),
+            deadline?.atZone(ZoneId.of("America/New_York"))?.toLocalDateTime())
     }
 
     private fun task(id: String, deadline: Instant?, importance: Int = 0) = Task(
