@@ -1,0 +1,60 @@
+package app.personalsupervisor.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "tasks")
+internal data class TaskRow(
+    @PrimaryKey val id: String,
+    val title: String,
+    val description: String?,
+    val category: String?,
+    val goalId: String?,
+    val importance: Int,
+    val estimatedMinutes: Int?,
+    val deadline: Long?,
+    val status: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val completedAt: Long?,
+)
+
+@Dao
+internal interface TaskDao {
+    @Query("SELECT * FROM tasks")
+    fun observeAll(): Flow<List<TaskRow>>
+
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun find(id: String): TaskRow?
+
+    @Insert
+    suspend fun insert(task: TaskRow)
+
+    @Update
+    suspend fun update(task: TaskRow)
+
+    @Query("DELETE FROM tasks WHERE id = :id")
+    suspend fun delete(id: String): Int
+}
+
+@Database(entities = [TaskRow::class], version = 1, exportSchema = true)
+internal abstract class TaskDatabase : RoomDatabase() {
+    abstract fun tasks(): TaskDao
+
+    companion object {
+        const val NAME = "supervisor-tasks.db"
+
+        fun open(context: Context, name: String = NAME): TaskDatabase =
+            Room.databaseBuilder(context.applicationContext, TaskDatabase::class.java, name)
+                .build()
+    }
+}

@@ -1,14 +1,29 @@
 # Architecture
 
-T0 uses one Android application module. The launcher in `platform` owns the Activity and edge-to-edge setup. The `ui` package owns Compose, presentation state and the ViewModel. Compose collects the read-only StateFlow with lifecycle awareness.
+The project uses one Android application module with four package boundaries.
 
-| Boundary | Ownership | T0 status |
-| --- | --- | --- |
-| UI | Screens, presentation state and user actions | Startup dashboard |
-| Domain | Business rules, use cases and repository/provider contracts in plain Kotlin | Reserved until there is a business workflow |
-| Data | Repository implementations, Room entities, DAOs and migrations | Reserved until there is data to persist |
-| Platform | Android entry points and adapters for scheduling, notifications and device services | Launcher activity |
+| Boundary | Ownership |
+| --- | --- |
+| UI | Compose dashboard, task list and editor. The ViewModel observes tasks and submits edits through the domain repository. |
+| Domain | Task values, validation, lifecycle, deadline classification, list ordering and the repository contract. Uses plain Kotlin and Java time. |
+| Data | Room database, entity, DAO and repository adapter. Room Flow invalidation refreshes the UI after commits. |
+| Platform | Application-scoped database wiring and Android launcher. |
 
-As workflows arrive, UI will call domain use cases. Data and platform adapters will implement the relevant contracts, and the Android composition root will wire concrete implementations. Domain code will remain independent of Android APIs, storage and provider SDKs. Local storage will be the source of truth for core workflows. A future AI adapter will sit behind a domain contract.
+Room is the source of truth. Edits and status changes use transactions so each mutation reads the latest row and only changes its intended fields. Compose collects ViewModel state with lifecycle awareness. Domain logic accepts an explicit instant and time zone for date calculations.
 
-The T0 source manifest declares no permissions, contains no user records, and disables Android application backup. The dashboard can scroll and limits its content width on larger screens.
+## Task schema
+
+The app-private database `supervisor-tasks.db` starts at schema version 1. Table `tasks` has the following columns.
+
+| SQLite type | Columns |
+| --- | --- |
+| TEXT, required | `id` (UUID primary key), `title`, `status` |
+| TEXT, nullable | `description`, `category`, `goalId` |
+| INTEGER, required | `importance`, `createdAt`, `updatedAt` |
+| INTEGER, nullable | `estimatedMinutes`, `deadline`, `completedAt` |
+
+The repository maps persistent timestamps to UTC epoch milliseconds. Status uses named enum values. Category and goal ID are optional text. An empty estimate becomes null and zero stays zero. Titles are required and importance ranges from 0 to 10.
+
+The exported schema history lives in `app/schemas/`. T0 had no database. Future versions must provide a Room migration, keep all published schema exports and test each supported upgrade path with representative data. A missing migration fails database opening rather than erasing records.
+
+The manifest disables application backup and excludes both credential-protected and device-protected database directories from cloud backup and device transfer on API 31 and up. The app has no Internet permission and uses no telemetry.

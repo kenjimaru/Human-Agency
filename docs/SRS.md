@@ -1,12 +1,13 @@
 # Software requirements
 
-- T0 shall launch a native Android dashboard that shows initialization status.
-- The build shall use Kotlin, Compose, Material 3, AndroidX ViewModel, coroutines and Flow, and Gradle Kotlin DSL.
-- The Android configuration shall use minimum API 31 and compile and target API 36, subject to verification.
-- Core workflows shall be offline-first and independent of root and Google Play Services.
-- Future persistence shall use Room / SQLite. Future deferrable background work shall use WorkManager and authorized notifications shall use the Android notification framework.
-- The architecture shall allow the future AI provider to be replaced. The user shall be able to override AI recommendations.
-- Secrets and real psychological, medical or behavioral records shall stay outside the development repository. Demos and tests shall use fictional data.
-- T0 shall provide a debug APK, local unit tests, engineering documentation and recorded device results or blockers.
+- The native Android app uses Kotlin, Compose, Material 3, AndroidX ViewModel, coroutines and Flow, and Gradle Kotlin DSL. Minimum API is 31 and compile and target API are 36.
+- Core workflows operate offline and independently of root or Google Play Services.
+- Tasks support an automatically assigned stable ID, required title, optional description, category, goal ID, an importance rating from 0 to 10, optional estimated minutes, optional deadline, a lifecycle status, and automatic timestamps for creation, updates and completion.
+- Store task timestamps in UTC and present deadlines and calendar-day counts in device-local time. Preserve the difference between a missing estimate and a zero-minute estimate.
+- Allow users to create, edit, complete, defer, cancel and delete tasks. Retain tasks until explicit deletion and confirm deletion. Deferring preserves the deadline. Derive overdue status for active tasks from the current time and deadline.
+- The dashboard shows pending and locally completed-today counts, upcoming deadlines and overdue tasks. The list supports status filtering and sorting by deadline or importance.
+- Store tasks in an app-private Room database. Exclude databases from cloud backup and device transfer. Keep telemetry, secrets and real psychological, medical or behavioral records out of the app and development fixtures.
+- Deliver a debug APK, local and instrumentation tests, engineering documentation and device results or blockers.
+- Future deferrable work uses WorkManager and authorized notifications use the Android notification framework. Future AI providers remain replaceable and users can override recommendations.
 
-Data models, retention, synchronization, AI provider contracts and feature-level acceptance criteria remain open.
+Development Order 002 supplies the task workflow and schema details that were open in T0. Task status terms and the platform baseline carry the order's wording. No requirements deviations were identified.

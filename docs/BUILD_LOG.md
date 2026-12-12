@@ -28,3 +28,17 @@ See [device matrix](DEVICE_MATRIX.md) for physical-device coverage. The hardware
 The existing emulator profile referenced a missing system image. The SDK Manager transfer stalled, so the official API 36 AOSP x86_64 revision 2 archive was downloaded directly and verified against its SDK repository checksum. Used that image in a fresh temporary AVD with a 2560 × 1600 display.
 
 ADB installed the debug APK successfully. The emulator initially showed a System UI unresponsive dialog after its first boot. After System UI recovered, ADB confirmed no active default network and cold-launched the app. Activity Manager reported `Status: ok` and `LaunchState: COLD`. The app-owned UI hierarchy contained “Personal AI Supervisor,” “Dashboard,” “Dashboard ready,” and the offline startup message. No physical device was modified during testing.
+
+## Development Order 002 — T1
+
+Started from a clean `d14e14e` on `main`. Retained JDK 17, Gradle 8.13, AGP 8.11.1, Kotlin 2.2.0 and SDK 31/36/36. Added Room 2.7.2, KSP 2.2.0-2.0.2 and AndroidX test runner 1.6.2. Room exported schema v1 under `app/schemas/`.
+
+The first compile collided with another Gradle invocation writing the same output directory. Running the build as a single Gradle invocation completed successfully. The final `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --offline` run succeeded. JVM tests passed 4 of 4. Lint reported zero errors and 15 warnings covering dependency upgrades and the launcher icon. The T0 data-extraction warning is resolved.
+
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk` (25,438,158 bytes). SHA-256 is `8a6d3711fefc9a353d6ab0d9526c1d57c85d464d15ff22431f30e165578ddae1`. Build Tools verified the APK Signature Scheme v2 signature. The APK requests only the AndroidX-generated app-private receiver permission.
+
+AndroidJUnitRunner passed 4 of 4 on the API 36 AOSP emulator with no active default network. The suite exercised Room create/read/edit, status changes, deletion, a file-backed database close/reopen, and the installed backup flag and XML policy. No real backup or OEM transfer was performed.
+
+An ADB UI harness verified offline creation, a zero-minute estimate, dashboard updates, force-stop and relaunch with the saved task intact, editing, date and time selection, deadline preservation on deferral, completion, status filtering, sort selection, confirmed deletion and portrait input validation. The emulator initially displayed a System UI unresponsive dialog. The smoke check passed after System UI recovered.
+
+The final APK passed the instrumentation rerun and an offline portrait UI smoke check covering task creation, a nonzero importance value preserved across force-stop and relaunch, and task cancellation.

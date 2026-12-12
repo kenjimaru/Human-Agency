@@ -1,14 +1,14 @@
 # Product requirements
 
-Source: Development Order 001. Detailed product specifications and acceptance criteria remain to be supplied or confirmed.
+Sources: Development Orders 001 and 002. Requirements for later milestones remain open.
 
 The app supports sustainable productivity and improved self-regulation through planning, task assignment, activity monitoring, voice interaction, accountability and adaptive interventions. The user retains control and can override AI recommendations. Intentional recreation and unwanted distraction are distinct.
 
-T0 delivers a minimal dashboard that demonstrates successful initialization.
+T0 delivered the startup dashboard. T1 adds offline task creation, editing, lifecycle changes, deletion, deadlines and a dashboard that tracks pending, recently completed and overdue work.
 
 ## Future scope
 
-- Tasks, deadlines, daily planning and dynamic prioritization.
+- Daily planning and dynamic prioritization.
 - Manual and automatic activity tracking and real-time timers.
 - AI-assigned objectives, scheduled progress inspections and voice reporting.
 - Recreational time budgeting, distraction detection and intervention.

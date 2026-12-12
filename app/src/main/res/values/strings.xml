@@ -1,6 +1,3 @@
 <resources>
     <string name="app_name">Personal AI Supervisor</string>
-    <string name="dashboard_title">Dashboard</string>
-    <string name="dashboard_ready">Dashboard ready</string>
-    <string name="dashboard_description">The app started successfully and is running offline.</string>
 </resources>

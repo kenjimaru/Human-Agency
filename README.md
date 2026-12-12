@@ -1,6 +1,6 @@
 # Personal AI Supervisor
 
-Android-first productivity and life management for sustainable self-regulation. Version 0.1.0 implements the T0 startup dashboard.
+Android-first productivity and life management for sustainable self-regulation. Version 0.2.0 adds offline task management and a dashboard driven by Room. Create or edit tasks, set a deadline and importance, change status, and review overdue or completed work.
 
 ## Build and test
 
@@ -9,7 +9,7 @@ Install JDK 17 and Android SDK Platform 36 with Build Tools 35.0.0. Set `ANDROID
 From PowerShell in the repository root:
 
 ```powershell
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Runtime support starts at Android 12 (API 31). See [device coverage](docs/DEVICE_MATRIX.md) and [build results](docs/BUILD_LOG.md).

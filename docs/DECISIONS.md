@@ -11,3 +11,13 @@ Use packages to separate platform integration and presentation now. Define domai
 ## ADR 003 — Local-first and provider independence
 
 Keep future core data and workflows usable offline. Wire AI through a provider contract when AI work is authorized. Keep provider credentials and private records out of the repository and APK.
+
+## ADR 004 — Task persistence and backup
+
+Use Room 2.7.2 with KSP 2.2.0-2.0.2 and commit the exported version 1 schema. Store UUIDs, status names and UTC epoch-millisecond timestamps. Use explicit migrations for future versions and keep schema history. Exclude database paths from cloud backup and device transfer. [Room migrations](https://developer.android.com/training/data-storage/room/migrating-db-versions) · [Android backup rules](https://developer.android.com/identity/data/autobackup)
+
+## ADR 005 — Task lifecycle and deadline presentation
+
+Keep completed and cancelled tasks in the list and allow explicit status changes. Entering Completed stamps the completion time. Selecting a different status clears the timestamp for that completion. Keep the deadline through every status change. Deferred tasks remain active for deadline classification. A deadline strictly before the current instant is overdue. Today's completion count uses the device calendar day. The dashboard previews up to three tasks per deadline group. The task list exposes the full set.
+
+Use local date and time pickers. Reject times in daylight-saving gaps and resolve ambiguous times to the earlier occurrence. Store the resulting instant so it stays stable across time zone changes.
