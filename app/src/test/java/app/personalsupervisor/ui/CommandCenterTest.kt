@@ -1,0 +1,146 @@
+package app.personalsupervisor.ui
+
+import app.personalsupervisor.data.PlanRevision
+import app.personalsupervisor.domain.ActivityDetails
+import app.personalsupervisor.domain.ActivityRecord
+import app.personalsupervisor.domain.Confidence
+import app.personalsupervisor.domain.Intention
+import app.personalsupervisor.domain.Recording
+import app.personalsupervisor.domain.Task
+import app.personalsupervisor.domain.TaskDetails
+import app.personalsupervisor.domain.TaskStatus
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CommandCenterTest {
+    private val zone = ZoneOffset.UTC
+    private val now = Instant.parse("2026-12-13T10:00:00Z")
+
+    @Test
+    fun emptyDashboardHasNoActiveObjectiveOrRevision() {
+        val state = deriveCommandCenterState(
+            emptyList(), emptyList(), emptyList(), false, 45, now, zone,
+        )
+
+        assertNull(state.active)
+        assertNull(state.revision)
+        assertEquals(0, state.remainingObjectives)
+        assertEquals(0L, state.recordedMs)
+    }
+
+    @Test
+    fun activeRecordIsCarriedIntoCommandCenterState() {
+        val active = ActivityRecord(
+            id = "active",
+            details = ActivityDetails("Focused work", "Education", "task-1", 30, null,
+                Intention.Planned, null, null),
+            start = now.minusSeconds(900).toEpochMilli(),
+            end = null,
+            actual = null,
+            method = Recording.Timer,
+            confidence = Confidence.Measured,
+            active = true,
+            deviceId = "test",
+            created = now.minusSeconds(900).toEpochMilli(),
+            updated = now.toEpochMilli(),
+        )
+
+        val state = deriveCommandCenterState(
+            listOf(task("task-1", TaskStatus.InProgress)),
+            listOf(active),
+            emptyList(),
+            false,
+            45,
+            now,
+            zone,
+        )
+
+        assertEquals(active, state.active)
+        assertEquals(1, state.remainingObjectives)
+    }
+
+    @Test
+    fun acceptedPlanFromAnotherDateIsStale() {
+        val revision = PlanRevision(
+            id = "old",
+            date = "2026-12-12",
+            evaluated = Instant.parse("2026-12-12T09:00:00Z").toEpochMilli(),
+            version = 2,
+            state = "Accepted",
+            payload = "{}",
+        )
+        val stale = isStaleAcceptedPlan(
+            revision,
+            LocalDate.parse("2026-12-13"),
+            Instant.parse("2026-12-13T00:00:00Z"),
+        )
+
+        assertTrue(stale)
+    }
+
+    @Test
+    fun acceptedPlanFromCurrentDayIsNotStale() {
+        val revision = PlanRevision(
+            id = "today",
+            date = "2026-12-13",
+            evaluated = now.toEpochMilli(),
+            version = 2,
+            state = "Accepted",
+            payload = "{}",
+        )
+        val stale = isStaleAcceptedPlan(
+            revision,
+            LocalDate.parse("2026-12-13"),
+            Instant.parse("2026-12-13T00:00:00Z"),
+        )
+
+        assertFalse(stale)
+    }
+
+    @Test
+    fun dailyProgressUsesOverlapFreeRecordedAccounting() {
+        val start = Instant.parse("2026-12-13T09:00:00Z").toEpochMilli()
+        val record = ActivityRecord(
+            id = "record",
+            details = ActivityDetails("Household", "Household responsibilities", null, 30, null,
+                Intention.Unspecified, null, null),
+            start = start,
+            end = Instant.parse("2026-12-13T09:30:00Z").toEpochMilli(),
+            actual = 30 * 60_000L,
+            method = Recording.Manual,
+            confidence = Confidence.Measured,
+            active = false,
+            deviceId = "test",
+            created = start,
+            updated = start,
+        )
+
+        val state = deriveCommandCenterState(
+            listOf(task("task-1", TaskStatus.Completed)),
+            listOf(record),
+            emptyList(),
+            false,
+            45,
+            now,
+            zone,
+        )
+
+        assertEquals(30 * 60_000L, state.recordedMs)
+        assertEquals(30 * 60_000L, state.categoryMs["Household responsibilities"])
+    }
+
+    private fun task(id: String, status: TaskStatus): Task = Task(
+        id,
+        TaskDetails("Synthetic objective", importance = 5),
+        status,
+        Instant.parse("2026-12-12T12:00:00Z"),
+        Instant.parse("2026-12-12T12:00:00Z"),
+        null,
+    )
+}

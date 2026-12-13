@@ -23,3 +23,10 @@ Added offline daily planning with configurable priorities, protected time, prere
 ## Development Order 006A
 
 Added continuous seven-day synthetic planning coverage and a regression for deadline fragments shorter than one minute. Planner v2 skips those fragments without consuming time available to other tasks.
+
+## Development Order 006C
+
+- Added a functional Main Command Center for current objective, next recommendation, operational priorities, daily progress and quick actions.
+- Reused existing activity timer, task summary and planner revision state.
+- Added stale-plan, paused-planner, conflict, uncertainty and protected-period presentation.
+- Added command-center JVM state and accounting coverage.

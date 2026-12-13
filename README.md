@@ -24,3 +24,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Runtime
 ## Development Order 006B
 
 The app now provides Light, Dark and System themes, compact bottom navigation, medium/expanded navigation rails, semantic status indicators and adaptive presentation breakpoints. Theme preference is stored locally outside Room. Existing task, activity and planning workflows remain unchanged.
+
+## Development Order 006C
+
+The Command Center presents the active or accepted objective, planner recommendation, operational priorities, daily progress and quick actions. It reuses existing task, timer and daily-plan workflows and does not change their domain or persistence behavior.

@@ -9,3 +9,4 @@
 | P1 | Order 006A continuous weekly simulation and planner correction | Implemented. See [weekly validation](WEEKLY_PLANNING_VALIDATION.md). |
 | Later | Consider multiple independent work windows and deadline-aware backtracking | Documented limitations. Existing conflicts and explicit alternatives remain available. |
 | P1 | Order 006B visual design system and navigation | Implemented. Shared themes, status indicators, adaptive navigation and reusable presentation components preserve existing workflows. |
+| P1 | Order 006C main command center | Implemented. The dashboard now presents current objective, recommendation, priorities, progress and quick actions from existing state. |

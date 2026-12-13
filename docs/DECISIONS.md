@@ -48,3 +48,7 @@ Planner v2 keeps whole-minute scheduling. A candidate needs at least one whole m
 ## ADR 009 — Material 3 presentation and navigation
 
 Use a shared Material 3 theme and reusable Compose components for headings, status badges, metrics, empty states and warnings. Theme selection is Light, Dark or System and is persisted in app-private SharedPreferences rather than introducing a Room migration. Compact layouts use a bottom navigation bar; medium and expanded layouts use a navigation rail. Destination state and existing ViewModels preserve task, activity, planning and timer state across switches and configuration changes. A `BoxWithConstraints`-based breakpoint adapter reserves space for future multi-panel layouts without implementing one.
+
+## ADR 010 — Command center derivation
+
+Derive command-center cards from existing task summaries, activity records/readings and plan revisions. Keep current objective and next recommendation most prominent. Use accepted plans as commitments and proposed revisions separately. Detect stale accepted plans without replacing or deleting them. Use existing overlap-free allocation for recorded time and categories. Do not assign a universal productivity score or classify unrecorded time as wasted time.

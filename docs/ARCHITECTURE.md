@@ -51,3 +51,9 @@ Work and awake preferences are same-day local windows. Protected commitments can
 ## Presentation
 
 The presentation layer uses one Material 3 theme with reusable Compose components and app-private theme preference storage. `BoxWithConstraints` classifies compact, medium and expanded widths. Existing ViewModels remain the source of workflow state. Primary destinations share one Compose host and switch among the existing dashboard, task list, daily planning, activity history and settings surfaces.
+
+## Development Order 006C command center
+
+The command center is a derived presentation over existing dashboard, activity and planning state. It uses the task repository summary, the live activity record and reading, and saved plan revisions. It does not create a second timer, persist presentation data or execute the planner unless the owner requests recalculation or existing planning workflows generate a revision.
+
+The active timer card reads elapsed duration and confidence from `ActivityViewModel.reading` and `ActivityRecord.timing`. Daily totals use the existing overlap-free activity allocation. The next-action card reads the selected accepted or proposed revision and exposes accept, start, reasoning, alternatives and recalculation actions. Stale accepted plans are identified by date or evaluation age rather than silently replacing the accepted revision.

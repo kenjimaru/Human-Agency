@@ -126,7 +126,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning)
                         destination == AppDestination.Settings ->
                             SettingsContent(content, themeMode)
-                        else -> Dashboard(content, loaded, now, zone, busy, viewModel, activity, records, planning)
+                        else -> CommandCenter(content, loaded, records, now, zone, busy, viewModel, activity, planning)
                     }
                 }
             }

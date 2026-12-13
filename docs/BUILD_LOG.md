@@ -159,3 +159,34 @@ Verification:
 | Galaxy A33 5G | Deferred |
 
 The final debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,387,789 bytes). SHA-256 is `F66824144BFC8425299837CD0D7EB1763E3EA18C07F9561D8168EEEFD581E0F6`. Representative screenshots are in `docs/screenshots/006b-api35-emulator.png` and `docs/screenshots/006b-oppo-api36.png`. These are available for visual inspection but no automated pixel/contrast compliance qualification was performed.
+
+## Development Order 006C — Main Command Center
+
+Replaced the main dashboard's flat task/plan/metric layout with a functional command-center hierarchy: current objective, next recommended action, operational priorities, daily progress and quick actions. The command center derives state from existing task summaries, activity records and plan revisions. It does not create independent timer or plan state and does not change Room schema or planner ranking.
+
+The current objective card shows live timer title, associated task, category, elapsed duration, planned/remaining or overtime state, confidence and deadline. The next-action card distinguishes proposed, accepted and stale plans and provides accept, start, reasoning, alternative, recalculation and daily-plan controls.
+
+Daily progress uses existing overlap-free activity allocation and separately identifies recorded and unrecorded time. Unrecorded time is described as available time rather than wasted time. Recreation consumption is derived from category allocation and the existing recreation budget.
+
+Final verification results:
+
+| Check | Result |
+| --- | --- |
+| JVM suite | 24 tests passed |
+| Debug and Android test APK assembly | Passed |
+| Android lint | Passed with 0 errors; existing dependency/version warnings remain |
+| API 35 AOSP instrumentation | 15 tests passed |
+| OPPO API 36 | Not retried; prior Espresso incompatibility remains outside scope |
+| API 31 emulator | Unavailable |
+| Acer | Unavailable |
+| Galaxy A33 5G | Deferred |
+
+The final debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,505,337 bytes). SHA-256 is `A65B1F210283DFB285EFDFEA88011ADABB60869B2A38456780379610F3B63EB2`. Room remains at schema 3 and no database migration was added.
+
+Representative 006C screenshots:
+
+- `docs/screenshots/006c-empty-command-center.png`
+- `docs/screenshots/006c-dark-command-center.png`
+- `docs/screenshots/006c-landscape-command-center.png`
+
+The screenshots were captured from the API 35 AOSP emulator and visually inspected. Synthetic active-timer, deadline and scheduling-conflict combinations were not injected because no synthetic instrumentation fixture was added for this presentation assignment.

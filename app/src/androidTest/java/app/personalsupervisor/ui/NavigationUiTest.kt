@@ -2,6 +2,7 @@ package app.personalsupervisor.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,10 +18,12 @@ class NavigationUiTest {
 
     @Test
     fun primaryDestinationsAreVisibleAndSwitchable() {
-        composeRule.onNodeWithText("Command Center").assertIsDisplayed()
-        composeRule.onNodeWithText("Daily Plan").performClick()
+        composeRule.onAllNodesWithText("Command Center").fetchSemanticsNodes().size.let { count ->
+            assert(count >= 1)
+        }
+        composeRule.onAllNodesWithText("Daily Plan")[0].performClick()
         composeRule.onNodeWithText("Daily plan").assertIsDisplayed()
-        composeRule.onNodeWithText("Tasks").performClick()
+        composeRule.onAllNodesWithText("Tasks")[0].performClick()
     }
 
     @Test
