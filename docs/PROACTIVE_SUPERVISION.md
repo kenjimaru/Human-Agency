@@ -69,3 +69,14 @@ Orders 007D.2 through 007D.5 must refine these allocations if their eventual sco
 ## Order 007D.2 initial lifecycle work
 
 InterventionLifecycle defines proposed, presented, accepted, modified, declined, dismissed, snoozed, expired, superseded and resolved states. Explicit transitions validate expiration and snooze boundaries, and equivalent repeated transitions are idempotent. This is a preliminary domain component. Room storage, authoritative context, acceptance transactions, persistence, migration and integration remain unimplemented.
+
+
+## Order 007D.2b persistent intervention storage
+
+Room schema 7 adds the interventions table using an additive 6-to-7 auto-migration. The exported schema is app/schemas/app.personalsupervisor.data.TaskDatabase/7.json. The application uses the existing database and backup exclusions. Records hold identifiers, type and trigger, an optional JSON object proposal, equivalence key, policy version, lifecycle timestamps and optional resulting commitment ID. They do not duplicate task, plan or activity records. Callers must avoid placing private notes or full histories in the proposal JSON.
+
+InterventionRepository inserts only Proposed records with valid type, trigger and JSON object. It provides lookup, unresolved query and Flow, resolved query and resolved-history deletion. Proposed, Presented, Snoozed, Accepted and Modified records remain in the unresolved query. Terminal Declined, Dismissed, Expired, Superseded and Resolved records are eligible for history deletion. Transitions run inside a Room transaction and invoke InterventionLifecycle.transition. Snooze and resolution timestamps and optional commitment references persist. Duplicate identifiers are rejected by the primary key. Repeated equivalent transitions retain their original timestamps. Accepted records do not indicate execution completion.
+
+The equivalence key is stored and indexed for later use. This assignment does not enforce equivalence or single-proposal constraints, construct authoritative context, reconcile stale proposals, create commitments or enforce persisted cooldowns. Deleting terminal history removes the associated metadata, so future cooldown and decline enforcement must use retained operational state before exposing deletion. Accepted and modified records remain until resolved. This repository does not initiate notifications or background work.
+
+The API 31 and API 36 instrumentation suites exercised every stored lifecycle state, validation, repeated transitions, close/reopen, deletion and a populated schema 6 migration. Synthetic migration records covered tasks, saved and active activities and timer anchors, accepted plans, recovery history, commitments, checkpoints, reports, policy and notification delivery. Recovery consent is stored in existing preferences and is unaffected by this database migration.

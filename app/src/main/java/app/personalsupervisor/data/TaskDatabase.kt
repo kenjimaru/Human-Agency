@@ -56,11 +56,11 @@ internal interface TaskDao {
     entities = [TaskRow::class, ActivityRow::class, CategoryRow::class, PlanningSettingsRow::class,
         TaskPlanningRow::class, PlanRevision::class, RecoveryHistoryRow::class,
         CommitmentRow::class, ProgressCheckpointRow::class, ProgressReportRow::class,
-        AccountabilityPolicyRow::class, ReminderRow::class],
-    version = 6,
+        AccountabilityPolicyRow::class, ReminderRow::class, InterventionRow::class],
+    version = 7,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3),
-        AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+        AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 internal abstract class TaskDatabase : RoomDatabase() {
     abstract fun tasks(): TaskDao
@@ -70,6 +70,7 @@ internal abstract class TaskDatabase : RoomDatabase() {
     abstract fun accountability(): AccountabilityDao
 
     abstract fun reminders(): ReminderDao
+    abstract fun interventions(): InterventionDao
 
     companion object {
         const val NAME = "supervisor-tasks.db"

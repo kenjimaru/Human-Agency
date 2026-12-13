@@ -148,6 +148,26 @@ class PlanningRepositoryTest {
     }
 
     @Test
+    fun migratesPopulatedVersionSixToSeven() = runBlocking {
+        seedPopulatedSchema(6)
+        val database = open()
+        assertEquals("Migration fixture", RoomTaskRepository(database).observeTasks().first().single().details.title)
+        val active = database.activities().active()
+        assertEquals("live", active?.id)
+        assertEquals(setOf("live", "history"), database.activities().observe().first().map { it.id }.toSet())
+        assertEquals(200L, active?.elapsedAtStart)
+        assertEquals(7, active?.boot)
+        assertEquals("Accepted", database.planning().revisions().first().single().state)
+        assertEquals("recovery", database.recoveryHistory().observe().first().single().id)
+        assertEquals("commit", database.accountability().commitments().first().single().id)
+        assertEquals("point", database.accountability().checkpoints("commit").first().single().id)
+        assertEquals("report", database.accountability().reports("commit").first().single().id)
+        assertEquals("reminder", database.reminders().visible().first().single().id)
+        assertEquals("Level2Structured", database.accountability().policy().first()?.level)
+        assertTrue(database.interventions().unresolved().isEmpty())
+    }
+
+    @Test
     fun migratesVersionThreeAndPreservesExistingDataAndActiveTimer() = runBlocking {
         seedPopulatedSchema(3)
         val database = open()
@@ -188,7 +208,7 @@ class PlanningRepositoryTest {
                 "('live','Live fixture','Education',62000,'Timer','Measured',1,'Planned','fixture',62000,62000,200,7)")
             sql.execSQL("INSERT INTO plan_revisions (id,date,evaluated,version,state,payload) " +
                 "VALUES ('plan','2026-03-28',1000,2,'Accepted','{}')")
-            if (version == 5) {
+            if (version >= 5) {
                 sql.execSQL("INSERT INTO commitments (id,taskId,planRevisionId,objective,status,origin,created,updated) " +
                     "VALUES ('commit','legacy','plan','Synthetic objective','Accepted','Planner',1000,1000)")
                 sql.execSQL("INSERT INTO progress_checkpoints (id,commitmentId,scheduled,purpose,expectedReportType," +
@@ -196,6 +216,18 @@ class PlanningRepositoryTest {
                     "('point','commit',2000,'IntermediateProgress','Progressing',30,'Responded',1000,'report')")
                 sql.execSQL("INSERT INTO progress_reports (id,commitmentId,checkpointId,timestamp,executionStatus) " +
                     "VALUES ('report','commit','point',2200,'Progressing')")
+            }
+            if (version >= 6) {
+                sql.execSQL("INSERT INTO activities (id,title,category,start,end,actual,method,confidence," +
+                    "intention,deviceId,created,updated) VALUES " +
+                    "('history','Saved fixture','Education',1000,2000,1000,'Manual','Estimated','Planned','fixture',1000,2000)")
+                sql.execSQL("INSERT INTO recovery_history (id,timestamp,reason,title,strategy,status,activityStarted) " +
+                    "VALUES ('recovery',1000,'Other','Fixture','Clarify','Accepted',0)")
+                sql.execSQL("INSERT INTO reminder_delivery (id,subject,commitmentId,purpose,due,expires,followUp,state,updated,hidden) " +
+                    "VALUES ('reminder','subject','commit','IntermediateProgress',2000,3000,0,'Posted',2000,0)")
+                sql.execSQL("INSERT INTO accountability_policy (id,assistanceEnabled,level,preferredCheckpointFrequencyMinutes," +
+                    "responseWindowMinutes,maximumReminderFrequencyMinutes,permittedStartHour,permittedEndHour," +
+                    "quietStartHour,quietEndHour,preferredDirectness) VALUES (1,1,'Level2Structured',60,30,120,7,22,22,7,2)")
             }
             sql.version = version
         }

@@ -11,6 +11,7 @@ import app.personalsupervisor.data.RoomActivityRepository
 import app.personalsupervisor.data.RoomTaskRepository
 import app.personalsupervisor.data.RecoveryHistoryRepository
 import app.personalsupervisor.data.AccountabilityRepository
+import app.personalsupervisor.data.InterventionRepository
 import app.personalsupervisor.data.TaskDatabase
 import app.personalsupervisor.domain.ActivityClock
 import app.personalsupervisor.domain.Reading
@@ -96,5 +97,6 @@ class SupervisorApplication : Application() {
     internal val planning by lazy { PlanningRepository(database) }
     internal val activities by lazy { RoomActivityRepository(database, clock) { installationId } }
     internal val recoveryHistory by lazy { RecoveryHistoryRepository(database) }
+    internal val interventions by lazy { InterventionRepository(database) }
     internal val accountability by lazy { AccountabilityRepository(database, Clock.systemUTC()) }
 }

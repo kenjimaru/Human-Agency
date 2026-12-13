@@ -91,3 +91,8 @@ Extended the supervision domain with delegated authority and context-sensitive i
 ## Order 007D.1-R2 verification
 
 A candidate must remain permitted throughout its work window. Duration rounds up to whole minutes for capacity checks. Blocks with the same start and task are ordered by end, reason and title. Caller contracts and subsequent integration acceptance requirements are documented in PROACTIVE_SUPERVISION.md.
+
+
+## Order 007D.2b
+
+Added schema 7 intervention storage and transactional lifecycle updates. See docs/PROACTIVE_SUPERVISION.md for validation, retention and remaining integration work.

@@ -105,3 +105,8 @@ Added a clock-injected proactive supervision domain evaluator. Integration and p
 ## Order 007D.1-R1
 
 Extended the supervision domain with delegated authority and context-sensitive intervention decisions. See docs/PROACTIVE_SUPERVISION.md for traceability and limitations.
+
+
+## Order 007D.2b
+
+Added schema 7 intervention storage and transactional lifecycle updates. See docs/PROACTIVE_SUPERVISION.md for validation, retention and remaining integration work.

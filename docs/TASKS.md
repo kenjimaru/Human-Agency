@@ -36,3 +36,8 @@ Extended the supervision domain with delegated authority and context-sensitive i
 ## Order 007D.1-R2
 
 Pure-domain safeguard verification is recorded in PROACTIVE_SUPERVISION.md. Caller integration and persistence remain future assignment requirements.
+
+
+## Order 007D.2b
+
+Added schema 7 intervention storage and transactional lifecycle updates. See docs/PROACTIVE_SUPERVISION.md for validation, retention and remaining integration work.

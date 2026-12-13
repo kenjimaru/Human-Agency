@@ -90,3 +90,8 @@ Extended the supervision domain with delegated authority and context-sensitive i
 ## Order 007D.1-R2
 
 Verified supervision safeguards and corrected quiet-hour overlap, fractional-minute capacity and deterministic work-block ordering.
+
+
+## Order 007D.2b
+
+Added schema 7 intervention storage and transactional lifecycle updates. See docs/PROACTIVE_SUPERVISION.md for validation, retention and remaining integration work.

@@ -403,3 +403,10 @@ The command gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ## Order 007D.2 initial lifecycle increment
 
 The offline Gradle JVM suite, debug assembly and lint succeeded. JVM 89 tests passed and lint reported 0 errors and 22 warnings. Persistent records, context construction, schema migration, acceptance transaction and instrumentation remain outstanding.
+
+
+## Order 007D.2b intervention persistence
+
+The offline command gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug passed. JVM tests 89 passed, debug and Android test APKs assembled, and lint reported 0 errors and 22 warnings. A later test-only update was rebuilt with :app:assembleDebugAndroidTest :app:lintDebug --offline.
+
+On API 31 emulator-5582 and API 36 emulator-5580, adb shell am instrument -w -r -e class app.personalsupervisor.data.InterventionRepositoryTest,app.personalsupervisor.data.PlanningRepositoryTest app.personalsupervisor.test/androidx.test.runner.AndroidJUnitRunner reported 9 tests passed on each. Both included populated schema 6-to-7 migration and lifecycle persistence. Existing physical devices remained locked; Galaxy A33 5G stays deferred. Debug APK signature verified using APK Signature Scheme v2. APK size 33,438,489 bytes and SHA-256 CEAA8157121E4CC01F3A062AC14258657A4A7F072D67860CE0535E55B43C7E85.
