@@ -2,6 +2,7 @@ package app.personalsupervisor.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -52,8 +57,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private val lightColors = lightColorScheme(primary = Color(0xFF176352))
-private val darkColors = darkColorScheme(primary = Color(0xFFA0D7BF))
+private enum class AppDestination(val label: String) {
+    CommandCenter("Command Center"),
+    DailyPlan("Daily Plan"),
+    Tasks("Tasks"),
+    ActivityHistory("Activity History"),
+    Settings("Settings"),
+}
 
 @Composable
 internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel, planning: PlanningViewModel) {
@@ -71,32 +81,69 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     val now by viewModel.now.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
 
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColors else lightColors) {
-        Scaffold { insets ->
-            Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
-                val content = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp)
-                val loaded = tasks
-                val editing = editor
-                when {
-                    activityEditor != null -> ActivityForm(content, activity, checkNotNull(activityEditor),
-                        loaded.orEmpty(), categories, zone)
-                    activityHistory -> ActivityHistory(content, activity, records, loaded.orEmpty(), categories, zone)
-                    planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
-                        zone, checkNotNull(planningRoute), categories)
-                    editing != null && loaded != null -> {
-                        BackHandler { if (!busy) viewModel.closeEditor() }
-                        val task = loaded.firstOrNull { it.id == editing }
-                        if (editing.isEmpty() || task != null) {
-                            TaskEditor(content, task, zone, busy, viewModel::closeEditor, viewModel::save)
-                        } else {
-                            TextButton(onClick = viewModel::closeEditor) { Text("Task unavailable. Return to dashboard") }
+    val themeMode = rememberThemeMode()
+    var destination by rememberSaveable { mutableStateOf(AppDestination.CommandCenter) }
+    fun navigate(next: AppDestination) {
+        destination = next
+        activity.history.value = next == AppDestination.ActivityHistory
+        activity.editor.value = null
+        planning.route.value = null
+        viewModel.closeEditor()
+    }
+
+    SupervisorTheme(themeMode.value) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val layout = adaptiveLayout(maxWidth.value)
+            val content = Modifier.widthIn(max = if (layout == AdaptiveLayout.Expanded) 1120.dp else 720.dp)
+                .fillMaxWidth().padding(horizontal = 16.dp)
+            val contentHost: @Composable (Modifier) -> Unit = { hostModifier ->
+                Box(hostModifier, contentAlignment = Alignment.TopCenter) {
+                    val loaded = tasks
+                    val editing = editor
+                    when {
+                        activityEditor != null -> ActivityForm(content, activity, checkNotNull(activityEditor),
+                            loaded.orEmpty(), categories, zone)
+                        activityHistory ->
+                            ActivityHistory(content, activity, records, loaded.orEmpty(), categories, zone)
+                        planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
+                            zone, checkNotNull(planningRoute), categories)
+                        editing != null && loaded != null -> {
+                            BackHandler { if (!busy) viewModel.closeEditor() }
+                            val task = loaded.firstOrNull { it.id == editing }
+                            if (editing.isEmpty() || task != null) {
+                                TaskEditor(content, task, zone, busy, viewModel::closeEditor, viewModel::save)
+                            } else {
+                                TextButton(onClick = viewModel::closeEditor) { Text("Task unavailable. Return to dashboard") }
+                            }
                         }
+                        loaded == null -> Text(
+                            if (error == null) "Loading tasks…" else "Tasks unavailable",
+                            modifier = Modifier.padding(24.dp),
+                        )
+                        destination == AppDestination.DailyPlan ->
+                            PlanningContent(content, planning, activity, loaded.orEmpty(), zone, "plan", categories)
+                        destination == AppDestination.Tasks ->
+                            TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning)
+                        destination == AppDestination.Settings ->
+                            SettingsContent(content, themeMode)
+                        else -> Dashboard(content, loaded, now, zone, busy, viewModel, activity, records, planning)
                     }
-                    loaded == null -> Text(
-                        if (error == null) "Loading tasks…" else "Tasks unavailable",
-                        modifier = Modifier.padding(24.dp),
-                    )
-                    else -> Dashboard(content, loaded, now, zone, busy, viewModel, activity, records, planning)
+                }
+            }
+
+            BackHandler(enabled = destination != AppDestination.CommandCenter && activityEditor == null &&
+                editor == null && planningRoute == null) {
+                navigate(AppDestination.CommandCenter)
+            }
+
+            if (layout == AdaptiveLayout.Compact) {
+                Scaffold(bottomBar = { PrimaryNavigation(destination, layout, ::navigate) }) { insets ->
+                    contentHost(Modifier.fillMaxSize().padding(insets))
+                }
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    PrimaryNavigation(destination, layout, ::navigate)
+                    Scaffold { insets -> contentHost(Modifier.weight(1f).fillMaxSize().padding(insets)) }
                 }
             }
         }
@@ -181,11 +228,133 @@ private fun Dashboard(
 }
 
 @Composable
+private fun TaskListContent(
+    modifier: Modifier,
+    tasks: List<Task>,
+    now: Instant,
+    zone: ZoneId,
+    busy: Boolean,
+    viewModel: DashboardViewModel,
+    activity: ActivityViewModel,
+    records: List<ActivityRecord>,
+    planning: PlanningViewModel,
+) {
+    var filter by rememberSaveable { mutableStateOf<TaskStatus?>(null) }
+    var sort by rememberSaveable { mutableStateOf(TaskSort.Deadline) }
+    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val visible = tasks.forDisplay(filter, sort)
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Heading("Tasks")
+                Button(onClick = { viewModel.openEditor() }, enabled = !busy) { Text("New task") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Options(filter?.label ?: "All statuses", listOf(null) + TaskStatus.entries,
+                        { it?.label ?: "All statuses" }, { filter = it }, Modifier.weight(1f))
+                    Options("Sort by ${sort.label}", TaskSort.entries, { it.label },
+                        { sort = it }, Modifier.weight(1f))
+                }
+            }
+        }
+        if (visible.isEmpty()) {
+            item {
+                EmptyState(
+                    "No matching tasks",
+                    if (tasks.isEmpty()) "Create a task to begin." else "Try another status filter.",
+                )
+            }
+        }
+        items(visible, key = { it.id }) { task ->
+            val worked = records.filter { it.details.taskId == task.id }
+                .allocationBetween(Long.MIN_VALUE, Long.MAX_VALUE).values.sum()
+            TaskCard(task, now, zone, busy, viewModel, { deleteId = task.id },
+                { activity.start(task) }, worked, { planning.openTask(task) })
+        }
+        item { Box(Modifier.padding(bottom = 16.dp)) }
+    }
+    tasks.firstOrNull { it.id == deleteId }?.let { task ->
+        AlertDialog(
+            onDismissRequest = { deleteId = null },
+            title = { Text("Delete task?") },
+            text = { Text("“${task.details.title}” and its history will be permanently deleted.") },
+            dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Keep task") } },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    viewModel.delete(task.id)
+                    deleteId = null
+                }) { Text("Delete task") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsContent(
+    modifier: Modifier,
+    themeMode: androidx.compose.runtime.MutableState<ThemeMode>,
+) {
+    Column(modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Heading("Settings")
+        Text("Appearance", style = MaterialTheme.typography.titleMedium)
+        ThemeMode.entries.forEach { mode ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.RadioButton(
+                    selected = themeMode.value == mode,
+                    onClick = { themeMode.value = mode },
+                )
+                Text(mode.label)
+            }
+        }
+        Text("Theme preference is stored on this device.")
+    }
+}
+
+@Composable
+private fun PrimaryNavigation(
+    destination: AppDestination,
+    layout: AdaptiveLayout,
+    onNavigate: (AppDestination) -> Unit,
+) {
+    val items = AppDestination.entries
+    val labels = items.associateWith { it.label }
+    if (layout == AdaptiveLayout.Compact) {
+        NavigationBar {
+            items.forEach { item ->
+                NavigationBarItem(
+                    selected = destination == item,
+                    onClick = { onNavigate(item) },
+                    icon = { Text(item.label.take(1), style = MaterialTheme.typography.labelLarge) },
+                    label = { Text(labels.getValue(item), maxLines = 1) },
+                )
+            }
+        }
+    } else {
+        NavigationRail {
+            items.forEach { item ->
+                NavigationRailItem(
+                    selected = destination == item,
+                    onClick = { onNavigate(item) },
+                    icon = { Text(item.label.take(1), style = MaterialTheme.typography.titleMedium) },
+                    label = { Text(item.label) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun Summary(summary: TaskSummary, zone: ZoneId) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Pending tasks: ${summary.pendingCount}")
-            Text("Completed today: ${summary.completedToday}")
+            SectionHeading("Task summary")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricDisplay("Pending", summary.pendingCount.toString(), Modifier.weight(1f))
+                MetricDisplay("Completed today", summary.completedToday.toString(), Modifier.weight(1f))
+            }
             DeadlinePreview("Overdue tasks", summary.overdue, zone)
             DeadlinePreview("Upcoming deadlines", summary.upcoming, zone)
         }
@@ -228,7 +397,14 @@ private fun TaskCard(
             if (worked > 0) Text("Recorded time ${durationText(worked)}")
             TextButton(onClick = onPlan) { Text("Task planning") }
             TextButton(onClick = onStart) { Text("Start activity for task") }
-            if (task.isOverdue(now)) Text("Overdue", color = MaterialTheme.colorScheme.error)
+            val status = when {
+                task.isOverdue(now) -> StatusKind.Overdue
+                task.status == TaskStatus.Completed -> StatusKind.Completed
+                task.status == TaskStatus.InProgress -> StatusKind.Active
+                task.status == TaskStatus.Deferred -> StatusKind.Pending
+                else -> StatusKind.Pending
+            }
+            StatusIndicator(status)
             Options(task.status.label, TaskStatus.entries, { it.label },
                 { viewModel.setStatus(task.id, it) }, enabled = !busy)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

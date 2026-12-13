@@ -1,6 +1,6 @@
 # Personal AI Supervisor
 
-Android-first productivity and life management for sustainable self-regulation. Version 0.2.0 adds offline task management and a dashboard driven by Room. Create or edit tasks, set a deadline and importance, change status, and review overdue or completed work.
+Android-first productivity and life management for sustainable self-regulation. Version 0.4.0 provides offline task management, activity tracking and daily planning with a Material 3 design system and adaptive primary navigation.
 
 ## Build and test
 
@@ -20,3 +20,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Runtime
 - [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/DECISIONS.md)
 - [Roadmap](docs/ROADMAP.md) and [backlog](docs/TASKS.md)
 - [Engineering instructions](AGENTS.md) and [changelog](CHANGELOG.md)
+
+## Development Order 006B
+
+The app now provides Light, Dark and System themes, compact bottom navigation, medium/expanded navigation rails, semantic status indicators and adaptive presentation breakpoints. Theme preference is stored locally outside Room. Existing task, activity and planning workflows remain unchanged.

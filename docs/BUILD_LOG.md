@@ -137,3 +137,25 @@ Validated a continuous seven-day synthetic fixture with fixed clocks and carried
 The final `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline` run passed. All 19 JVM tests passed. Lint reported zero errors and the same 15 existing warnings. The debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,281,822 bytes). The Android test APK also built successfully.
 
 An API 36 AOSP emulator ran `PlanningRepositoryTest` through AndroidJUnitRunner. All 3 tests passed, including the accepted revision and payload preservation check. Order 006A changed planner logic and the version label on newly generated proposals. Room remains on schema 3.
+
+## Development Order 006B — Visual design system and navigation
+
+Started from accepted commit `029fe5a33da59d5d4d479cc60254487da5192780`. The application remains on Room schema 3, planner v2 and application version 0.4.0. Added a shared Material 3 theme, reusable headings, status indicators, metrics, empty states and warning notices. SharedPreferences stores Light, Dark or System theme preference without a database migration.
+
+Primary destinations are Command Center, Daily Plan, Tasks, Activity History and Settings. A `BoxWithConstraints` layout adapter uses compact bottom navigation and medium/expanded navigation rails. Existing dashboard, task, activity and planning screens and ViewModels remain the workflow source. Navigation and Back behavior are implemented around the existing route overlays.
+
+Verification:
+
+| Check | Result |
+| --- | --- |
+| JVM suite | 19 tests passed |
+| Debug APK assembly | Passed |
+| Android test APK assembly | Passed |
+| Android lint | Passed with 0 errors; existing dependency/version warnings remain |
+| Instrumentation on API 35 AOSP emulator | 15 tests passed |
+| Instrumentation on OPPO API 36 | 13 repository tests passed; the 2 Compose UI tests could not run because the vendor Android build lacks `android.hardware.input.InputManager.getInstance()` used by the installed Espresso runtime |
+| API 31 emulator | Unavailable |
+| Acer | Unavailable |
+| Galaxy A33 5G | Deferred |
+
+The final debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,387,789 bytes). SHA-256 is `F66824144BFC8425299837CD0D7EB1763E3EA18C07F9561D8168EEEFD581E0F6`. Representative screenshots are in `docs/screenshots/006b-api35-emulator.png` and `docs/screenshots/006b-oppo-api36.png`. These are available for visual inspection but no automated pixel/contrast compliance qualification was performed.

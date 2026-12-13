@@ -155,6 +155,14 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                 if (current != null && plan != null) {
                     Text("${current.date} · ${current.state} · planner v${current.version}",
                         style = MaterialTheme.typography.titleMedium)
+                    StatusIndicator(
+                        when (current.state) {
+                            "Accepted" -> StatusKind.Accepted
+                            "Completed" -> StatusKind.Completed
+                            "Stale" -> StatusKind.Stale
+                            else -> StatusKind.Proposed
+                        }
+                    )
                     Text("${plan.available} min available · ${plan.recorded} min recorded · " +
                         "${plan.unrecorded} min unrecorded · ${plan.recreation} min recreation recorded")
                     plan.categoryMinutes.forEach { (category, minutes) -> Text("$category · $minutes min recorded") }
@@ -190,14 +198,19 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                     }
                     if (plan.uncertainty.isNotEmpty()) {
                         Text("Uncertainty", style = MaterialTheme.typography.titleMedium)
-                        plan.uncertainty.forEach { Text(it) }
+                        StatusIndicator(StatusKind.Uncertain)
+                        plan.uncertainty.forEach { WarningNotice(it) }
                     }
                     if (plan.issues.isNotEmpty()) {
                         Text("Conflicts and unscheduled work", style = MaterialTheme.typography.titleMedium)
-                        plan.issues.forEach { Text("${it.task} · ${it.reason}") }
+                        StatusIndicator(StatusKind.Conflict)
+                        plan.issues.forEach { WarningNotice("${it.task} · ${it.reason}") }
                     }
                     Text("Schedule", style = MaterialTheme.typography.titleMedium)
                     plan.blocks.forEach { block ->
+                        if (block.kind in listOf(BlockKind.Sleep, BlockKind.Commitment, BlockKind.Recovery)) {
+                            StatusIndicator(StatusKind.Protected)
+                        }
                         Text("${block.window.start.localText(plan.zone)} · ${block.title} · ${block.window.minutes} min")
                     }
                     if (plan.observedActivities.isNotEmpty()) {

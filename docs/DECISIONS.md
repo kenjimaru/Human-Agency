@@ -44,3 +44,7 @@ A demanding school task can outrank a higher-interest project because of deadlin
 ## ADR 008 — Skip unusable deadline fragments
 
 Planner v2 keeps whole-minute scheduling. A candidate needs at least one whole minute within the current slot and its deadline before it can consume the cursor. An unusable fragment leaves the time available to subsequent candidates and the affected objective visible in conflicts. This preserves existing revision payloads and leaves the greedy ranking model in place.
+
+## ADR 009 — Material 3 presentation and navigation
+
+Use a shared Material 3 theme and reusable Compose components for headings, status badges, metrics, empty states and warnings. Theme selection is Light, Dark or System and is persisted in app-private SharedPreferences rather than introducing a Room migration. Compact layouts use a bottom navigation bar; medium and expanded layouts use a navigation rail. Destination state and existing ViewModels preserve task, activity, planning and timer state across switches and configuration changes. A `BoxWithConstraints`-based breakpoint adapter reserves space for future multi-panel layouts without implementing one.
