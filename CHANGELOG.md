@@ -30,3 +30,10 @@ Added continuous seven-day synthetic planning coverage and a regression for dead
 - Reused existing activity timer, task summary and planner revision state.
 - Added stale-plan, paused-planner, conflict, uncertainty and protected-period presentation.
 - Added command-center JVM state and accounting coverage.
+
+## Development Order 006D
+
+- Added an integrated Daily Plan timeline with planned and actual tracks.
+- Added date navigation, plan-revision selection and live active-timer context.
+- Added overlap-safe daily comparison metrics and uncertainty labels.
+- Added range-only activity queries, deterministic timeline tests and synthetic visual fixtures.

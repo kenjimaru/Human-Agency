@@ -28,3 +28,7 @@ The app now provides Light, Dark and System themes, compact bottom navigation, m
 ## Development Order 006C
 
 The Command Center presents the active or accepted objective, planner recommendation, operational priorities, daily progress and quick actions. It reuses existing task, timer and daily-plan workflows and does not change their domain or persistence behavior.
+
+## Development Order 006D
+
+The Daily Plan destination includes an integrated timeline with separate planned and actual tracks, date navigation, live active-timer context, plan revision selection and daily comparison metrics. Timeline records are queried for the selected local day only and no second activity or timer source is created.

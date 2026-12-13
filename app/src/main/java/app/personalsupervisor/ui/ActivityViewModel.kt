@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.personalsupervisor.domain.*
 import java.util.UUID
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -36,6 +38,18 @@ internal class ActivityViewModel(
     val history = MutableStateFlow(false)
     val busy = MutableStateFlow(false)
     val overlap = MutableStateFlow<(suspend (Boolean) -> Unit)?>(null)
+    private val timelineRange = MutableStateFlow<Pair<Long, Long>?>(null)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val timelineRecords = timelineRange.flatMapLatest { range ->
+        if (range == null) flowOf(emptyList())
+        else repository.observeRange(range.first, range.second)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+
+    fun selectTimelineDate(date: LocalDate, zone: ZoneId) {
+        val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        timelineRange.value = from to to
+    }
 
     fun start(task: Task? = null, plannedMinutes: Int? = null) {
         if (records.value.any { it.active }) {

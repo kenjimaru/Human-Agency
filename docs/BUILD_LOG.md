@@ -190,3 +190,37 @@ Representative 006C screenshots:
 - `docs/screenshots/006c-landscape-command-center.png`
 
 The screenshots were captured from the API 35 AOSP emulator and visually inspected. Synthetic active-timer, deadline and scheduling-conflict combinations were not injected because no synthetic instrumentation fixture was added for this presentation assignment.
+
+## Development Order 006D — Integrated Daily Timeline
+
+The Daily Plan destination now contains an integrated timeline derived from saved plan revisions and range-queried activity records. It provides previous/today/next date navigation, explicit plan revision selection, a current-time indicator, live active-timer duration/confidence, planned and actual tracks, overlap-safe comparison metrics and local timezone-day clipping.
+
+Room remains at schema 3. `ActivityDao.observeRange` and `ActivityViewModel.timelineRecords` restrict timeline data to the selected local-day bounds plus the active slot. The complete activity history remains separate. The timeline model is testable outside Compose and does not recalculate the complete history every second.
+
+Verification:
+
+| Check | Result |
+| --- | --- |
+| JVM suite | 32 tests passed |
+| Debug and Android test APK assembly | Passed |
+| Android lint | Passed with 0 errors; existing dependency/version warnings remain |
+| API 35 AOSP instrumentation | 19 tests passed |
+| Dense 1,000-record range query | 33 ms, 9 intersecting records returned |
+| OPPO API 36 | Not retried; prior Espresso incompatibility remains outside scope |
+| API 31 emulator | Unavailable |
+| Acer | Unavailable |
+| Galaxy A33 5G | Deferred |
+
+Representative screenshots:
+
+- `docs/screenshots/006d-empty-timeline.png`
+- `docs/screenshots/006d-populated-timeline.png`
+- `docs/screenshots/006d-dark-timeline.png`
+
+The screenshots were captured by binary-safe `adb pull` and visually inspected. The populated fixture contained an accepted synthetic plan, active synthetic timer, overlapping synthetic activity and uncertain timing. It is not personal information.
+
+Final 006D APK:
+
+- Location: `app/build/outputs/apk/debug/app-debug.apk`
+- Size: 26,589,189 bytes
+- SHA-256: `6365E6F6B91C5156BBC3200860651CAA2312F92C22392BC62EF7A171D3470E15`

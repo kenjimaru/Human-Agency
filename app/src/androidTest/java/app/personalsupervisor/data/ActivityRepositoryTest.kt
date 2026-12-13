@@ -123,6 +123,34 @@ class ActivityRepositoryTest {
     }
 
     @Test
+    fun rangeQueryReturnsOnlyIntersectingOrActiveRecords() = runBlocking {
+        val repo = repository(open())
+        repo.save(null, details, 1_000, 2_000, 1_000, false, "before")
+        repo.save(null, details, 10_000, 12_000, 2_000, false, "inside")
+        repo.save(null, details, 20_000, 21_000, 1_000, false, "after")
+        val ranged = repo.observeRange(9_000, 13_000).first()
+        assertEquals(listOf("inside"), ranged.map { it.id })
+        repo.start(details, "active")
+        val withActive = repo.observeRange(30_000, 31_000).first()
+        assertEquals("active", withActive.single().id)
+    }
+
+    @Test
+    fun denseTimelineRangeQueryIsBounded() = runBlocking {
+        val db = open()
+        val repo = repository(db)
+        repeat(1_000) { index ->
+            val start = 1_000L + index * 60_000L
+            repo.save(null, details, start, start + 30_000L, 30_000L, false, "dense-$index")
+        }
+        val started = System.nanoTime()
+        val records = repo.observeRange(500_000L, 1_000_000L).first()
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        println("DenseTimelineRangeQueryMs=$elapsedMs records=${records.size}")
+        assertTrue(records.size <= 9)
+    }
+
+    @Test
     fun installedActivityTrackerHasNoSensitivePermissions() {
         for (permission in listOf(Manifest.permission.INTERNET, Manifest.permission.RECORD_AUDIO,
             Manifest.permission.PACKAGE_USAGE_STATS, Manifest.permission.SCHEDULE_EXACT_ALARM)) {

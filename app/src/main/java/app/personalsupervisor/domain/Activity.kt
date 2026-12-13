@@ -88,6 +88,7 @@ internal fun List<ActivityRecord>.allocationBetween(start: Long, end: Long): Map
 
 internal interface ActivityRepository {
     fun observe(): kotlinx.coroutines.flow.Flow<List<ActivityRecord>>
+    fun observeRange(from: Long, to: Long): kotlinx.coroutines.flow.Flow<List<ActivityRecord>>
     suspend fun start(details: ActivityDetails, requestedId: String)
     suspend fun stop(id: String, acceptOverlap: Boolean)
     suspend fun cancel(id: String)

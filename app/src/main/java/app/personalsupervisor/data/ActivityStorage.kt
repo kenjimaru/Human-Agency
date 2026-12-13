@@ -45,6 +45,9 @@ internal interface ActivityDao {
     @Query("SELECT * FROM activities ORDER BY start DESC, id")
     fun observe(): Flow<List<ActivityRow>>
 
+    @Query("SELECT * FROM activities WHERE (activeSlot = 1) OR (end IS NOT NULL AND end > :from AND start < :to) OR (end IS NULL AND activeSlot IS NULL AND start < :to)")
+    fun observeRange(from: Long, to: Long): Flow<List<ActivityRow>>
+
     @Query("SELECT * FROM activities WHERE end > :from AND start < :to AND actual > 0")
     suspend fun forPlanningDay(from: Long, to: Long): List<ActivityRow>
 
@@ -98,6 +101,8 @@ internal class RoomActivityRepository(
 ) : ActivityRepository {
     private val dao = database.activities()
     override fun observe() = dao.observe().map { rows -> rows.map(ActivityRow::record) }
+    override fun observeRange(from: Long, to: Long) =
+        dao.observeRange(from, to).map { rows -> rows.map(ActivityRow::record) }
     override fun categories() = dao.categories().map { rows ->
         rows.map { ActivityCategory(it.original, it.label) }
     }

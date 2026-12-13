@@ -57,3 +57,11 @@ The presentation layer uses one Material 3 theme with reusable Compose component
 The command center is a derived presentation over existing dashboard, activity and planning state. It uses the task repository summary, the live activity record and reading, and saved plan revisions. It does not create a second timer, persist presentation data or execute the planner unless the owner requests recalculation or existing planning workflows generate a revision.
 
 The active timer card reads elapsed duration and confidence from `ActivityViewModel.reading` and `ActivityRecord.timing`. Daily totals use the existing overlap-free activity allocation. The next-action card reads the selected accepted or proposed revision and exposes accept, start, reasoning, alternatives and recalculation actions. Stale accepted plans are identified by date or evaluation age rather than silently replacing the accepted revision.
+
+## Development Order 006D timeline
+
+The timeline is a derived presentation model in `ui/TimelinePresentation.kt`. It combines saved plan revisions, range-queried activity records, tasks and an explicit clock/zone reading. Planned blocks are clipped to the selected local day. Actual records are clipped to the same day and active timers use the existing `ActivityRecord.timing` method.
+
+`ActivityDao.observeRange` queries only records intersecting the selected day plus the active slot. `ActivityViewModel.timelineRecords` changes this range when the timeline date changes. The existing full history remains available to the Activity History screen.
+
+Unrecorded elapsed time is calculated as elapsed day duration minus overlap-free recorded duration. It is not classified as inactivity or wasted time. Manual records shorter than their recorded window are labeled as estimated placement at the start of the window.

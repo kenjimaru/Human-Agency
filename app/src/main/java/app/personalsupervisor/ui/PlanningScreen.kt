@@ -25,6 +25,173 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+@Composable
+private fun TimelineSection(
+    modifier: Modifier,
+    vm: PlanningViewModel,
+    activity: ActivityViewModel,
+    tasks: List<Task>,
+    zone: ZoneId,
+) {
+    var dateText by rememberSaveable { mutableStateOf(LocalDate.now(zone).toString()) }
+    val date = remember(dateText) {
+        runCatching { LocalDate.parse(dateText) }.getOrElse { LocalDate.now(zone) }
+    }
+    val today = LocalDate.now(zone)
+    val revisions by vm.revisions.collectAsStateWithLifecycle()
+    val reading by activity.reading.collectAsStateWithLifecycle()
+    val rangeRecords by activity.timelineRecords.collectAsStateWithLifecycle()
+    val selectedId by vm.selection.collectAsStateWithLifecycle()
+
+    LaunchedEffect(date) { activity.selectTimelineDate(date, zone) }
+    val dayRevisions = revisions.filter { it.date == date.toString() }
+    val revision = revisions.firstOrNull { it.id == selectedId && it.date == date.toString() }
+        ?: dayRevisions.firstOrNull { it.state == "Accepted" }
+        ?: dayRevisions.firstOrNull { it.state == "Proposed" }
+        ?: dayRevisions.firstOrNull()
+    val timeline = remember(date, revision, rangeRecords, tasks) {
+        buildDailyTimeline(date, zone, revision, rangeRecords, tasks, reading)
+    }
+
+    Heading("Integrated daily timeline")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { dateText = date.minusDays(1).toString() }) { Text("Previous") }
+        OutlinedButton(onClick = { dateText = today.toString() }) { Text("Today") }
+        OutlinedButton(onClick = { dateText = date.plusDays(1).toString() }) { Text("Next") }
+    }
+    var dateError by rememberSaveable { mutableStateOf<String?>(null) }
+    PlanField(dateText, {
+        dateText = it
+        dateError = runCatching { LocalDate.parse(it) }.exceptionOrNull()?.message
+    }, "Date · YYYY-MM-DD")
+    dateError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+    if (dayRevisions.isNotEmpty()) {
+        Options(
+            revision?.let { "${it.state} · planner v${it.version}" } ?: "Historical revision",
+            dayRevisions,
+            { "${it.state} · planner v${it.version} · ${Instant.ofEpochMilli(it.evaluated).localText(zone)}" },
+            { vm.selection.value = it.id },
+        )
+    } else {
+        Text("No planning revisions are saved for this date.")
+    }
+    if (revision != null) {
+        StatusIndicator(
+            when (revision.state) {
+                "Accepted" -> if (timeline.stale) StatusKind.Stale else StatusKind.Accepted
+                "Completed" -> StatusKind.Completed
+                "Proposed" -> StatusKind.Proposed
+                "Superseded" -> StatusKind.Stale
+                else -> StatusKind.Pending
+            }
+        )
+        if (timeline.stale) Text("Accepted plan is stale for this date.")
+    }
+
+    if (date == today) {
+        val active = rangeRecords.firstOrNull { it.active }
+        if (active != null) {
+            val (elapsed, confidence) = active.timing(reading)
+            val remaining = active.details.plannedMinutes?.let { it * 60_000L - elapsed }
+            WarningNotice(
+                "Current time ${Instant.ofEpochMilli(reading.wall).localText(zone)} · " +
+                    "${active.details.title} · elapsed ${durationText(elapsed)} · " +
+                    (remaining?.let {
+                        if (it >= 0) "${durationText(it)} remaining"
+                        else "${durationText(-it)} overtime"
+                    } ?: "No planned duration") +
+                    " · ${confidence.name}",
+            )
+        } else {
+            Text("Current time ${Instant.ofEpochMilli(reading.wall).localText(zone)}")
+        }
+    }
+
+    TimelineSummaryCard(timeline.summary)
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val expanded = adaptiveLayout(maxWidth.value) == AdaptiveLayout.Expanded
+        if (expanded) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TimelineTrack("Planned track", timeline.planned, zone, Modifier.weight(1f))
+                TimelineTrack("Actual track", timeline.actual, zone, Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TimelineTrack("Planned track", timeline.planned, zone)
+                TimelineTrack("Actual track", timeline.actual, zone)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineSummaryCard(summary: TimelineSummary) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Daily comparison", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricDisplay("Planned work", durationText(summary.plannedWorkingMs), Modifier.weight(1f))
+                MetricDisplay("Recorded work", durationText(summary.actualWorkingMs), Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricDisplay("Planned recreation", durationText(summary.plannedRecreationMs), Modifier.weight(1f))
+                MetricDisplay("Actual recreation", durationText(summary.actualRecreationMs), Modifier.weight(1f))
+            }
+            Text("Completed planned objectives: ${summary.completedPlanned}")
+            Text("Uncompleted planned objectives: ${summary.uncompletedPlanned}")
+            Text("Total recorded: ${durationText(summary.recordedMs)}")
+            Text("Unrecorded elapsed: ${durationText(summary.unrecordedMs)}")
+            Text("Unrecorded time is missing from this view, not classified as wasted time.")
+            Text("Measured: ${durationText(summary.measuredMs)} · " +
+                "Estimated: ${durationText(summary.estimatedMs)} · " +
+                "Uncertain: ${durationText(summary.uncertainMs)}")
+        }
+    }
+}
+
+@Composable
+private fun TimelineTrack(
+    title: String,
+    events: List<TimelineEvent>,
+    zone: ZoneId,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (events.isEmpty()) {
+                EmptyState(
+                    "No $title items",
+                    if (title.startsWith("Actual")) "No records intersect this local day."
+                    else "No planned blocks are available for this date.",
+                )
+            } else {
+                events.forEach { event ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(event.start.localText(zone), style = MaterialTheme.typography.labelLarge)
+                        Text(event.title, style = MaterialTheme.typography.titleSmall)
+                        Text("${event.category ?: "Unclassified"} · ${event.status}")
+                        Text(
+                            "${durationText(event.end.toEpochMilli() - event.start.toEpochMilli())}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        event.taskTitle?.let { Text("Task: $it") }
+                        event.method?.let { Text("Recording: $it") }
+                        event.confidence?.let { Text("Confidence: ${it.name}") }
+                        event.evaluation?.let { Text("Evaluation: $it") }
+                        event.detail?.let { Text(it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal class PlanningViewModel(private val repository: PlanningRepository) : ViewModel() {
     val error = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
@@ -131,6 +298,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
             else -> {
                 Heading("Daily plan")
                 TextButton(onClick = { vm.route.value = "settings" }) { Text("Planning preferences") }
+                TimelineSection(modifier = Modifier, vm = vm, activity = activity, tasks = tasks, zone = zone)
                 PlanField(requestedDay, { requestedDay = it }, "Plan date · YYYY-MM-DD (blank for today)")
                 PlanField(requestedStart, { requestedStart = it }, "Start work after · HH:MM (optional)")
                 fun recalculate(task: String? = null) {

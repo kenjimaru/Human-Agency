@@ -52,3 +52,7 @@ Use a shared Material 3 theme and reusable Compose components for headings, stat
 ## ADR 010 — Command center derivation
 
 Derive command-center cards from existing task summaries, activity records/readings and plan revisions. Keep current objective and next recommendation most prominent. Use accepted plans as commitments and proposed revisions separately. Detect stale accepted plans without replacing or deleting them. Use existing overlap-free allocation for recorded time and categories. Do not assign a universal productivity score or classify unrecorded time as wasted time.
+
+## ADR 011 — Integrated timeline
+
+Use an independently testable derived timeline model for chronological planned and actual events. Display accepted plans by default and allow explicit selection of proposed or historical revisions. Query activities by local-day epoch bounds without changing Room schema. Preserve overlapping records in the actual track but use existing overlap-free allocation for totals. Clip planned and actual events to local midnight and retain confidence labels and manual-placement explanations.
