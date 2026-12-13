@@ -64,3 +64,8 @@ A previously declined task remains suppressed for unsolicited assignments until 
 | accountabilityResponse and reportedObstacle | Only responses derived from current accountability evaluation and obstacles explicitly reported by the owner. | 007D.2 tests mapping from actual report records and recovery workflows without inferring motives. |
 
 Orders 007D.2 through 007D.5 must refine these allocations if their eventual scopes assign a responsibility differently. No application integration is asserted by these domain tests.
+
+
+## Order 007D.2 initial lifecycle work
+
+InterventionLifecycle defines proposed, presented, accepted, modified, declined, dismissed, snoozed, expired, superseded and resolved states. Explicit transitions validate expiration and snooze boundaries, and equivalent repeated transitions are idempotent. This is a preliminary domain component. Room storage, authoritative context, acceptance transactions, persistence, migration and integration remain unimplemented.
