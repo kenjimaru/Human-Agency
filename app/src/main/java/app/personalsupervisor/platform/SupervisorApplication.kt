@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.AtomicFile
 import java.io.File
 import android.provider.Settings
+import app.personalsupervisor.data.PlanningRepository
 import app.personalsupervisor.data.RoomActivityRepository
 import app.personalsupervisor.data.RoomTaskRepository
 import app.personalsupervisor.data.TaskDatabase
@@ -39,5 +40,6 @@ class SupervisorApplication : Application() {
             id
         }
     }
+    internal val planning by lazy { PlanningRepository(database) }
     internal val activities by lazy { RoomActivityRepository(database, clock) { installationId } }
 }

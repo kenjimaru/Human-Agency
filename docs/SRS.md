@@ -15,3 +15,7 @@ Development Order 002 supplies the task workflow and schema details that were op
 ## Order 004
 
 Manual activity logging and live timers support optional task associations, editable categories, planned and recorded durations, intention, notes and optional user ratings. Activity history and daily allocation support offline use. The tracker stores completed and live records privately, preserves existing tasks on upgrade, and applies explicit timing uncertainty and overlap handling.
+
+## Order 005
+
+Generate deterministic daily plan proposals with task reasons, alternatives, checkpoints, protected periods and explicit conflicts. Preserve accepted and completed revisions and the existing activity account. Configure domain importance, availability and ranking factors separately. Treat missing data as unknown and retain duration confidence from activity tracking.

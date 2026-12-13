@@ -172,7 +172,7 @@ internal fun ActivityForm(
     var category by rememberSaveable(form.requestId) { mutableStateOf(details?.category ?: "Unclassified") }
     var task by rememberSaveable(form.requestId) { mutableStateOf(details?.taskId ?: form.task?.id) }
     var planned by rememberSaveable(form.requestId) {
-        mutableStateOf((details?.plannedMinutes ?: form.task?.details?.estimatedMinutes)?.toString().orEmpty())
+        mutableStateOf((details?.plannedMinutes ?: form.plannedOverride ?: form.task?.details?.estimatedMinutes)?.toString().orEmpty())
     }
     var intention by rememberSaveable(form.requestId) { mutableStateOf(details?.intention ?: Intention.Unspecified) }
     var rating by rememberSaveable(form.requestId) { mutableStateOf(details?.evaluation) }

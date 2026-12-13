@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.personalsupervisor.ui.ActivityViewModel
 import app.personalsupervisor.ui.DashboardViewModel
 import app.personalsupervisor.ui.SupervisorApp
+import app.personalsupervisor.ui.PlanningViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,6 +21,10 @@ class MainActivity : ComponentActivity() {
         val activityFactory = viewModelFactory {
             initializer { ActivityViewModel(supervisor.activities, supervisor.clock) }
         }
-        setContent { SupervisorApp(viewModel(factory = factory), viewModel(factory = activityFactory)) }
+        val planningFactory = viewModelFactory { initializer { PlanningViewModel(supervisor.planning) } }
+        setContent {
+            SupervisorApp(viewModel(factory = factory), viewModel(factory = activityFactory),
+                viewModel(factory = planningFactory))
+        }
     }
 }

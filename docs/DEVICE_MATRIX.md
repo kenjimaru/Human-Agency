@@ -45,3 +45,14 @@ The OPPO and Acer were locked at initial inventory and accessible later in the s
 | Sony Xperia XZ3 and Nokia 6.1 Plus | Unqualified. No ADB transport. |
 
 The API 31 emulator passed a real reboot recovery check with an active timer. Both physical devices passed force-stop timer recovery and measured history checks. The Acer also passed a landscape dashboard smoke check.
+
+## Development Order 005
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP emulator | Passed offline populated APK upgrade, active timer preservation, plan proposal and acceptance, revision preservation and all 13 instrumentation tests. |
+| API 36 AOSP emulator | Passed the same offline upgrade and planning UI flow and all 13 instrumentation tests. |
+| OPPO Reno2 F / API 36 | Offline launch, planning and preferences navigation and all 13 instrumentation tests passed. |
+| Acer Iconia P10-11 / API 35 | Offline launch, planning and preferences navigation and all 13 instrumentation tests passed. |
+| Samsung Galaxy A33 5G | Unqualified. Qualification deferred by the owner. |
+| Sony Xperia XZ3 and Nokia 6.1 Plus | Unqualified. No ADB transport. |

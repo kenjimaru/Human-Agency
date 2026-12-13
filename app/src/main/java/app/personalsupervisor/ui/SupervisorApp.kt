@@ -56,7 +56,8 @@ private val lightColors = lightColorScheme(primary = Color(0xFF176352))
 private val darkColors = darkColorScheme(primary = Color(0xFFA0D7BF))
 
 @Composable
-internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel) {
+internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel, planning: PlanningViewModel) {
+    val planningRoute by planning.route.collectAsStateWithLifecycle()
     val records by activity.records.collectAsStateWithLifecycle()
     val aliases by activity.aliases.collectAsStateWithLifecycle()
     val activityEditor by activity.editor.collectAsStateWithLifecycle()
@@ -80,6 +81,8 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                     activityEditor != null -> ActivityForm(content, activity, checkNotNull(activityEditor),
                         loaded.orEmpty(), categories, zone)
                     activityHistory -> ActivityHistory(content, activity, records, loaded.orEmpty(), categories, zone)
+                    planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
+                        zone, checkNotNull(planningRoute), categories)
                     editing != null && loaded != null -> {
                         BackHandler { if (!busy) viewModel.closeEditor() }
                         val task = loaded.firstOrNull { it.id == editing }
@@ -93,11 +96,12 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         if (error == null) "Loading tasks…" else "Tasks unavailable",
                         modifier = Modifier.padding(24.dp),
                     )
-                    else -> Dashboard(content, loaded, now, zone, busy, viewModel, activity, records)
+                    else -> Dashboard(content, loaded, now, zone, busy, viewModel, activity, records, planning)
                 }
             }
         }
         ActivityMessages(activity)
+        PlanningError(planning)
         error?.let { message ->
             AlertDialog(
                 onDismissRequest = viewModel::dismissError,
@@ -119,6 +123,7 @@ private fun Dashboard(
     viewModel: DashboardViewModel,
     activity: ActivityViewModel,
     records: List<ActivityRecord>,
+    planning: PlanningViewModel,
 ) {
     var filter by rememberSaveable { mutableStateOf<TaskStatus?>(null) }
     var sort by rememberSaveable { mutableStateOf(TaskSort.Deadline) }
@@ -133,6 +138,7 @@ private fun Dashboard(
                 Button(onClick = { viewModel.openEditor() }, enabled = !busy) { Text("New task") }
             }
         }
+        item { PlanDashboard(planning, now.atZone(zone).toLocalDate()) }
         item { ActivityDashboard(activity, records, zone) }
         item { Summary(summary, zone) }
         item {
@@ -154,7 +160,7 @@ private fun Dashboard(
             val worked = records.filter { it.details.taskId == task.id }
                 .allocationBetween(Long.MIN_VALUE, Long.MAX_VALUE).values.sum()
             TaskCard(task, now, zone, busy, viewModel, { deleteId = task.id },
-                { activity.start(task) }, worked)
+                { activity.start(task) }, worked, { planning.openTask(task) })
         }
         item { Box(Modifier.padding(bottom = 16.dp)) }
     }
@@ -206,6 +212,7 @@ private fun TaskCard(
     onDelete: () -> Unit,
     onStart: () -> Unit,
     worked: Long,
+    onPlan: () -> Unit,
 ) {
     val details = task.details
     Card(Modifier.fillMaxWidth()) {
@@ -219,6 +226,7 @@ private fun TaskCard(
                 Text("Deadline: ${it.localText(zone)}")
             }
             if (worked > 0) Text("Recorded time ${durationText(worked)}")
+            TextButton(onClick = onPlan) { Text("Task planning") }
             TextButton(onClick = onStart) { Text("Start activity for task") }
             if (task.isOverdue(now)) Text("Overdue", color = MaterialTheme.colorScheme.error)
             Options(task.status.label, TaskStatus.entries, { it.label },

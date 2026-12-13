@@ -13,6 +13,7 @@ internal data class ActivityEditor(
     val timer: Boolean,
     val task: Task? = null,
     val record: ActivityRecord? = null,
+    val plannedOverride: Int? = null,
     val requestId: String = UUID.randomUUID().toString(),
 )
 
@@ -36,11 +37,11 @@ internal class ActivityViewModel(
     val busy = MutableStateFlow(false)
     val overlap = MutableStateFlow<(suspend (Boolean) -> Unit)?>(null)
 
-    fun start(task: Task? = null) {
+    fun start(task: Task? = null, plannedMinutes: Int? = null) {
         if (records.value.any { it.active }) {
             error.value = "Stop or cancel the current activity before starting another."
         } else {
-            editor.value = ActivityEditor(timer = true, task = task)
+            editor.value = ActivityEditor(timer = true, task = task, plannedOverride = plannedMinutes)
         }
     }
 

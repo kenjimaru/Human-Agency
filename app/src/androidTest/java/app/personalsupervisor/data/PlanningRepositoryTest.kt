@@ -1,0 +1,160 @@
+package app.personalsupervisor.data
+
+import android.database.sqlite.SQLiteDatabase
+import android.os.Debug
+import android.os.SystemClock
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import app.personalsupervisor.domain.*
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.UUID
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PlanningRepositoryTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val name = "planning-fixture-${UUID.randomUUID()}.db"
+    private val now = Instant.parse("2026-03-28T09:30:00Z")
+    private val zone = ZoneOffset.UTC
+    private var db: TaskDatabase? = null
+
+    private fun open() = TaskDatabase.open(context, name).also { db = it }
+
+    @After
+    fun clean() {
+        db?.close()
+        context.deleteDatabase(name)
+    }
+
+    @Test
+    fun migratesVersionTwoWithPopulatedTasksCategoriesHistoryAndActiveTimer() = runBlocking {
+        val schema = instrumentation.context.assets.open("app.personalsupervisor.data.TaskDatabase/2.json")
+            .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
+        val path = context.getDatabasePath(name)
+        path.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { sql ->
+            val entities = schema.getJSONArray("entities")
+            repeat(entities.length()) { index ->
+                val entity = entities.getJSONObject(index)
+                val table = entity.getString("tableName")
+                sql.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                entity.optJSONArray("indices")?.let { indices ->
+                    repeat(indices.length()) {
+                        sql.execSQL(indices.getJSONObject(it).getString("createSql").replace("\${TABLE_NAME}", table))
+                    }
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            repeat(setup.length()) { sql.execSQL(setup.getString(it)) }
+            sql.execSQL("INSERT INTO tasks (id,title,importance,estimatedMinutes,status,createdAt,updatedAt) " +
+                "VALUES ('task','Fixture',8,30,'Pending',1000,1000)")
+            sql.execSQL("INSERT INTO activity_category_names VALUES ('Education','Study')")
+            sql.execSQL("INSERT INTO activities (id,title,category,taskId,start,end,actual,method,confidence," +
+                "intention,deviceId,created,updated) VALUES " +
+                "('history','History','Study','task',1000,61000,60000,'Manual','Estimated','Planned','fixture',1000,61000)")
+            sql.execSQL("INSERT INTO activities (id,title,category,taskId,start,method,confidence,activeSlot," +
+                "intention,deviceId,created,updated,elapsedAtStart,boot) VALUES " +
+                "('active','Live','Study','task',62000,'Timer','Uncertain',1,'Planned','fixture',62000,62000,200,7)")
+            sql.version = 2
+        }
+        val database = open()
+        val tasks = RoomTaskRepository(database).observeTasks().first()
+        assertEquals("Fixture", tasks.single().details.title)
+        val activities = database.activities()
+        assertEquals(2, activities.observe().first().size)
+        assertEquals("Study", activities.categorySnapshot().single().label)
+        val active = activities.active()!!
+        assertEquals("active", active.id)
+        assertEquals(200L, active.elapsedAtStart)
+        assertEquals(7, active.boot)
+        assertEquals(60000L, activities.find("history")?.actual)
+        val repository = PlanningRepository(database, Clock.fixed(now, zone))
+        assertTrue(repository.propose(zone, tasks).plan().next.title.contains("Continue"))
+    }
+
+    @Test
+    fun preservesAcceptedRevisionUntilExplicitReplacementAndRejectsCycles() = runBlocking {
+        val database = open()
+        val tasks = RoomTaskRepository(database)
+        val firstTask = tasks.create(TaskDetails("Fixture A", estimatedMinutes = 50))
+        val secondTask = tasks.create(TaskDetails("Fixture B", estimatedMinutes = 50))
+        val repository = PlanningRepository(database, Clock.fixed(now, zone))
+        repository.save(firstTask, TaskPlanning(prerequisites = setOf(secondTask)))
+        assertTrue(runCatching { repository.save(secondTask, TaskPlanning(prerequisites = setOf(firstTask))) }
+            .exceptionOrNull() is IllegalArgumentException)
+        val tasksBefore = tasks.observeTasks().first()
+        val first = repository.propose(zone, tasksBefore)
+        repository.accept(first.id)
+        val next = repository.propose(zone, tasksBefore, earliest = now.plusSeconds(3600))
+        val revisions = repository.revisions.first().associateBy { it.id }
+        assertEquals("Accepted", revisions.getValue(first.id).state)
+        assertEquals("Proposed", revisions.getValue(next.id).state)
+        assertEquals(first.payload, revisions.getValue(first.id).payload)
+        repository.accept(next.id)
+        repository.complete(next.id)
+        assertEquals(setOf("Superseded", "Completed"), repository.revisions.first().map { it.state }.toSet())
+    }
+
+    @Test
+    fun measuresBoundedQueriesAndPlannerOnSyntheticLargeHistory() = runBlocking {
+        val database = open()
+        val sql = database.openHelper.writableDatabase
+        val ack = RoomTaskRepository(database)
+        val taskId = ack.create(TaskDetails("History fixture", estimatedMinutes = 180))
+        val tasks = ack.observeTasks().first()
+        val base = now.minusSeconds(3600).toEpochMilli()
+        val dayStart = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = dayStart + 86_400_000
+        val repository = PlanningRepository(database, Clock.fixed(now, zone))
+        var previous = 0
+        for (size in listOf(1000, 10000, 50000)) {
+            sql.execSQL(
+                """WITH RECURSIVE n(i) AS (SELECT ? UNION ALL SELECT i+1 FROM n WHERE i < ?)
+                   INSERT INTO activities(id,title,category,taskId,start,end,actual,method,confidence,
+                   intention,deviceId,created,updated)
+                   SELECT 'row-'||i,'Synthetic','Education',CASE WHEN i % 100=0 THEN ? ELSE NULL END,
+                   ?-(i-1)*1800000,?-(i-1)*1800000+600000,600000,'Manual','Estimated',
+                   'Unspecified','fixture',0,0 FROM n""",
+                arrayOf<Any>(previous + 1, size, taskId, base, base),
+            )
+            previous = size
+            val dao = database.activities()
+            val daily = dao.forPlanningDay(dayStart, dayEnd).map(ActivityRow::record)
+            assertTrue(daily.size in 1..48)
+            assertEquals(size / 100, dao.forPlanningTask(taskId).size)
+            val read = median { dao.forPlanningDay(dayStart, dayEnd) }
+            val category = median { daily.allocationBetween(dayStart, dayEnd) }
+            val task = median { repository.taskActual(taskId) }
+            val rankingAndSchedule = median {
+                DailyPlanner(Clock.fixed(now, zone)).generate(zone, PlanningSettings(), tasks, emptyMap(), daily, null)
+            }
+            val proposal = median { repository.propose(zone, tasks) }
+            val processPss = Debug.getPss()
+            Log.i("PlanningQualification", "rows=$size dayQueryMs=$read categoriesMs=$category " +
+                "taskQueryAndAllocationMs=$task engineMs=$rankingAndSchedule proposalMs=$proposal pssKiB=$processPss")
+        }
+        sql.query("EXPLAIN QUERY PLAN SELECT * FROM activities WHERE end > 1 AND start < 100 AND actual > 0")
+            .use { assertTrue(it.moveToFirst()); assertTrue(it.getString(3).contains("index_activities_end")) }
+        sql.query("EXPLAIN QUERY PLAN SELECT * FROM activities WHERE taskId = 'synthetic' AND end IS NOT NULL")
+            .use { assertTrue(it.moveToFirst()); assertTrue(it.getString(3).contains("index_activities_taskId")) }
+    }
+
+    private suspend fun median(block: suspend () -> Unit): Double {
+        block()
+        return List(5) {
+            val start = SystemClock.elapsedRealtimeNanos()
+            block()
+            (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000.0
+        }.sorted()[2]
+    }
+}

@@ -98,3 +98,34 @@ The release candidate debug APK is `app/build/outputs/apk/debug/app-debug.apk` (
 The offline OPPO and Acer post-upgrade cold launches were 1,212 ms and 2,074 ms respectively in individual Activity Manager samples. The existing warm 250-row task query benchmark measured medians of 6.03 ms on API 31, 13.78 ms on API 36, 107.90 ms on OPPO and 59.28 ms on Acer. These are debug-build observations. Activity-specific large-history performance and production build latency remain unmeasured.
 
 A real API 31 emulator reboot preserved the active timer and marked both the reconstructed timer and saved record uncertain. Both physical devices passed same-boot timer creation, force-stop recovery, measured history and synthetic record cleanup. The Acer also displayed its activity controls in a 2000 × 1200 landscape window. The test APKs were removed from the physical devices.
+
+## Development Order 005 — Daily planning
+
+Built version 0.4.0 from accepted baseline `6f9ed4f1917dc4f3d5036d92932f89926e70e782`. The offline Gradle assemble, JVM test, Android test APK assemble and lint command passed. The JVM suite passed 15 tests, including seven planner scenarios. Lint reported 0 errors and the same 15 warnings.
+
+The final debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,281,822 bytes), SHA-256 `849856be702c95c9c2f8408b205bf5d778f5bf5f4baad18a1236a31c9e91cf76`. APK signature verification passed. The only requested APK permission is the AndroidX private receiver permission. The existing instrumentation checks still verify database backup exclusions and absence of Internet, microphone, usage and exact-alarm permissions.
+
+The schema 2 migration fixture includes a task, a renamed category, a completed activity and a live timer with populated monotonic anchors. All survived migration to schema 3. Instrumentation also verified that a replacement proposal leaves the accepted revision intact and refuses a circular dependency. Query-plan assertions verified index use on activity end and task UUID.
+
+### Large-history measurements
+
+Five warm samples per operation, with one warm-up. Values are medians in milliseconds. PSS is the instrumentation process snapshot in KiB. Each fixture has one activity per 30 minutes and associates every hundredth row with a task. The engine sample includes ranking and scheduling in memory. The proposal sample includes Room reads and revision persistence. These are debug-build measurements during concurrent qualification.
+
+| Environment | Records | Day query | Category allocation | Task query and allocation | Engine | Persisted proposal | PSS (KiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| API 31 emulator | 1,000 | 3.68 | 0.44 | 3.33 | 0.90 | 15.98 | 48,704 |
+| API 31 emulator | 10,000 | 2.13 | 0.10 | 7.51 | 1.29 | 13.77 | 51,828 |
+| API 31 emulator | 50,000 | 2.76 | 0.05 | 33.82 | 0.72 | 17.92 | 56,364 |
+| API 36 emulator | 1,000 | 2.86 | 0.16 | 2.85 | 1.21 | 25.37 | 55,889 |
+| API 36 emulator | 10,000 | 16.28 | 0.42 | 34.86 | 1.05 | 19.45 | 61,685 |
+| API 36 emulator | 50,000 | 3.04 | 0.14 | 22.53 | 0.72 | 10.20 | 63,633 |
+| OPPO Reno2 F | 1,000 | 25.30 | 1.88 | 23.47 | 10.62 | 94.73 | 54,877 |
+| OPPO Reno2 F | 10,000 | 20.75 | 1.72 | 112.18 | 8.01 | 68.54 | 58,099 |
+| OPPO Reno2 F | 50,000 | 9.11 | 1.18 | 147.07 | 4.67 | 55.99 | 62,617 |
+| Acer Iconia P10-11 | 1,000 | 17.37 | 1.25 | 15.97 | 6.13 | 42.06 | 57,378 |
+| Acer Iconia P10-11 | 10,000 | 10.14 | 0.75 | 50.32 | 5.47 | 41.64 | 60,470 |
+| Acer Iconia P10-11 | 50,000 | 5.32 | 0.68 | 71.33 | 3.04 | 24.32 | 65,279 |
+
+The final APK passed all 13 instrumentation tests on each of API 31 AOSP, API 36 AOSP, OPPO API 36 and Acer API 35. Both emulators upgraded the accepted 0.3.0 APK in place with a synthetic task and active timer. The timer survived and was stopped successfully. UI verification generated and accepted a proposal, then verified that recalculation left the accepted revision intact. The first UI run exposed an overnight sleep recommendation on future plans. It was corrected to start recommendations at the selected day's wake time while retaining sleep in the schedule. The corrected flow passed on both emulators.
+
+The OPPO and Acer launched with no active default network and opened the daily plan and preferences screens. Galaxy A33 5G qualification remained deferred by the owner.

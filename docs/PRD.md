@@ -19,3 +19,5 @@ T0 delivered the startup dashboard. T1 adds offline task creation, editing, life
 Fabricated emergencies, humiliation, punitive sleep deprivation and psychological manipulation are prohibited.
 
 Development Order 004 adds offline activity history, live timers and manual entry. Categories describe what the user did. Evaluation captures the user's judgment of a specific activity in context.
+
+Order 005 adds explainable offline decision support, user-defined priorities and protected time. The owner can pause assistance, accept a proposal or ask for a different objective. A declined suggestion carries no penalty.

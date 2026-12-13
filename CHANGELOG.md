@@ -15,3 +15,7 @@
 ## 0.3.0 — Development Order 004
 
 Added offline activity timers and manual records, activity history, editable categories, optional evaluations, task associations, and daily time accounting. Database schema 2 preserves existing tasks.
+
+## 0.4.0 — Development Order 005
+
+Added offline daily planning with configurable priorities, protected time, prerequisite checking, explainable recommendations and durable plan revisions. Schema 3 preserves tasks, categories, history and active timers.

@@ -25,3 +25,18 @@ Use local date and time pickers. Reject times in daylight-saving gaps and resolv
 ## ADR 006 — Activity persistence and time accounting
 
 Migrate Room additively from schema 1 to 2. Enforce one active slot with a unique nullable index and serialize start, stop and overlap decisions in transactions. Keep the installation UUID in no-backup storage. Calculate same-boot elapsed time with a monotonic anchor and mark wall-clock recovery uncertain. Allocate completed intervals by local calendar day and count overlapping time once. Preserve activity records on task deletion.
+
+## ADR 007 — Deterministic daily planner, version 1
+
+Use weighted factors normalized to 0–1. The editable default weights are importance 30, deadline 35, consequence 10, neglect 5, reported progress 5, capacity fit 10 and prerequisite unlocks 5. Deadline and importance dominate the default ordering. Capacity and owner-declared consequences are secondary. The smaller weights break close cases without letting them dominate. These are provisional engineering parameters.
+
+- Importance blends task importance (70%) and enabled domain importance (30%). Unmapped tasks use a neutral domain value of 5.
+- Deadline urgency is 1 for overdue work and declines linearly as working-window slack grows from zero to three times the remaining estimate. The slack estimate uses protected windows and is optimistic before breaks, competition, recreation and buffers. The generator reports any remaining work it cannot place.
+- Consequence uses an owner value from 0 to 10 or zero when absent.
+- Neglect uses elapsed calendar time since reported progress or creation and owner-reported postponements. Recorded activity gaps provide no neglect evidence.
+- Progress uses the owner's percent value or zero weight contribution when absent. Recorded effort affects the explanation only.
+- Fit is the fraction of remaining work that nominally fits in the day's available time. An explicit effort above explicitly reported energy keeps a task out of the executable list.
+- Dependency weight reflects up to three tasks whose remaining prerequisite is the candidate. Unresolved prerequisites are filtered before scoring. Cycles are rejected when saving metadata.
+- Stable ties use deadline, creation time and task UUID. A chosen alternative moves ahead of other executable candidates and must fit the same protected windows.
+
+A demanding school task can outrank a higher-interest project because of deadline slack. A late deadline leaves protected sleep intact and appears as a conflict. Intentional recreation retains its budget regardless of activity ratings. When a task's estimate is missing or its prerequisites are unresolved, explain the missing information.

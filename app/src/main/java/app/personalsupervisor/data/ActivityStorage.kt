@@ -13,7 +13,7 @@ import app.personalsupervisor.domain.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-@Entity(tableName = "activities", indices = [Index(value = ["activeSlot"], unique = true)])
+@Entity(tableName = "activities", indices = [Index(value = ["activeSlot"], unique = true), Index("end"), Index("taskId")])
 internal data class ActivityRow(
     @PrimaryKey val id: String,
     val title: String,
@@ -44,6 +44,18 @@ internal data class CategoryRow(@PrimaryKey val original: String, val label: Str
 internal interface ActivityDao {
     @Query("SELECT * FROM activities ORDER BY start DESC, id")
     fun observe(): Flow<List<ActivityRow>>
+
+    @Query("SELECT * FROM activities WHERE end > :from AND start < :to AND actual > 0")
+    suspend fun forPlanningDay(from: Long, to: Long): List<ActivityRow>
+
+    @Query("SELECT * FROM activities WHERE end IS NOT NULL ORDER BY end DESC, id LIMIT 10")
+    suspend fun recentForPlanning(): List<ActivityRow>
+
+    @Query("SELECT * FROM activities WHERE taskId = :taskId AND end IS NOT NULL")
+    suspend fun forPlanningTask(taskId: String): List<ActivityRow>
+
+    @Query("SELECT * FROM activity_category_names")
+    suspend fun categorySnapshot(): List<CategoryRow>
 
     @Query("SELECT * FROM activities WHERE id = :id")
     suspend fun find(id: String): ActivityRow?
@@ -150,7 +162,7 @@ internal class RoomActivityRepository(
     }
 }
 
-private fun ActivityRow.record() = ActivityRecord(
+internal fun ActivityRow.record() = ActivityRecord(
     id, ActivityDetails(title, category, taskId, plannedMinutes, description, Intention.valueOf(intention),
         evaluation, notes), start, end, actual, Recording.valueOf(method), Confidence.valueOf(confidence),
     activeSlot != null, deviceId, created, updated, elapsedAtStart, boot,
