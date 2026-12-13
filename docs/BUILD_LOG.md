@@ -393,3 +393,8 @@ The Gradle tasks :app:testDebugUnitTest, :app:assembleDebug and :app:lintDebug s
 ## Order 007D.1-R1
 
 The command gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline succeeded. The JVM suite ran 78 tests with no failures. Debug assembly succeeded and lint reported 0 errors and 22 warnings. Context observation, durable intervention state, and notification scheduling remain outside this domain assignment.
+
+
+## Order 007D.1-R2 final domain verification
+
+The command gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline succeeded. The JVM suite ran 86 tests with zero failures or skips. The debug APK assembled and lint reported 0 errors and 22 warnings. Targeted tests cover protected and quiet periods, suspension, prerequisites, availability, deadlines, cooldown, declined tasks, priority, tie-breaking and preservation of domain inputs. Three defects corrected involved quiet periods inside a proposed window, fractional-minute capacity and equivalent block ordering. See PROACTIVE_SUPERVISION.md for caller contracts and integration acceptance requirements.

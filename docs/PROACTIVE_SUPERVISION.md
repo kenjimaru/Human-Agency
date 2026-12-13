@@ -30,3 +30,37 @@ The component is not connected to the interface, persistent history, background 
 | Suppression or infeasibility | NoIntervention | boundariesCooldownAndUncertaintyAreRespected, assignmentsAreFeasibleAndRequireExplicitAcceptance | State persistence is outside this increment |
 
 A previously declined task remains suppressed for unsolicited assignments until the caller updates the supplied decline set or the owner explicitly requests reconsideration. Cooldown, unresolved prerequisites, protected windows and availability are explicit inputs. The domain does not deliver notifications and cannot enforce platform delivery limits.
+
+## 007D.1-R2 requirement audit
+
+| Requirement | Status | Evidence and remaining boundary |
+| --- | --- | --- |
+| Pure deterministic clock-injected context and structured decisions | Implemented and verified | SupervisionTest uses fixed clocks and domain data |
+| Ten supported triggers and fourteen intervention outcomes | Implemented and verified | Trigger and intervention traceability above |
+| Authority levels, explicit requests and suspension | Implemented and verified | authorityLevelsAndExplicitRequest and suspensionDisabledAndExplicitReviewUseSeparateConditions |
+| Sleep, quiet hours, pause and protected commitments | Implemented and verified | overdueNeverOverridesSleepOrOvernightQuietHours, quietHoursInsideProposedBlockSuppressAssignment, timeAndDeadlineBoundariesRejectInfeasibleBlocks |
+| Prerequisites, eligibility, capacity and deadline | Implemented and verified | blockedAndDeclinedTasksRequireUpdatedInputsOrExplicitReview and timeAndDeadlineBoundariesRejectInfeasibleBlocks |
+| Declines, cooldown and deterministic ranking | Implemented and verified | blockedAndDeclinedTasksRequireUpdatedInputsOrExplicitReview, cooldownExpiresAtBoundaryAndConflictWins and duplicateTaskBlocksHaveStableTieBreaking |
+| Active work and uncertain duration | Implemented and verified | activeSessionAndUncertainOverrunAreHandled |
+| Proposal and state preservation | Implemented and verified | proposalDoesNotChangeTaskPlanOrCommitmentInputs and assignmentsAreFeasibleAndRequireExplicitAcceptance |
+| Stable proposal identifier and communication style templates | Not implemented | Neither is part of the 007D.1 assignment proposal fields. Assign to 007D.2 and 007D.3 for lifecycle and presentation design |
+| Persistent deduplication, user acceptance and dismissal | Future integration | Domain consumes declined IDs and cooldown time. Atomic persistence and typed acceptance require 007D.2 |
+| Trigger observation and one-time background schedules | Future integration | 007D.4 must test state changes, process restart and scheduling |
+| Notification consent, delivery and shared frequency | Future integration | 007D.5 must revalidate current context and the 007C delivery limits |
+
+## Caller contracts and subsequent acceptance requirements
+
+| Required input | Expected semantics and domain responsibility | Caller responsibility and future integration test |
+| --- | --- | --- |
+| triggers | Explicit facts and events, with no inference from missing records. The engine ranks supplied triggers. | 007D.4 derives events from authoritative state, verifies event timing and restart deduplication. |
+| tasks and blockedTaskIds | Current task snapshots and every task with unresolved prerequisites. The engine rejects blocked or terminal tasks. | 007D.2 resolves the full prerequisite graph and task lifecycle, and tests prerequisite and completion changes before acceptance. |
+| immediateConflict and conflictingAcceptedObjective | Current hard conflict and an overrun conflicting with an accepted objective. The engine gives conflicts precedence and offers transitions at level 3. | 007D.2 and 007D.4 calculate conflicts from current accepted plans and commitments and test stale proposals. |
+| settings, zone and policy | Current local timezone, quiet hours, sleep and fixed/recovery blocks. The engine checks current and proposed windows. | 007D.4 and 007D.5 refresh settings and zone on changes, DST and before delivery, and test protected-window suppression. |
+| declinedTaskIds | Task IDs declined for equivalent unsolicited proposals until material circumstances change. The engine suppresses these unless an explicit review is requested. | 007D.2 persists declines and decides material equivalence, then tests restart and changed circumstances. |
+| lastIntervention and cooldownMinutes | Latest applicable unsolicited intervention time and configured cooldown. The engine suppresses inside the interval. | 007D.2 persists the appropriate history. 007D.5 tests shared limits and prevents delivery after policy changes. |
+| currentCommitment, checkpointDue and completionDue | Authoritative commitment state and applicable due status. The engine protects active commitments and offers level-appropriate reviews. | 007D.2 and 007D.4 read current state transactionally, test completion, cancellation, revision and checkpoint resolution races. |
+| availableMinutes and plannerBlocks | Remaining feasible working minutes and current planner work blocks with ranked ordering encoded in their time placement. The engine rechecks duration, deadlines and protected windows. | 007D.2 and 007D.4 refresh the planner inputs, reject stale or infeasible blocks, and test reduced availability before acceptance. |
+| activeActivity and timingCertain | Current activity snapshot and whether timing is trustworthy. The engine avoids unsolicited interruption and asks for clarification on uncertain overrun. | 007D.4 verifies timer identity and confidence after reboot or process recovery. |
+| accountabilityResponse and reportedObstacle | Only responses derived from current accountability evaluation and obstacles explicitly reported by the owner. | 007D.2 tests mapping from actual report records and recovery workflows without inferring motives. |
+
+Orders 007D.2 through 007D.5 must refine these allocations if their eventual scopes assign a responsibility differently. No application integration is asserted by these domain tests.

@@ -150,15 +150,18 @@ internal class SupervisionEngine(private val clock: Clock) {
             ?: return none("No applicable supervision trigger is present.")
         if (context.availableMinutes <= 0) return none("No working time is available.")
         val blocks = context.plannerBlocks.filter { it.kind == BlockKind.Work && it.taskId != null }
-            .sortedWith(compareBy<PlanBlock> { it.window.start }.thenBy { it.taskId })
+            .sortedWith(compareBy<PlanBlock> { it.window.start }.thenBy { it.taskId }
+                .thenBy { it.window.end }.thenBy { it.reason }.thenBy { it.title })
         for (block in blocks) {
             val task = context.tasks.firstOrNull { it.id == block.taskId } ?: continue
             if (task.status !in setOf(TaskStatus.Pending, TaskStatus.InProgress) ||
                 task.id in context.blockedTaskIds || (!explicit && task.id in context.declinedTaskIds)) continue
             val start = maxOf(now, block.window.start)
             val end = block.window.end
-            val minutes = Duration.between(start, end).toMinutes()
-            if (minutes <= 0 || minutes > context.availableMinutes || minutes > Int.MAX_VALUE ||
+            val duration = Duration.between(start, end)
+            val wholeMinutes = duration.toMinutes()
+            val minutes = if (duration > Duration.ofMinutes(wholeMinutes)) wholeMinutes + 1 else wholeMinutes
+            if (duration.isNegative || duration.isZero || minutes <= 0 || minutes > context.availableMinutes || minutes > Int.MAX_VALUE ||
                 task.details.deadline?.let { end > it } == true) continue
             val localStart = start.atZone(context.zone)
             val localEnd = end.atZone(context.zone)
@@ -166,6 +169,16 @@ internal class SupervisionEngine(private val clock: Clock) {
                 localStart.toLocalTime() < context.settings.workStart ||
                 localEnd.toLocalTime() > context.settings.workEnd ||
                 !activePolicy.permits(start, context.zone) || !activePolicy.permits(end.minusNanos(1), context.zone)) continue
+            var checkTime = start
+            var permittedThroughout = true
+            while (checkTime < end) {
+                if (!activePolicy.permits(checkTime, context.zone)) {
+                    permittedThroughout = false
+                    break
+                }
+                checkTime = checkTime.plusSeconds(60)
+            }
+            if (!permittedThroughout) continue
             val protectedBlocks = DailyPlanner(clock).protected(start.atZone(context.zone).toLocalDate(),
                 context.zone, context.settings) + DailyPlanner(clock).protected(end.atZone(context.zone).toLocalDate(),
                 context.zone, context.settings)

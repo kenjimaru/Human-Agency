@@ -123,4 +123,99 @@ class SupervisionTest {
         val missing = task.copy(details = task.details.copy(estimatedMinutes = null))
         assertTrue(engine.evaluate(base.copy(tasks = listOf(missing))).assignment!!.uncertainty.isNotEmpty())
     }
+
+    @Test fun overdueNeverOverridesSleepOrOvernightQuietHours() {
+        val sleep = Instant.parse("2026-03-28T23:30:00Z")
+        val evaluator = SupervisionEngine(Clock.fixed(sleep, ZoneOffset.UTC))
+        val overdue = task.copy(details = task.details.copy(deadline = sleep.minusSeconds(60)))
+        val context = base.copy(tasks = listOf(overdue),
+            triggers = setOf(SupervisionTrigger.ApproachingDeadline))
+        assertEquals(InterventionType.NoIntervention, evaluator.evaluate(context).type)
+        val quietPolicy = base.policy.copy(accountability = base.policy.accountability.copy(
+            permittedStartHour = 0, permittedEndHour = 0, quietStartHour = 22, quietEndHour = 7))
+        val early = SupervisionEngine(Clock.fixed(Instant.parse("2026-03-29T06:30:00Z"), ZoneOffset.UTC))
+        assertEquals(InterventionType.NoIntervention, early.evaluate(context.copy(policy = quietPolicy)).type)
+    }
+
+    @Test fun quietHoursInsideProposedBlockSuppressAssignment() {
+        val later = now.plusSeconds(3600)
+        val candidate = block.copy(window = Window(later, later.plusSeconds(3 * 3600)))
+        val options = base.policy.copy(accountability = base.policy.accountability.copy(
+            quietStartHour = 12, quietEndHour = 13))
+        val noDeadline = task.copy(details = task.details.copy(deadline = null))
+        assertEquals(InterventionType.NoIntervention, engine.evaluate(base.copy(policy = options,
+            plannerBlocks = listOf(candidate), tasks = listOf(noDeadline), availableMinutes = 180)).type)
+    }
+
+    @Test fun suspensionDisabledAndExplicitReviewUseSeparateConditions() {
+        val suspended = base.policy.copy(accountability = base.policy.accountability.copy(
+            temporarySuspensionUntil = now.plusSeconds(60)))
+        assertEquals(InterventionType.NoIntervention, engine.evaluate(base.copy(policy = suspended,
+            triggers = setOf(SupervisionTrigger.ExplicitRequest))).type)
+        assertEquals(InterventionType.InitialAssignment, engine.evaluate(base.copy(policy = suspended.copy(
+            accountability = suspended.accountability.copy(temporarySuspensionUntil = now)))).type)
+        val disabled = base.policy.copy(accountability = base.policy.accountability.copy(assistanceEnabled = false))
+        assertEquals(InterventionType.NoIntervention, engine.evaluate(base.copy(policy = disabled)).type)
+        assertEquals(InterventionType.NextAssignment, engine.evaluate(base.copy(policy = disabled,
+            triggers = setOf(SupervisionTrigger.ExplicitRequest))).type)
+    }
+
+    @Test fun blockedAndDeclinedTasksRequireUpdatedInputsOrExplicitReview() {
+        assertNull(engine.evaluate(base.copy(blockedTaskIds = setOf(task.id))).assignment)
+        assertNull(engine.evaluate(base.copy(declinedTaskIds = setOf(task.id))).assignment)
+        assertEquals(task.id, engine.evaluate(base.copy(declinedTaskIds = setOf(task.id),
+            triggers = setOf(SupervisionTrigger.ExplicitRequest))).assignment?.taskId)
+        assertNotNull(engine.evaluate(base.copy(blockedTaskIds = emptySet())).assignment)
+    }
+
+    @Test fun timeAndDeadlineBoundariesRejectInfeasibleBlocks() {
+        assertNull(engine.evaluate(base.copy(availableMinutes = 24)).assignment)
+        assertNotNull(engine.evaluate(base.copy(availableMinutes = 25)).assignment)
+        val fractional = block.copy(window = Window(now, now.plusSeconds(1501)))
+        assertNull(engine.evaluate(base.copy(availableMinutes = 25, plannerBlocks = listOf(fractional))).assignment)
+        assertEquals(26, engine.evaluate(base.copy(availableMinutes = 26,
+            plannerBlocks = listOf(fractional))).assignment?.durationMinutes)
+        val deadlineBeforeEnd = task.copy(details = task.details.copy(deadline = now.plusSeconds(1499)))
+        assertNull(engine.evaluate(base.copy(tasks = listOf(deadlineBeforeEnd))).assignment)
+        val deadlineAtEnd = task.copy(details = task.details.copy(deadline = now.plusSeconds(1500)))
+        assertNotNull(engine.evaluate(base.copy(tasks = listOf(deadlineAtEnd))).assignment)
+        val conflict = Commitment("fixed", "Fixed", java.time.LocalTime.of(10, 10),
+            java.time.LocalTime.of(11, 0), BlockKind.Commitment)
+        assertNull(engine.evaluate(base.copy(settings = base.settings.copy(commitments = listOf(conflict)))).assignment)
+    }
+
+    @Test fun cooldownExpiresAtBoundaryAndConflictWins() {
+        assertNull(engine.evaluate(base.copy(lastIntervention = now.minusSeconds(7199))).assignment)
+        assertNotNull(engine.evaluate(base.copy(lastIntervention = now.minusSeconds(7200))).assignment)
+        val triggers = setOf(SupervisionTrigger.MissedCheckpoint, SupervisionTrigger.ApproachingDeadline)
+        assertEquals(InterventionType.ReplanningProposal, engine.evaluate(base.copy(
+            immediateConflict = true, triggers = triggers, checkpointDue = true)).type)
+        assertEquals(InterventionType.ProgressInquiry, engine.evaluate(base.copy(
+            triggers = triggers, checkpointDue = true)).type)
+    }
+
+    @Test fun duplicateTaskBlocksHaveStableTieBreaking() {
+        val long = block.copy(window = Window(now, now.plusSeconds(1800)), reason = "long")
+        val short = block.copy(reason = "short")
+        val first = engine.evaluate(base.copy(plannerBlocks = listOf(long, short)))
+        val second = engine.evaluate(base.copy(plannerBlocks = listOf(short, long)))
+        assertEquals(first, second)
+        assertEquals("short", first.assignment?.reason)
+    }
+
+    @Test fun proposalDoesNotChangeTaskPlanOrCommitmentInputs() {
+        val tasks = mutableListOf(task)
+        val blocks = mutableListOf(block)
+        val current = OperationalCommitment("past", task.id, null, "Synthetic", null, now, now,
+            25, now.plusSeconds(1500), CommitmentStatus.Completed, CommitmentOrigin.Manual, now, now, now, now)
+        val originalTask = task.copy()
+        val originalBlock = block.copy()
+        val originalCommitment = current.copy()
+        val result = engine.evaluate(base.copy(tasks = tasks, plannerBlocks = blocks, currentCommitment = current))
+        assertNotNull(result.assignment)
+        assertEquals(originalTask, tasks.single())
+        assertEquals(originalBlock, blocks.single())
+        assertEquals(originalCommitment, current)
+        assertEquals(CommitmentStatus.Completed, current.status)
+    }
 }

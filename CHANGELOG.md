@@ -85,3 +85,8 @@ Added a clock-injected proactive supervision domain evaluator. Integration and p
 ## Order 007D.1-R1
 
 Extended the supervision domain with delegated authority and context-sensitive intervention decisions. See docs/PROACTIVE_SUPERVISION.md for traceability and limitations.
+
+
+## Order 007D.1-R2
+
+Verified supervision safeguards and corrected quiet-hour overlap, fractional-minute capacity and deterministic work-block ordering.
