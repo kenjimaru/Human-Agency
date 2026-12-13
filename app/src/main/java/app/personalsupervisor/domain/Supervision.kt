@@ -163,26 +163,10 @@ internal class SupervisionEngine(private val clock: Clock) {
             val minutes = if (duration > Duration.ofMinutes(wholeMinutes)) wholeMinutes + 1 else wholeMinutes
             if (duration.isNegative || duration.isZero || minutes <= 0 || minutes > context.availableMinutes || minutes > Int.MAX_VALUE ||
                 task.details.deadline?.let { end > it } == true) continue
-            val localStart = start.atZone(context.zone)
-            val localEnd = end.atZone(context.zone)
-            if (localStart.toLocalDate() != localEnd.toLocalDate() ||
-                localStart.toLocalTime() < context.settings.workStart ||
-                localEnd.toLocalTime() > context.settings.workEnd ||
-                !activePolicy.permits(start, context.zone) || !activePolicy.permits(end.minusNanos(1), context.zone)) continue
-            var checkTime = start
-            var permittedThroughout = true
-            while (checkTime < end) {
-                if (!activePolicy.permits(checkTime, context.zone)) {
-                    permittedThroughout = false
-                    break
-                }
-                checkTime = checkTime.plusSeconds(60)
-            }
-            if (!permittedThroughout) continue
+            if (!assignmentWindowPermitted(Window(start, end), context.zone, context.settings, activePolicy)) continue
             val protectedBlocks = DailyPlanner(clock).protected(start.atZone(context.zone).toLocalDate(),
-                context.zone, context.settings) + DailyPlanner(clock).protected(end.atZone(context.zone).toLocalDate(),
                 context.zone, context.settings)
-            if (protectedBlocks.any { it.window.start < end && it.window.end > start }) continue
+            if (protectedBlocks.any { it.window.intersect(Window(start, end)) != null }) continue
             val proposal = InterventionProposal(task.details.title, task.id, minutes.toInt(), start, block.reason,
                 task.details.deadline, end, listOf("Use the existing planner work window and protected periods."),
                 context.uncertainty + if (task.details.estimatedMinutes == null)
@@ -194,4 +178,19 @@ internal class SupervisionEngine(private val clock: Clock) {
         }
         return none("No eligible planner work block fits the current constraints.")
     }
+}
+
+internal fun assignmentWindowPermitted(window: Window, zone: ZoneId, settings: PlanningSettings,
+    policy: AccountabilityPolicy): Boolean {
+    val start = window.start.atZone(zone)
+    val end = window.end.atZone(zone)
+    if (window.end <= window.start || start.toLocalDate() != end.toLocalDate() ||
+        start.toLocalTime() < settings.workStart || end.toLocalTime() > settings.workEnd ||
+        !policy.permits(window.end.minusNanos(1), zone)) return false
+    var time = window.start
+    while (time < window.end) {
+        if (!policy.permits(time, zone)) return false
+        time = time.plusSeconds(60)
+    }
+    return true
 }

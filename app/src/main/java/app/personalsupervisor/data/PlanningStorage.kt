@@ -58,6 +58,9 @@ internal interface PlanningDao {
     @Query("SELECT * FROM plan_revisions ORDER BY evaluated DESC, id")
     fun revisions(): Flow<List<PlanRevision>>
 
+    @Query("SELECT * FROM plan_revisions WHERE date = :date AND state = 'Accepted' ORDER BY evaluated DESC, id LIMIT 1")
+    suspend fun acceptedOn(date: String): PlanRevision?
+
     @Query("SELECT * FROM plan_revisions WHERE id = :id")
     suspend fun revision(id: String): PlanRevision?
 
@@ -78,6 +81,8 @@ internal class PlanningRepository(
     private val dao = db.planning()
     val settings = dao.observeSettings().map { it?.payload?.let(::decodeSettings) ?: PlanningSettings() }
     val revisions = dao.revisions()
+
+    suspend fun currentSettings() = dao.settings()?.payload?.let(::decodeSettings) ?: PlanningSettings()
 
     suspend fun save(settings: PlanningSettings) {
         dao.settings(PlanningSettingsRow(payload = encodeSettings(settings)))
@@ -112,14 +117,14 @@ internal class PlanningRepository(
         minutes
     }
 
-    private suspend fun evaluate(zone: ZoneId, tasks: List<Task>, preferred: String?,
+    internal suspend fun evaluate(zone: ZoneId, tasks: List<Task>, preferred: String?,
         earliest: Instant?, day: LocalDate?): PlanResult {
         val now = clock.instant()
         val date = day ?: now.atZone(zone).toLocalDate()
         val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val activity = db.activities()
-        val settings = dao.settings()?.payload?.let(::decodeSettings) ?: PlanningSettings()
+        val settings = currentSettings()
         val aliases = activity.categorySnapshot()
         val mapped = settings.categoryDomains.toMutableMap()
         aliases.forEach { alias -> mapped[alias.original]?.let { mapped.putIfAbsent(alias.label, it) } }
@@ -159,7 +164,7 @@ internal class PlanningRepository(
     }
 
     private suspend fun snapshot(zone: ZoneId, tasks: List<Task>, date: LocalDate): String {
-        val settings = dao.settings()?.payload?.let(::decodeSettings) ?: PlanningSettings()
+        val settings = currentSettings()
         val metadata = metadata()
         val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()

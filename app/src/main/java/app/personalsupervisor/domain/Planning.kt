@@ -125,16 +125,7 @@ internal class DailyPlanner(private val clock: Clock) {
         val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant()
         val cutoff = maxOf(now, dayStart, earliest ?: now)
         val protected = protected(date, zone, settings).toMutableList()
-        val latestWork = recent.filter {
-            it.details.taskId != null && it.confidence == Confidence.Measured && it.end != null &&
-                it.end <= now.toEpochMilli() && (it.actual ?: 0) >= settings.maxSession * 60_000L
-        }.maxByOrNull { it.end ?: Long.MIN_VALUE }
-        latestWork?.end?.let { lastEnd ->
-            val rest = Instant.ofEpochMilli(lastEnd).plusSeconds(settings.breakMinutes * 60L)
-            if (rest > now && date == now.atZone(zone).toLocalDate()) {
-                protected += PlanBlock("Take a break", Window(now, minOf(rest, dayEnd)), BlockKind.Break)
-            }
-        }
+        requiredBreak(date, zone, settings, recent)?.let(protected::add)
         val free = opportunities(date, zone, settings, cutoff, protected)
         val available = free.sumOf { it.minutes }
         val issues = mutableListOf<PlanIssue>()
@@ -213,6 +204,23 @@ internal class DailyPlanner(private val clock: Clock) {
     private fun message(title: String, now: Instant, reason: String, taskId: String? = null) =
         PlanBlock(title, Window(now, now), BlockKind.Recovery, taskId, reason)
 
+    internal fun requiredBreak(date: LocalDate, zone: ZoneId, settings: PlanningSettings,
+        recent: List<ActivityRecord>): PlanBlock? {
+        val now = clock.instant()
+        val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant()
+        val latestWork = recent.filter {
+            it.details.taskId != null && it.confidence == Confidence.Measured && it.end != null &&
+                it.end <= now.toEpochMilli() && (it.actual ?: 0) >= settings.maxSession * 60_000L
+        }.maxByOrNull { it.end ?: Long.MIN_VALUE }
+        latestWork?.end?.let { lastEnd ->
+            val rest = Instant.ofEpochMilli(lastEnd).plusSeconds(settings.breakMinutes * 60L)
+            if (rest > now && date == now.atZone(zone).toLocalDate()) {
+                return PlanBlock("Take a break", Window(now, minOf(rest, dayEnd)), BlockKind.Break)
+            }
+        }
+        return null
+    }
+
     internal fun protected(date: LocalDate, zone: ZoneId, options: PlanningSettings): List<PlanBlock> {
         fun time(day: LocalDate, local: LocalTime) = day.atTime(local).atZone(zone).toInstant()
         val midnight = date.atStartOfDay(zone).toInstant()
@@ -232,7 +240,7 @@ internal class DailyPlanner(private val clock: Clock) {
         }
     }
 
-    private fun opportunities(date: LocalDate, zone: ZoneId, options: PlanningSettings,
+    internal fun opportunities(date: LocalDate, zone: ZoneId, options: PlanningSettings,
         cutoff: Instant, blocks: List<PlanBlock>): List<Window> {
         val end = date.atTime(options.workEnd).atZone(zone).toInstant()
         val start = maxOf(cutoff, date.atTime(options.workStart).atZone(zone).toInstant())
@@ -258,7 +266,7 @@ internal class DailyPlanner(private val clock: Clock) {
         return tasks.filter { it.isActive }.mapNotNull { task ->
             val info = metadata[task.id] ?: TaskPlanning()
             val title = task.details.title
-            val blocked = info.prerequisites.filter { byId[it]?.status != TaskStatus.Completed }.sorted()
+            val blocked = unresolvedPrerequisites(info, byId)
             val minutes = info.remaining ?: task.details.estimatedMinutes
             val deadline = task.details.deadline
             if (deadline != null && deadline < now) issues += PlanIssue(title, "Overdue")
@@ -373,3 +381,6 @@ internal class DailyPlanner(private val clock: Clock) {
         }
     }
 }
+
+internal fun unresolvedPrerequisites(info: TaskPlanning, tasks: Map<String, Task>): List<String> =
+    info.prerequisites.filter { tasks[it]?.status != TaskStatus.Completed }.sorted()

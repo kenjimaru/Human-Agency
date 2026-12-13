@@ -428,3 +428,9 @@ Installed both APKs with adb install -r and ran AndroidJUnitRunner restricted to
 The offline Gradle run of :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug succeeded. JVM 91 passed. Both APKs assembled. Lint reported 0 errors and 22 warnings.
 
 Installed both APKs with adb install -r and ran AndroidJUnitRunner restricted to InterventionRepositoryTest, PlanningRepositoryTest, and AccountabilityInteractionTest. API 31 emulator-5582 and API 36 emulator-5580 each reported 25 cases, with 24 passed, one opt-in fixture skipped, and zero failures. The tests covered concurrent acceptance through independent Room handles, database reopening, refusal of terminal and expired proposals, preservation of unrelated records, and rollback after SQLite rejected the final link update. Galaxy A33 5G stays deferred.
+
+## Order 007D.2d
+
+The offline Gradle run of :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug succeeded. JVM 91 passed. Both APKs assembled. Lint reported 0 errors and 22 warnings.
+
+Installed both APKs with adb install -r and ran AndroidJUnitRunner restricted to InterventionRepositoryTest, PlanningRepositoryTest, and AccountabilityInteractionTest. API 31 emulator-5582 and API 36 emulator-5580 each reported 28 cases with 27 passed, one opt-in fixture skipped, and zero failures. The tests covered repository snapshots, persisted restrictions, timing confidence, material keys, assignment generation, rejection after state changes and successful acceptance retries. The previous transaction rollback and two-handle acceptance tests also passed. Galaxy A33 5G stays deferred.

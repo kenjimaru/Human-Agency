@@ -243,42 +243,55 @@ class InterventionRepositoryTest {
 
     private suspend fun InterventionRepository.assignment(
         id: String,
-        taskId: String = "fixture-task",
+        taskId: String? = null,
         trigger: SupervisionTrigger = SupervisionTrigger.WorkingDayBegins,
     ) {
-        val proposal = JSONObject().put("objective", "Synthetic assignment")
-            .put("start", now.toString()).put("durationMinutes", 60)
-            .put("stoppingPoint", now.plusSeconds(3600).toString())
-        insert(id, identity(id).copy(trigger = trigger, taskId = taskId, commitmentId = "unrelated",
-            planRevisionId = "accepted-plan"), proposal.toString(), now.plusSeconds(600))
+        val database = checkNotNull(db)
+        val actualTask = taskId ?: RoomTaskRepository(database, clock).create(
+            TaskDetails("Synthetic assignment", estimatedMinutes = 45))
+        val snapshot = supervisionContext(emptySet(), ZoneOffset.UTC)
+        val task = snapshot.context.tasks.first { it.id == actualTask }
+        val start = now.plusSeconds(180)
+        val proposal = JSONObject().put("objective", task.details.title)
+            .put("start", start.toString()).put("durationMinutes", 45)
+            .put("stoppingPoint", start.plusSeconds(2700).toString())
+        insert(id, identity(snapshot.fingerprint(task)).copy(trigger = trigger, taskId = task.id,
+            planRevisionId = snapshot.acceptedPlan?.id), proposal.toString(), now.plusSeconds(600))
     }
 
     private suspend fun InterventionRepository.accept(id: String) =
-        acceptAssignment(AcceptInterventionAssignment(id), ZoneOffset.UTC, PlanningSettings())
+        acceptAssignment(AcceptInterventionAssignment(id), ZoneOffset.UTC)
 
     @Test fun explicitAcceptancePersistsOutcomeAndPreservesApplicationRecords() = runBlocking {
         val database = open()
         val repo = InterventionRepository(database, clock)
         val accountability = AccountabilityRepository(database, clock)
         val tasks = RoomTaskRepository(database)
-        val task = tasks.create(TaskDetails("Fixture", deadline = now.plusSeconds(7200)))
-        val plan = PlanRevision("accepted-plan", "2026-03-28", now.toEpochMilli(), 2, "Accepted", "{}")
-        database.planning().insert(plan)
+        val task = tasks.create(TaskDetails("Fixture", estimatedMinutes = 45, deadline = now.plusSeconds(7200)))
+        val planning = PlanningRepository(database, clock)
+        val planned = planning.propose(ZoneOffset.UTC, tasks.observeTasks().first(), earliest = now.plusSeconds(180))
+        planning.accept(planned.id)
+        val plan = checkNotNull(database.planning().revision(planned.id))
         val activity = RoomActivityRepository(database, ActivityClock { Reading(now.toEpochMilli(), 200, 1) }) { "fixture" }
-        activity.start(ActivityDetails("Unrelated activity", "Education", null, 30, null,
-            Intention.Planned, null, null), "timer")
+        activity.save(null, ActivityDetails("Unrelated activity", "Education", null, 30, null,
+            Intention.Planned, null, null), now.minusSeconds(600).toEpochMilli(), now.toEpochMilli(),
+            600_000, false, "entry")
         val unrelated = accountability.propose(OperationalCommitment("unrelated", "different-task", null,
             "Unrelated commitment", null, now, null, 30, null, CommitmentStatus.Proposed,
             CommitmentOrigin.Manual, now, null, now, null))
         val beforeTasks = tasks.observeTasks().first()
         val beforeActivities = activity.observe().first()
-        repo.assignment("proposal", task)
+        assertNotNull(repo.generateAssignment("proposal", setOf(SupervisionTrigger.WorkingDayBegins), ZoneOffset.UTC))
         assertTrue(runCatching { repo.transition("proposal", InterventionStatus.Accepted, now) }.isFailure)
         val id = repo.accept("proposal")
         val result = accountability.commitments.first().single { it.id == id }
         assertEquals(CommitmentStatus.Accepted, result.status)
         assertEquals(task, result.taskId)
         assertEquals(plan.id, result.planRevisionId)
+        val contextAfter = repo.supervisionContext(emptySet(), ZoneOffset.UTC)
+        assertEquals(id, contextAfter.context.currentCommitment?.id)
+        assertEquals(plan.id, contextAfter.acceptedPlan?.id)
+        assertTrue(contextAfter.openCheckpoints.any { it.commitmentId == id })
         assertEquals("Accepted", repo.find("proposal")?.status)
         assertEquals(id, repo.find("proposal")?.resultingCommitmentId)
         val checkpoints = accountability.checkpoints.first()
@@ -358,5 +371,123 @@ class InterventionRepositoryTest {
         assertNull(repo.find("rollback")?.resultingCommitmentId)
         sql.execSQL("DROP TRIGGER reject_intervention_acceptance")
         assertEquals(repo.accept("rollback"), accountability.commitments.first().single().id)
+    }
+
+    @Test fun supervisionContextReadsPersistentStateAndStableMaterialInputs() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock, activityClock = ActivityClock {
+            Reading(now.toEpochMilli(), 1_000, 7)
+        })
+        val tasks = RoomTaskRepository(database, clock)
+        val planning = PlanningRepository(database, clock)
+        val candidate = tasks.create(TaskDetails("Candidate", estimatedMinutes = 30))
+        val prerequisite = tasks.create(TaskDetails("Prerequisite", estimatedMinutes = 15))
+        val completed = tasks.create(TaskDetails("Completed"))
+        tasks.setStatus(completed, TaskStatus.Completed)
+        val cancelled = tasks.create(TaskDetails("Cancelled"))
+        tasks.setStatus(cancelled, TaskStatus.Cancelled)
+        planning.save(candidate, TaskPlanning(prerequisites = setOf(prerequisite)))
+        val fixed = Commitment("fixed", "Fixed fixture", java.time.LocalTime.of(11, 0),
+            java.time.LocalTime.of(12, 0), BlockKind.Commitment)
+        planning.save(PlanningSettings(commitments = listOf(fixed)))
+        val plan = planning.propose(ZoneOffset.UTC, tasks.observeTasks().first())
+        planning.accept(plan.id)
+        val snapshot = repo.supervisionContext(emptySet(), ZoneOffset.UTC)
+        assertEquals(setOf(candidate, prerequisite), snapshot.context.tasks.map { it.id }.toSet())
+        assertEquals(setOf(candidate), snapshot.context.blockedTaskIds)
+        assertEquals(plan.id, snapshot.acceptedPlan?.id)
+        assertTrue(snapshot.protectedBlocks.any { it.title == fixed.title })
+        val key = snapshot.fingerprint(snapshot.context.tasks.first { it.id == candidate })
+        tasks.edit(cancelled, TaskDetails("Unrelated edit"))
+        val later = InterventionRepository(database, Clock.fixed(now.plusSeconds(20), ZoneOffset.UTC))
+            .supervisionContext(emptySet(), ZoneOffset.UTC)
+        assertEquals(key, later.fingerprint(later.context.tasks.first { it.id == candidate }))
+        tasks.edit(candidate, TaskDetails("Candidate", estimatedMinutes = 30, deadline = now.plusSeconds(10_800)))
+        val changed = repo.supervisionContext(emptySet(), ZoneOffset.UTC)
+        assertNotEquals(key, changed.fingerprint(changed.context.tasks.first { it.id == candidate }))
+
+        val activity = RoomActivityRepository(database, ActivityClock { Reading(now.toEpochMilli(), 800, 7) }) { "fixture" }
+        activity.start(ActivityDetails("Fixture timer", "Education", prerequisite, 15, null,
+            Intention.Planned, null, null), "timer")
+        assertEquals(200L to Confidence.Measured, repo.supervisionContext(emptySet(), ZoneOffset.UTC).activeTiming)
+        assertEquals(Confidence.Uncertain, InterventionRepository(database, clock)
+            .supervisionContext(emptySet(), ZoneOffset.UTC).activeTiming?.second)
+        val accountability = AccountabilityRepository(database, clock)
+        val start = now.plusSeconds(3600)
+        val end = start.plusSeconds(1800)
+        accountability.propose(OperationalCommitment("conflict", prerequisite, null, "Conflict fixture",
+            null, start, null, 30, end, CommitmentStatus.Proposed, CommitmentOrigin.Manual, now, null, now, null))
+        accountability.accept("conflict", zone = ZoneOffset.UTC, settings = planning.currentSettings())
+        val conflict = repo.supervisionContext(emptySet(), ZoneOffset.UTC)
+        assertTrue(conflict.context.immediateConflict)
+        assertEquals("conflict", conflict.context.currentCommitment?.id)
+    }
+
+    @Test fun authoritativeChangesRejectAcceptanceWithoutPartialRecords() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock, SupervisionPolicy(cooldownMinutes = 0))
+        val tasks = RoomTaskRepository(database, clock)
+        val planning = PlanningRepository(database, clock)
+        val task = tasks.create(TaskDetails("Candidate", estimatedMinutes = 45))
+        suspend fun reject(id: String, reason: AssignmentRejection) {
+            val failure = runCatching { repo.accept(id) }.exceptionOrNull() as AssignmentRejected
+            assertEquals(reason, failure.reason)
+            assertEquals("Proposed", repo.find(id)?.status)
+            repo.transition(id, InterventionStatus.Superseded, now)
+        }
+
+        repo.assignment("completed", task)
+        tasks.setStatus(task, TaskStatus.Completed)
+        reject("completed", AssignmentRejection.IneligibleTask)
+        tasks.setStatus(task, TaskStatus.Pending)
+        repo.assignment("blocked", task)
+        val prerequisite = tasks.create(TaskDetails("Prerequisite"))
+        planning.save(task, TaskPlanning(prerequisites = setOf(prerequisite)))
+        reject("blocked", AssignmentRejection.UnresolvedPrerequisite)
+        tasks.setStatus(prerequisite, TaskStatus.Completed)
+        repo.assignment("availability", task)
+        planning.save(PlanningSettings(workEnd = java.time.LocalTime.of(10, 30)))
+        reject("availability", AssignmentRejection.InsufficientTime)
+        planning.save(PlanningSettings())
+        repo.assignment("protected", task)
+        planning.save(PlanningSettings(commitments = listOf(Commitment("during", "Fixed fixture",
+            java.time.LocalTime.of(10, 10), java.time.LocalTime.of(11, 0), BlockKind.Commitment))))
+        reject("protected", AssignmentRejection.ProtectedPeriod)
+        planning.save(PlanningSettings())
+        repo.assignment("obsolete", task)
+        tasks.edit(task, TaskDetails("Candidate", estimatedMinutes = 30))
+        reject("obsolete", AssignmentRejection.Obsolete)
+        repo.assignment("policy", task)
+        val policies = AccountabilityRepository(database, clock)
+        policies.savePolicy(AccountabilityPolicy(temporarySuspensionUntil = now.plusSeconds(600)))
+        reject("policy", AssignmentRejection.Policy)
+        val accountability = AccountabilityRepository(database, clock)
+        assertTrue(accountability.commitments.first().isEmpty())
+        assertTrue(accountability.checkpoints.first().isEmpty())
+    }
+
+    @Test fun generationUsesPersistentDeclinesAndCooldown() = runBlocking {
+        val database = open()
+        val plans = PlanningRepository(database, clock)
+        val tasks = RoomTaskRepository(database, clock)
+        val task = tasks.create(TaskDetails("Selectable", estimatedMinutes = 30))
+        val options = SupervisionPolicy(cooldownMinutes = 1)
+        val triggers = setOf(SupervisionTrigger.WorkingDayBegins)
+        val zone = ZoneOffset.UTC
+        val repo = InterventionRepository(database, clock, options)
+        val first = checkNotNull(repo.generateAssignment("one", triggers, zone))
+        assertEquals(task, first.taskId)
+        repo.transition(first.id, InterventionStatus.Declined, now)
+        repo.deleteResolved()
+        assertEquals(now, repo.supervisionContext(triggers, zone).context.lastIntervention)
+        assertNull(repo.generateAssignment("cooling", triggers, zone))
+
+        val later = Clock.fixed(now.plusSeconds(60), zone)
+        val after = InterventionRepository(database, later, options)
+        assertNull(after.generateAssignment("declined", triggers, zone))
+        assertNotNull(after.generateAssignment("owner", setOf(SupervisionTrigger.ExplicitRequest), zone))
+        plans.save(task, TaskPlanning(remaining = 20))
+        val changed = checkNotNull(after.generateAssignment("changed", triggers, zone))
+        assertNotEquals(first.equivalenceKey, changed.equivalenceKey)
     }
 }

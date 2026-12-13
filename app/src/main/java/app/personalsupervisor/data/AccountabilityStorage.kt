@@ -347,6 +347,7 @@ internal class AccountabilityRepository(
         unresolvedPrerequisites: List<String>,
         availableMinutes: Int,
         inProtectedPeriod: Boolean,
+        reading: Reading? = null,
     ): AccountabilityRecommendation {
         val policy = dao.policy().first()?.domain ?: AccountabilityPolicy()
         val checkpoints = if (commitment == null) emptyList()
@@ -365,6 +366,7 @@ internal class AccountabilityRepository(
                 availableMinutes,
                 inProtectedPeriod,
                 acceptedPlanStale,
+                reading,
             ),
         )
     }

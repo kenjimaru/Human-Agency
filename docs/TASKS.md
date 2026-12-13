@@ -53,3 +53,7 @@ Persistent decline, cooldown and history deletion safeguards are implemented and
 ## Order 007D.2c.3
 
 Repository acceptance is implemented and verified. Authoritative revalidation remains 007D.2d and is required before exposing proactive acceptance in the production interface.
+
+## Order 007D.2d
+
+Authoritative supervision context and assignment revalidation are verified. Reconciliation, trigger scheduling and production UI integration remain subsequent work.

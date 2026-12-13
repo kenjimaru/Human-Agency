@@ -97,6 +97,6 @@ class SupervisorApplication : Application() {
     internal val planning by lazy { PlanningRepository(database) }
     internal val activities by lazy { RoomActivityRepository(database, clock) { installationId } }
     internal val recoveryHistory by lazy { RecoveryHistoryRepository(database) }
-    internal val interventions by lazy { InterventionRepository(database) }
+    internal val interventions by lazy { InterventionRepository(database, activityClock = clock) }
     internal val accountability by lazy { AccountabilityRepository(database, Clock.systemUTC()) }
 }

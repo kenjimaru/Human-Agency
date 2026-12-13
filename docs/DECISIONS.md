@@ -108,3 +108,7 @@ Use an additive schema 8 migration to retain restriction metadata independently 
 ## Order 007D.2c.3
 
 Retain schema 8 and use the intervention ID to derive the commitment ID. Persist the accepted commitment link and lifecycle state only after accountability has generated checkpoints. A failure at the final update rolls back the commitment and its checkpoints.
+
+## Order 007D.2d
+
+Keep schema 8. Recompute the material key and check live scheduling constraints in the existing acceptance transaction. Planner protection, required breaks and prerequisite evaluation are shared with supervision. Repository callers receive a structured rejection reason.

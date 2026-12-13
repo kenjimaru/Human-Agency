@@ -122,3 +122,7 @@ Room schema 8 stores decline keys and the unsolicited cooldown timestamp separat
 ## Order 007D.2c.3
 
 The intervention repository and accountability repository share a Room write transaction for assignment acceptance. See [proactive supervision](PROACTIVE_SUPERVISION.md).
+
+## Order 007D.2d
+
+Authoritative supervision reads use a Room snapshot and a fixed clock in the supplied timezone. Assignment generation and the existing transactional acceptance path share those reads. See [proactive supervision](PROACTIVE_SUPERVISION.md).
