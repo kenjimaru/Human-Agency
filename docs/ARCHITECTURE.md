@@ -65,3 +65,9 @@ The timeline is a derived presentation model in `ui/TimelinePresentation.kt`. It
 `ActivityDao.observeRange` queries only records intersecting the selected day plus the active slot. `ActivityViewModel.timelineRecords` changes this range when the timeline date changes. The existing full history remains available to the Activity History screen.
 
 Unrecorded elapsed time is calculated as elapsed day duration minus overlap-free recorded duration. It is not classified as inactivity or wasted time. Manual records shorter than their recorded window are labeled as estimated placement at the start of the window.
+
+## Development Order 006E recovery
+
+Recovery is a domain-layer decision engine plus a presentation workflow. The engine receives explicit reason, task, plan, activity, capacity and constraint inputs and returns a deterministic intervention. It does not run a model or infer psychological state.
+
+The workflow is reachable from the command center and uses `PlanningViewModel` routes. Starting a recommendation requires an existing task and no active timer; an active timer is never discarded. Optional history uses Room schema 4 and a SharedPreferences consent flag. Notes are not persisted.

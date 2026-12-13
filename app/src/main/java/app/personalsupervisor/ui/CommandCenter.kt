@@ -133,6 +133,9 @@ internal fun CommandCenter(
             Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Personal Command Center", style = MaterialTheme.typography.labelLarge)
                 Text("Command Center", style = MaterialTheme.typography.headlineMedium)
+                Button(onClick = { planning.route.value = "recovery" }) {
+                    Text("I'm losing direction")
+                }
             }
         }
         item {
@@ -397,6 +400,7 @@ private fun QuickActionsCard(
                 Button(onClick = { viewModel.openEditor() }) { Text("Create task") }
                 OutlinedButton(onClick = { activity.start() }) { Text("Start activity") }
             }
+            Button(onClick = { planning.route.value = "recovery" }) { Text("I'm losing direction") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { activity.manual() }) { Text("Log activity") }
                 TextButton(onClick = { planning.route.value = "plan" }) { Text("Daily plan") }

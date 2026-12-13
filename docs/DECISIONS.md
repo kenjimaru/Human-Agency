@@ -56,3 +56,7 @@ Derive command-center cards from existing task summaries, activity records/readi
 ## ADR 011 — Integrated timeline
 
 Use an independently testable derived timeline model for chronological planned and actual events. Display accepted plans by default and allow explicit selection of proposed or historical revisions. Query activities by local-day epoch bounds without changing Room schema. Preserve overlapping records in the actual track but use existing overlap-free allocation for totals. Clip planned and actual events to local midnight and retain confidence labels and manual-placement explanations.
+
+## ADR 012 — Immediate recovery
+
+Use an offline deterministic domain engine for recovery decisions. Preserve active timers and accepted plans. Use explicit recovery reasons and reported capacity rather than inferred behavior. Add optional Room recovery history through schema 4 because opt-in outcomes need durable local persistence. Store consent separately with app-private preferences and never persist optional notes by default.

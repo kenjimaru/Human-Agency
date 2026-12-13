@@ -32,3 +32,7 @@ The Command Center presents the active or accepted objective, planner recommenda
 ## Development Order 006D
 
 The Daily Plan destination includes an integrated timeline with separate planned and actual tracks, date navigation, live active-timer context, plan revision selection and daily comparison metrics. Timeline records are queried for the selected local day only and no second activity or timer source is created.
+
+## Development Order 006E
+
+The command center includes **I'm losing direction**, a short recovery assessment and deterministic interventions. Recovery actions reuse existing tasks, plans and the activity timer. Intervention history is optional, local and deletable. Room remains offline and no external AI or monitoring service is used.

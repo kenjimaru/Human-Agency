@@ -224,3 +224,34 @@ Final 006D APK:
 - Location: `app/build/outputs/apk/debug/app-debug.apk`
 - Size: 26,589,189 bytes
 - SHA-256: `6365E6F6B91C5156BBC3200860651CAA2312F92C22392BC62EF7A171D3470E15`
+
+## Development Order 006E — Immediate Recovery System
+
+Added a command-center recovery entry, short reason assessment and deterministic domain engine. Supported reasons include directionless, distracted, avoiding, overengaged, low capacity, impractical plan, need recovery and other.
+
+The workflow recommends, accepts, adjusts, recalculates or dismisses a concrete next action. Active timers are protected: the app does not terminate or replace an active activity and shows a warning before start controls can be used.
+
+Room migrated from schema 3 to 4 with a non-destructive `recovery_history` table. The migration preserves tasks, activities, settings, plan revisions and active timer state. Recovery history is off by default and optional notes are not stored.
+
+Verification:
+
+| Check | Result |
+| --- | --- |
+| JVM suite | 47 tests passed |
+| API 35 AOSP instrumentation | 21 tests passed |
+| Debug and Android test APK assembly | Passed |
+| Android lint | Passed with 0 errors; existing dependency/version warnings remain |
+| Schema 3 to 4 migration fixture | Passed |
+| OPPO API 36 | Not retried; prior Espresso incompatibility remains outside scope |
+| API 31 emulator | Unavailable |
+| Acer | Unavailable |
+| Galaxy A33 5G | Deferred |
+
+Representative screenshots:
+
+- `docs/screenshots/006e-recovery-assessment.png`
+- `docs/screenshots/006e-activation-intervention.png`
+
+The final debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,660,181 bytes). SHA-256 is `3139FDC05DDEF261EEE0E0BA42E2FC96CA9D187DEEE39BF69703EA20E341416C`.
+
+Passing tests demonstrate software behavior only. They do not demonstrate psychological effectiveness or successful behavioral recovery.

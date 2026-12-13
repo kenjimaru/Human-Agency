@@ -8,6 +8,7 @@ import android.provider.Settings
 import app.personalsupervisor.data.PlanningRepository
 import app.personalsupervisor.data.RoomActivityRepository
 import app.personalsupervisor.data.RoomTaskRepository
+import app.personalsupervisor.data.RecoveryHistoryRepository
 import app.personalsupervisor.data.TaskDatabase
 import app.personalsupervisor.domain.ActivityClock
 import app.personalsupervisor.domain.Reading
@@ -42,4 +43,5 @@ class SupervisorApplication : Application() {
     }
     internal val planning by lazy { PlanningRepository(database) }
     internal val activities by lazy { RoomActivityRepository(database, clock) { installationId } }
+    internal val recoveryHistory by lazy { RecoveryHistoryRepository(database) }
 }

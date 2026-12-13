@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.personalsupervisor.data.PlanRevision
 import app.personalsupervisor.data.PlanningRepository
+import app.personalsupervisor.data.RecoveryHistoryRepository
 import app.personalsupervisor.data.plan
 import app.personalsupervisor.domain.*
 import java.time.Instant
@@ -24,6 +25,9 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
+import android.content.Context
 
 @Composable
 private fun TimelineSection(
@@ -192,7 +196,10 @@ private fun TimelineTrack(
     }
 }
 
-internal class PlanningViewModel(private val repository: PlanningRepository) : ViewModel() {
+internal class PlanningViewModel(
+    private val repository: PlanningRepository,
+    private val historyRepository: RecoveryHistoryRepository,
+) : ViewModel() {
     val error = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
     val settings = repository.settings.catch { error.value = "Could not load planning settings." }
@@ -202,6 +209,36 @@ internal class PlanningViewModel(private val repository: PlanningRepository) : V
     val route = MutableStateFlow<String?>(null)
     val taskForm = MutableStateFlow<Pair<Task, TaskPlanning>?>(null)
     val selection = MutableStateFlow<String?>(null)
+    val recoveryHistory = historyRepository.observe.catch { error.value = "Could not load recovery history." }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+
+    fun recordRecovery(
+        id: String,
+        reason: RecoveryReason,
+        intervention: RecoveryIntervention,
+        status: String,
+    ) {
+        viewModelScope.launch {
+            historyRepository.record(
+                id,
+                System.currentTimeMillis(),
+                reason.name,
+                intervention.title,
+                intervention.durationMinutes,
+                intervention.strategy.name,
+                status,
+                intervention.taskId,
+                intervention.activityId,
+            )
+        }
+    }
+    fun updateRecovery(id: String, status: String) = viewModelScope.launch {
+        historyRepository.update(id, status)
+    }
+    fun markRecoveryStarted(id: String, delayMs: Long?) = viewModelScope.launch {
+        historyRepository.markStarted(id, delayMs)
+    }
+    fun deleteRecoveryHistory() = viewModelScope.launch { historyRepository.deleteAll() }
 
     fun generate(tasks: List<Task>, zone: ZoneId, task: String? = null,
         earliest: Instant? = null, day: LocalDate? = null) = action {
@@ -290,6 +327,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
         TextButton(onClick = { vm.route.value = if (route == "settings") "plan" else null }) { Text("Back") }
         when (route) {
             "settings" -> settings?.let { PlanningPreferencesForm(it, busy, categories, vm::settings) }
+            "recovery" -> RecoveryWorkflow(modifier, vm, activity, tasks, zone)
             "task" -> form?.let { (task, metadata) ->
                 TaskPlanningForm(task, metadata, tasks, settings?.domains.orEmpty(), busy) {
                     vm.metadata(task, it)
@@ -388,6 +426,166 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                     Text("Recorded totals reflect the time this revision was generated. See Activity history for current records.")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RecoveryWorkflow(
+    modifier: Modifier,
+    vm: PlanningViewModel,
+    activity: ActivityViewModel,
+    tasks: List<Task>,
+    zone: ZoneId,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences("personal_command_center", Context.MODE_PRIVATE)
+    }
+    var consent by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("recovery_history_consent", false))
+    }
+    var reason by rememberSaveable { mutableStateOf<RecoveryReason?>(null) }
+    var note by rememberSaveable { mutableStateOf("") }
+    var durationOverride by rememberSaveable { mutableStateOf<Int?>(null) }
+    var currentInterventionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val revisions by vm.revisions.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val records by activity.records.collectAsStateWithLifecycle()
+    val reading by activity.reading.collectAsStateWithLifecycle()
+    val history by vm.recoveryHistory.collectAsStateWithLifecycle()
+    val today = LocalDate.now(zone)
+    val active = records.firstOrNull { it.active }
+    val revision = revisions.firstOrNull { it.date == today.toString() && it.state == "Accepted" }
+        ?: revisions.firstOrNull { it.date == today.toString() && it.state == "Proposed" }
+    val plan = remember(revision) { runCatching { revision?.plan() }.getOrNull() }
+    val stale = revision?.state == "Accepted" &&
+        (revision.date != today.toString() || revision.evaluated < today.atStartOfDay(zone).toInstant().toEpochMilli())
+    val candidates = tasks.filter { it.isActive }.map { task ->
+        val deadline = task.details.deadline
+        RecoveryCandidate(task, deadline, task.details.estimatedMinutes)
+    }
+    val acceptedTaskId = plan?.next?.taskId
+    val protectedMinutes = plan?.blocks.orEmpty()
+        .filter { it.kind in listOf(BlockKind.Sleep, BlockKind.Commitment, BlockKind.Recovery) }
+        .sumOf { it.window.minutes }.coerceIn(0, 360).toInt()
+    val conflicts = plan?.issues.orEmpty().map { "${it.task}: ${it.reason}" }
+    val unresolved = plan?.issues.orEmpty()
+        .filter { it.reason.contains("prerequisite", ignoreCase = true) }
+        .map { "${it.task}: ${it.reason}" }
+    val recommended = candidates.firstOrNull { plan?.next?.taskId == it.task.id }
+        ?: candidates.sortedByDescending { it.task.details.importance }.firstOrNull()
+
+    Column(modifier.padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Heading("Immediate recovery")
+        TextButton(onClick = { vm.route.value = null }) { Text("Close recovery") }
+        if (reason == null) {
+            Text("Choose what is making direction difficult.")
+            RecoveryReason.entries.forEach { option ->
+                OutlinedButton(onClick = { reason = option }, Modifier.fillMaxWidth()) {
+                    Text(option.label)
+                }
+            }
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Optional note") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            val recoveryContext = RecoveryContext(
+                reason = reason!!,
+                now = Instant.ofEpochMilli(reading.wall),
+                active = active,
+                acceptedTaskId = acceptedTaskId,
+                acceptedTitle = plan?.next?.title,
+                recommended = recommended,
+                candidates = candidates,
+                availableMinutes = plan?.available?.toInt() ?: candidates.sumOf {
+                    it.remainingMinutes ?: 0
+                }.coerceAtLeast(0),
+                protectedMinutes = protectedMinutes,
+                recreationUsedMinutes = plan?.recreation?.toInt() ?: 0,
+                recreationBudgetMinutes = settings?.recreationMinutes ?: 45,
+                conflicts = conflicts,
+                unresolvedDependencies = unresolved,
+                planningPaused = settings?.paused == true,
+                stalePlan = stale,
+                reportedCapacity = settings?.energy,
+            )
+            val intervention = RecoveryEngine.recommend(recoveryContext)
+            val duration = durationOverride ?: intervention.durationMinutes
+
+            StatusIndicator(
+                when (intervention.strategy) {
+                    RecoveryStrategy.Stop -> StatusKind.Overdue
+                    RecoveryStrategy.Recover -> StatusKind.Protected
+                    RecoveryStrategy.Replan -> StatusKind.Proposed
+                    RecoveryStrategy.Resume -> StatusKind.Accepted
+                    else -> StatusKind.Pending
+                }
+            )
+            Text("Recommended next action", style = MaterialTheme.typography.titleMedium)
+            Text(intervention.title, style = MaterialTheme.typography.headlineSmall)
+            Text(intervention.reason)
+            duration?.let { Text("Duration: $it minutes") }
+            Text("Starting instruction: ${intervention.startingInstruction}")
+            intervention.deadline?.let { Text("Relevant deadline: ${it.localText(zone)}") }
+            intervention.stoppingPoint?.let { Text("Stopping point: $it") }
+            intervention.alternative?.let { Text("Alternative: $it") }
+
+            if (active != null) {
+                WarningNotice("A timer is already running. Stop or save it before starting another.")
+            }
+            if (duration != null) {
+                val choices = listOf(5, 10, 15, 25).distinct()
+                Options("Adjust duration", choices, { "$it minutes" }, { durationOverride = it })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val task = intervention.taskId?.let { id -> tasks.firstOrNull { it.id == id } }
+                Button(onClick = {
+                    val id = UUID.randomUUID().toString()
+                    currentInterventionId = id
+                    if (consent) vm.recordRecovery(id, reason!!, intervention, "Accepted")
+                }) { Text("Accept") }
+                if (task != null && active == null) {
+                    OutlinedButton(onClick = {
+                        activity.start(task, duration)
+                        currentInterventionId?.let { vm.markRecoveryStarted(it, 0L) }
+                    }) { Text("Start activity") }
+                }
+                TextButton(onClick = {
+                    val id = UUID.randomUUID().toString()
+                    if (consent) vm.recordRecovery(id, reason!!, intervention, "Dismissed")
+                    vm.route.value = null
+                }) { Text("Dismiss") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { vm.generate(tasks, zone, intervention.taskId, day = today) }) {
+                    Text("Recalculate")
+                }
+                TextButton(onClick = { vm.route.value = "plan" }) { Text("Open daily plan") }
+                TextButton(onClick = { reason = null; durationOverride = null }) { Text("Choose another reason") }
+            }
+        }
+
+        Text("Local recovery history", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(consent, {
+                consent = it
+                prefs.edit().putBoolean("recovery_history_consent", it).apply()
+            })
+            Text("Record interventions on this device")
+        }
+        if (consent) {
+            if (history.isEmpty()) Text("No recorded interventions.")
+            history.take(10).forEach { item ->
+                Text("${item.reason} · ${item.title} · ${item.status}")
+            }
+            TextButton(onClick = vm::deleteRecoveryHistory) { Text("Delete intervention history") }
+        } else {
+            Text("History is off. Notes are not stored.")
         }
     }
 }

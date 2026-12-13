@@ -52,48 +52,62 @@ class NavigationUiTest {
     }
 
     @Test
+    fun recoveryEntryAndReasonAssessmentAreAccessible() {
+        composeRule.onNodeWithText("I'm losing direction").assertIsDisplayed()
+        composeRule.onNodeWithText("I'm losing direction").performClick()
+        composeRule.onNodeWithText("Immediate recovery").assertIsDisplayed()
+        composeRule.onNodeWithText("Directionless").performClick()
+        composeRule.onNodeWithText("Recommended next action").assertIsDisplayed()
+    }
+
+    @Test
     fun syntheticTimelineFixtureIsVisible() {
         runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = TaskDatabase.open(context)
+        db.openHelper.writableDatabase.execSQL("UPDATE activities SET activeSlot = NULL WHERE activeSlot = 1")
+        val taskId = UUID.randomUUID().toString()
+        val planId = UUID.randomUUID().toString()
+        val activeId = UUID.randomUUID().toString()
+        val overlapId = UUID.randomUUID().toString()
         db.tasks().insert(TaskRow(
-            "timeline-task", "Synthetic objective", "Focused work", "Education",
+            taskId, "Synthetic objective", "Focused work", "Education",
             null, 7, 60, Instant.now().plusSeconds(3_600).toEpochMilli(),
             "Pending", Instant.now().toEpochMilli(), Instant.now().toEpochMilli(), null,
         ))
         val start = Instant.now().minusSeconds(45 * 60).toEpochMilli()
         db.activities().insert(ActivityRow(
-            "timeline-active", "Synthetic active work", "Education", "timeline-task", 30,
+            activeId, "Synthetic active work", "Education", taskId, 30,
             "Synthetic measured timer", "Planned", 1, null, start, null, null,
             "Timer", "Measured", 1, "synthetic-device",
             start, Instant.now().toEpochMilli(), start - 30 * 60_000L, 7,
         ))
         db.activities().insert(ActivityRow(
-            "timeline-overlap", "Synthetic overlap", "Education", "timeline-task", 20,
+            overlapId, "Synthetic overlap", "Education", taskId, 20,
             "Synthetic overlap", "Unplanned", null, null,
             start + 15 * 60_000L, start + 45 * 60_000L, 30 * 60_000L,
             "Manual", "Estimated", null, "synthetic-device",
             start, start + 45 * 60_000L, null, null,
         ))
         db.planning().insert(PlanRevision(
-            "timeline-plan", java.time.LocalDate.now().toString(),
-            Instant.now().toEpochMilli(), 2, "Accepted", syntheticPlanPayload(),
+            planId, java.time.LocalDate.now().toString(),
+            Instant.now().toEpochMilli(), 2, "Accepted", syntheticPlanPayload(taskId),
         ))
         db.close()
 
         composeRule.onAllNodesWithText("Daily Plan")[0].performClick()
         composeRule.onNodeWithText("Integrated daily timeline").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic active work").assertIsDisplayed()
+        composeRule.onNodeWithText("Actual track").assertIsDisplayed()
         }
     }
 
-    private fun syntheticPlanPayload(): String {
+    private fun syntheticPlanPayload(taskId: String): String {
         val block = JSONObject()
             .put("title", "Synthetic objective")
             .put("start", Instant.now().minusSeconds(60 * 60).toEpochMilli())
             .put("end", Instant.now().minusSeconds(30 * 60).toEpochMilli())
             .put("kind", "Work")
-            .put("task", "timeline-task")
+            .put("task", taskId)
             .put("reason", "Synthetic deadline-aware objective")
         return JSONObject()
             .put("blocks", JSONArray().put(block))

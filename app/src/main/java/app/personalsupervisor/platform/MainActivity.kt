@@ -21,7 +21,9 @@ class MainActivity : ComponentActivity() {
         val activityFactory = viewModelFactory {
             initializer { ActivityViewModel(supervisor.activities, supervisor.clock) }
         }
-        val planningFactory = viewModelFactory { initializer { PlanningViewModel(supervisor.planning) } }
+        val planningFactory = viewModelFactory {
+            initializer { PlanningViewModel(supervisor.planning, supervisor.recoveryHistory) }
+        }
         setContent {
             SupervisorApp(viewModel(factory = factory), viewModel(factory = activityFactory),
                 viewModel(factory = planningFactory))

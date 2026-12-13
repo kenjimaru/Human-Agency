@@ -83,6 +83,47 @@ class PlanningRepositoryTest {
     }
 
     @Test
+    fun migratesVersionThreeAndPreservesExistingDataAndActiveTimer() = runBlocking {
+        val schema = instrumentation.context.assets.open("app.personalsupervisor.data.TaskDatabase/3.json")
+            .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
+        val path = context.getDatabasePath(name)
+        path.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { sql ->
+            val entities = schema.getJSONArray("entities")
+            repeat(entities.length()) { index ->
+                val entity = entities.getJSONObject(index)
+                val table = entity.getString("tableName")
+                sql.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                entity.optJSONArray("indices")?.let { indices ->
+                    repeat(indices.length()) {
+                        sql.execSQL(indices.getJSONObject(it).getString("createSql").replace("\${TABLE_NAME}", table))
+                    }
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            repeat(setup.length()) { sql.execSQL(setup.getString(it)) }
+            sql.execSQL("INSERT INTO tasks (id,title,importance,status,createdAt,updatedAt) " +
+                "VALUES ('legacy','Migration fixture',7,'Pending',1000,1000)")
+            sql.execSQL("INSERT INTO activities (id,title,category,start,method,confidence,activeSlot," +
+                "intention,deviceId,created,updated,elapsedAtStart,boot) VALUES " +
+                "('live','Live fixture','Education',62000,'Timer','Measured',1,'Planned','fixture',62000,62000,200,7)")
+            sql.execSQL("INSERT INTO plan_revisions (id,date,evaluated,version,state,payload) " +
+                "VALUES ('plan','2026-03-28',1000,2,'Accepted','{}')")
+            sql.version = 3
+        }
+        val database = open()
+        assertEquals("Migration fixture", RoomTaskRepository(database).observeTasks().first().single().details.title)
+        assertEquals("live", database.activities().active()?.id)
+        assertEquals("plan", database.planning().revisions().first().single().id)
+        val history = RecoveryHistoryRepository(database)
+        history.record("r1", 2000, "Avoiding", "Synthetic", 10,
+            "Activate", "Accepted", "legacy", null)
+        assertEquals("Synthetic", history.observe.first().single().title)
+        history.deleteAll()
+        assertTrue(history.observe.first().isEmpty())
+    }
+
+    @Test
     fun preservesAcceptedRevisionUntilExplicitReplacementAndRejectsCycles() = runBlocking {
         val database = open()
         val tasks = RoomTaskRepository(database)

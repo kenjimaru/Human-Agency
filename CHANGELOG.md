@@ -37,3 +37,11 @@ Added continuous seven-day synthetic planning coverage and a regression for dead
 - Added date navigation, plan-revision selection and live active-timer context.
 - Added overlap-safe daily comparison metrics and uncertainty labels.
 - Added range-only activity queries, deterministic timeline tests and synthetic visual fixtures.
+
+## Development Order 006E
+
+- Added the "I'm losing direction" command-center recovery workflow.
+- Added deterministic recovery strategies for all supported reasons.
+- Preserved active timers and accepted plans.
+- Added opt-in local recovery history through Room schema 4.
+- Added migration, engine and instrumentation coverage.
