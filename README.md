@@ -36,3 +36,7 @@ The Daily Plan destination includes an integrated timeline with separate planned
 ## Development Order 006E
 
 The command center includes **I'm losing direction**, a short recovery assessment and deterministic interventions. Recovery actions reuse existing tasks, plans and the activity timer. Intervention history is optional, local and deletable. Room remains offline and no external AI or monitoring service is used.
+
+## Development Order 006F
+
+Expanded windows use a coordinated execution, schedule and operational-intelligence layout. Medium windows use two panels and compact windows remain single-column. Dedicated dashboard mode provides enlarged foreground presentation, optional window-level keep-awake behavior and privacy simplification.

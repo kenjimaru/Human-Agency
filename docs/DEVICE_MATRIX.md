@@ -33,6 +33,16 @@ API 31 is the configured installation floor. Minimum-API runtime behavior and ph
 
 The OPPO and Acer were locked at initial inventory and accessible later in the session. Physical results apply to the observed ROMs and builds. See [build log](BUILD_LOG.md) for functional coverage, measurements and remaining verification limits.
 
+## Development Order 006F
+
+| Environment | Result |
+| --- | --- |
+| API 35 AOSP emulator | Passed compact, medium and expanded synthetic window layouts and 22 instrumentation tests. |
+| Acer Iconia P10-11 | Not available for a 006F physical qualification in this workspace. |
+| OPPO Reno2 F | No repeated Espresso attempt; prior vendor-runtime incompatibility remains explicitly documented. |
+| API 31 emulator | Unavailable. |
+| Galaxy A33 5G | Unqualified; qualification remains deferred. |
+
 ## Development Order 004
 
 | Environment | Result |

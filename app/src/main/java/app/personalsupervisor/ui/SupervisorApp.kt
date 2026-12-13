@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -82,6 +83,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     val zone = ZoneId.systemDefault()
 
     val themeMode = rememberThemeMode()
+    var dedicatedMode by rememberSaveable { mutableStateOf(false) }
     var destination by rememberSaveable { mutableStateOf(AppDestination.CommandCenter) }
     fun navigate(next: AppDestination) {
         destination = next
@@ -101,6 +103,11 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                     val loaded = tasks
                     val editing = editor
                     when {
+                        dedicatedMode -> DedicatedDashboard(
+                            loaded.orEmpty(), records, activity, planning, zone,
+                            readDashboardPreferences(androidx.compose.ui.platform.LocalContext.current),
+                            onExit = { dedicatedMode = false },
+                        )
                         activityEditor != null -> ActivityForm(content, activity, checkNotNull(activityEditor),
                             loaded.orEmpty(), categories, zone)
                         activityHistory ->
@@ -126,7 +133,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning)
                         destination == AppDestination.Settings ->
                             SettingsContent(content, themeMode)
-                        else -> CommandCenter(content, loaded, records, now, zone, busy, viewModel, activity, planning)
+                        else -> AdaptiveCommandCenter(content, layout, loaded, records, now, zone, busy,
+                            viewModel, activity, planning,
+                            onDedicatedChange = { dedicatedMode = it })
                     }
                 }
             }
@@ -136,7 +145,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                 navigate(AppDestination.CommandCenter)
             }
 
-            if (layout == AdaptiveLayout.Compact) {
+            if (dedicatedMode) {
+                Scaffold { insets -> contentHost(Modifier.fillMaxSize().padding(insets)) }
+            } else if (layout == AdaptiveLayout.Compact) {
                 Scaffold(bottomBar = { PrimaryNavigation(destination, layout, ::navigate) }) { insets ->
                     contentHost(Modifier.fillMaxSize().padding(insets))
                 }
@@ -293,6 +304,14 @@ private fun SettingsContent(
     modifier: Modifier,
     themeMode: androidx.compose.runtime.MutableState<ThemeMode>,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = readDashboardPreferences(context)
+    var dedicated by rememberSaveable { mutableStateOf(preferences.dedicatedEnabled) }
+    var keepAwake by rememberSaveable { mutableStateOf(preferences.keepAwake) }
+    var privacy by rememberSaveable { mutableStateOf(preferences.simplifyPrivacy) }
+    var metrics by rememberSaveable { mutableStateOf(preferences.showMetrics) }
+    var density by rememberSaveable { mutableStateOf(preferences.density) }
+    var clock by rememberSaveable { mutableStateOf(preferences.clock) }
     Column(modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("Settings")
         Text("Appearance", style = MaterialTheme.typography.titleMedium)
@@ -310,6 +329,48 @@ private fun SettingsContent(
             }
         }
         Text("Theme preference is stored on this device.")
+        SectionHeading("Dedicated dashboard")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = dedicated, onCheckedChange = {
+                dedicated = it
+                saveDashboardPreference(context, "dashboard_enabled", it)
+            })
+            Text("Enable dedicated dashboard mode")
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = keepAwake, onCheckedChange = {
+                keepAwake = it
+                saveDashboardPreference(context, "dashboard_keep_awake", it)
+            })
+            Text("Keep screen awake while dashboard is visible")
+        }
+        Text("Disabled by default. Uses only the active window and is released on exit.")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = privacy, onCheckedChange = {
+                privacy = it
+                saveDashboardPreference(context, "dashboard_privacy", it)
+            })
+            Text("Simplify task titles and sensitive details")
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = metrics, onCheckedChange = {
+                metrics = it
+                saveDashboardPreference(context, "dashboard_metrics", it)
+            })
+            Text("Show daily metrics")
+        }
+        Options("Density: ${density.label}", DashboardDensity.entries, { it.label }, {
+            density = it
+            saveDashboardPreference(context, "dashboard_density", it.name)
+        })
+        Options("Clock: ${clock.label}", ClockPresentation.entries, { it.label }, {
+            clock = it
+            saveDashboardPreference(context, "dashboard_clock", it.name)
+        })
     }
 }
 

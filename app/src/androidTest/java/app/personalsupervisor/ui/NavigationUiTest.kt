@@ -61,6 +61,14 @@ class NavigationUiTest {
     }
 
     @Test
+    fun dashboardPreferencesAreAvailable() {
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithText("Enable dedicated dashboard mode").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep screen awake while dashboard is visible").assertIsDisplayed()
+        composeRule.onNodeWithText("Simplify task titles and sensitive details").assertIsDisplayed()
+    }
+
+    @Test
     fun syntheticTimelineFixtureIsVisible() {
         runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

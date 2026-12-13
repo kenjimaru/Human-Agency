@@ -45,3 +45,10 @@ Added continuous seven-day synthetic planning coverage and a regression for dead
 - Preserved active timers and accepted plans.
 - Added opt-in local recovery history through Room schema 4.
 - Added migration, engine and instrumentation coverage.
+
+## Development Order 006F
+
+- Added compact, medium and expanded adaptive command-center layouts.
+- Added a three-panel expanded dashboard and a two-panel medium presentation.
+- Added explicit dedicated dashboard mode, optional keep-screen-awake behavior and privacy simplification.
+- Added adaptive-layout and dashboard preference tests.

@@ -254,4 +254,36 @@ Representative screenshots:
 
 The final debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,660,181 bytes). SHA-256 is `3139FDC05DDEF261EEE0E0BA42E2FC96CA9D187DEEE39BF69703EA20E341416C`.
 
+## Development Order 006F — Adaptive Tablet Command Center
+
+Extended the window-size-aware presentation infrastructure with compact, medium and expanded command-center layouts. Expanded windows show execution, schedule and operational-intelligence panels. Medium windows show execution plus a combined schedule/intelligence column. Compact windows retain the smartphone command center.
+
+Added dedicated dashboard mode, app-private dashboard preferences, privacy simplification and lifecycle/window-level keep-screen-awake behavior. No Room migration or foreground service was added.
+
+API 35 emulator verification used 1920×1080 expanded, 800×1200 medium and 1080×1920 compact synthetic window sizes. Cold launch TotalTime samples were 2162 ms, 2145 ms and 2606 ms. Sustained 15-minute dashboard operation and Acer P10 physical qualification were not completed in this environment.
+
+Final 006F verification:
+
+| Check | Result |
+| --- | --- |
+| JVM suite | 51 tests passed |
+| API 35 AOSP instrumentation | 22 tests passed |
+| Debug and Android test APK assembly | Passed |
+| Android lint | Passed with 0 errors |
+| Room schema | 4; no migration |
+
+Representative screenshots:
+
+- `docs/screenshots/006f-expanded-command-center.png`
+- `docs/screenshots/006f-medium-command-center.png`
+- `docs/screenshots/006f-compact-command-center.png`
+- `docs/screenshots/006f-dedicated-entry.png`
+- `docs/screenshots/006f-dedicated-dashboard.png`
+
+Final APK:
+
+- Location: `app/build/outputs/apk/debug/app-debug.apk`
+- Size: 26,796,821 bytes
+- SHA-256: `7383838C79D1C9723623A0AA46BEBAB1FCA8B25165DCDCCF6F5510EF437C398B`
+
 Passing tests demonstrate software behavior only. They do not demonstrate psychological effectiveness or successful behavioral recovery.

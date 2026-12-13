@@ -36,6 +36,46 @@ enum class ThemeMode(val label: String) {
 
 enum class AdaptiveLayout { Compact, Medium, Expanded }
 
+enum class DashboardDensity(val label: String) { Compact("Compact"), Comfortable("Comfortable") }
+enum class ClockPresentation(val label: String) { TwelveHour("12-hour"), TwentyFourHour("24-hour") }
+
+data class DashboardPreferences(
+    val dedicatedEnabled: Boolean = false,
+    val keepAwake: Boolean = false,
+    val simplifyPrivacy: Boolean = false,
+    val showMetrics: Boolean = true,
+    val density: DashboardDensity = DashboardDensity.Comfortable,
+    val clock: ClockPresentation = ClockPresentation.TwelveHour,
+)
+
+fun readDashboardPreferences(context: Context): DashboardPreferences {
+    val preferences = context.getSharedPreferences("personal_command_center", Context.MODE_PRIVATE)
+    val density = DashboardDensity.entries.firstOrNull {
+        it.name == preferences.getString("dashboard_density", DashboardDensity.Comfortable.name)
+    } ?: DashboardDensity.Comfortable
+    val clock = ClockPresentation.entries.firstOrNull {
+        it.name == preferences.getString("dashboard_clock", ClockPresentation.TwelveHour.name)
+    } ?: ClockPresentation.TwelveHour
+    return DashboardPreferences(
+        dedicatedEnabled = preferences.getBoolean("dashboard_enabled", false),
+        keepAwake = preferences.getBoolean("dashboard_keep_awake", false),
+        simplifyPrivacy = preferences.getBoolean("dashboard_privacy", false),
+        showMetrics = preferences.getBoolean("dashboard_metrics", true),
+        density = density,
+        clock = clock,
+    )
+}
+
+fun saveDashboardPreference(context: Context, key: String, value: Boolean) {
+    context.getSharedPreferences("personal_command_center", Context.MODE_PRIVATE)
+        .edit().putBoolean(key, value).apply()
+}
+
+fun saveDashboardPreference(context: Context, key: String, value: String) {
+    context.getSharedPreferences("personal_command_center", Context.MODE_PRIVATE)
+        .edit().putString(key, value).apply()
+}
+
 enum class StatusKind(val label: String, val symbol: String) {
     Active("Active", "●"),
     Pending("Pending", "○"),

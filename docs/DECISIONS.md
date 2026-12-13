@@ -60,3 +60,7 @@ Use an independently testable derived timeline model for chronological planned a
 ## ADR 012 — Immediate recovery
 
 Use an offline deterministic domain engine for recovery decisions. Preserve active timers and accepted plans. Use explicit recovery reasons and reported capacity rather than inferred behavior. Add optional Room recovery history through schema 4 because opt-in outcomes need durable local persistence. Store consent separately with app-private preferences and never persist optional notes by default.
+
+## ADR 013 — Adaptive tablet presentation
+
+Use available window width, not device resolution or model, to select compact, medium and expanded presentation. Coordinate existing state in a three-panel expanded command center and a two-panel medium layout. Keep the smartphone command center as the compact fallback. Implement dedicated dashboard as presentation state with app-private configuration and lifecycle/window-level screen-awake behavior. Do not add tablet synchronization or kiosk privileges.

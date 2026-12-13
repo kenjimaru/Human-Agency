@@ -12,3 +12,4 @@
 | P1 | Order 006C main command center | Implemented. The dashboard now presents current objective, recommendation, priorities, progress and quick actions from existing state. |
 | P1 | Order 006D integrated daily timeline | Implemented. Daily Plan now combines planned revisions and actual activity in a navigable, testable timeline. |
 | P1 | Order 006E immediate recovery system | Implemented. Recovery assessment, deterministic interventions, timer safeguards and opt-in history are available. |
+| P1 | Order 006F adaptive tablet command center | Implemented. Expanded and medium panels, dedicated dashboard mode and display privacy preferences are available. |

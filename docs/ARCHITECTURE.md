@@ -71,3 +71,9 @@ Unrecorded elapsed time is calculated as elapsed day duration minus overlap-free
 Recovery is a domain-layer decision engine plus a presentation workflow. The engine receives explicit reason, task, plan, activity, capacity and constraint inputs and returns a deterministic intervention. It does not run a model or infer psychological state.
 
 The workflow is reachable from the command center and uses `PlanningViewModel` routes. Starting a recommendation requires an existing task and no active timer; an active timer is never discarded. Optional history uses Room schema 4 and a SharedPreferences consent flag. Notes are not persisted.
+
+## Development Order 006F adaptive presentation
+
+The adaptive layer selects compact, medium and expanded layouts from available window width. It derives all panels from existing task, activity, plan and command-center state. Expanded presentation coordinates execution, schedule and intelligence panels; medium presentation uses two panels. No tablet-specific repository or database state is introduced.
+
+Dedicated dashboard mode is an optional Compose presentation state. It applies `FLAG_KEEP_SCREEN_ON` only through the active `Activity` window and lifecycle, and clears the flag on pause, exit or disposal. Privacy and display preferences are app-private SharedPreferences values.
