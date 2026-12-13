@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Update
 import androidx.room.withTransaction
 import app.personalsupervisor.domain.*
+import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
@@ -38,13 +39,29 @@ internal interface InterventionDao {
     @Insert
     suspend fun insert(row: InterventionRow)
 
+    @Query("""
+        SELECT * FROM interventions
+        WHERE equivalenceKey = :key AND expires > :now AND status IN $UNRESOLVED_INTERVENTION_STATES
+        ORDER BY created, id LIMIT 1
+    """)
+    suspend fun activeEquivalent(key: String, now: Long): InterventionRow?
+
+    @Query("""
+        SELECT id FROM interventions
+        WHERE type IN ('InitialAssignment','NextAssignment')
+          AND (trigger IS NULL OR trigger != 'ExplicitRequest')
+          AND expires > :now AND status IN $UNRESOLVED_INTERVENTION_STATES
+        ORDER BY created, id LIMIT 1
+    """)
+    suspend fun activeUnsolicitedAssignmentId(now: Long): String?
+
     @Query("SELECT * FROM interventions WHERE id = :id")
     suspend fun find(id: String): InterventionRow?
 
-    @Query("SELECT * FROM interventions WHERE status IN ('Proposed','Presented','Snoozed','Accepted','Modified') ORDER BY created, id")
+    @Query("SELECT * FROM interventions WHERE status IN $UNRESOLVED_INTERVENTION_STATES ORDER BY created, id")
     suspend fun unresolved(): List<InterventionRow>
 
-    @Query("SELECT * FROM interventions WHERE status IN ('Proposed','Presented','Snoozed','Accepted','Modified') ORDER BY created, id")
+    @Query("SELECT * FROM interventions WHERE status IN $UNRESOLVED_INTERVENTION_STATES ORDER BY created, id")
     fun observeUnresolved(): Flow<List<InterventionRow>>
 
     @Query("SELECT * FROM interventions WHERE status IN ('Declined','Dismissed','Expired','Superseded','Resolved') ORDER BY created DESC, id")
@@ -57,17 +74,37 @@ internal interface InterventionDao {
     suspend fun deleteResolved(): Int
 }
 
-internal class InterventionRepository(private val database: TaskDatabase) {
+private const val UNRESOLVED_INTERVENTION_STATES = "('Proposed','Presented','Snoozed','Accepted','Modified')"
+
+internal class UnsolicitedAssignmentPending(val interventionId: String) :
+    IllegalStateException("An unresolved unsolicited assignment already exists.")
+
+internal class InterventionRepository(
+    private val database: TaskDatabase,
+    private val clock: Clock = Clock.systemUTC(),
+) {
     private val dao = database.interventions()
 
-    suspend fun insert(row: InterventionRow) {
-        require(row.id.isNotBlank() && row.equivalenceKey.isNotBlank() && row.policyVersion > 0)
-        require(row.status == InterventionStatus.Proposed.name && row.snoozedUntil == null &&
-            row.resolved == null && row.resultingCommitmentId == null && row.created < row.expires)
-        row.proposal?.let { JSONObject(it) }
-        InterventionType.valueOf(row.type)
-        row.trigger?.let(SupervisionTrigger::valueOf)
-        dao.insert(row)
+    suspend fun insert(id: String, identity: InterventionIdentity, proposal: String?, expires: Instant): InterventionRow {
+        require(id.isNotBlank())
+        proposal?.let { JSONObject(it) }
+        val key = identity.equivalenceKey()
+        return database.withTransaction {
+            val now = clock.millis()
+            dao.activeEquivalent(key, now)?.let { return@withTransaction it }
+            val expiration = expires.toEpochMilli()
+            require(expiration > now) { "A new intervention must expire in the future." }
+            val isAssignment = identity.type == InterventionType.InitialAssignment ||
+                identity.type == InterventionType.NextAssignment
+            if (isAssignment && identity.trigger != SupervisionTrigger.ExplicitRequest) {
+                dao.activeUnsolicitedAssignmentId(now)?.let { throw UnsolicitedAssignmentPending(it) }
+            }
+            val row = InterventionRow(id, identity.type.name, identity.trigger?.name, identity.taskId,
+                identity.commitmentId, identity.planRevisionId, proposal, key, identity.policyVersion, now,
+                expiration, InterventionStatus.Proposed.name, null, null, null)
+            dao.insert(row)
+            row
+        }
     }
 
     suspend fun find(id: String) = dao.find(id)

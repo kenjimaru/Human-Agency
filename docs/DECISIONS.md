@@ -96,3 +96,7 @@ A candidate must remain permitted throughout its work window. Duration rounds up
 ## Order 007D.2b
 
 Added schema 7 intervention storage and transactional lifecycle updates. See docs/PROACTIVE_SUPERVISION.md for validation, retention and remaining integration work.
+
+## Order 007D.2c.1
+
+Keep schema 7. SQLite writer serialization protects repository check-and-insert across database handles, including the time-dependent expiry checks. Retain the primary key for record identity and use the existing equivalence-key index for lookup.

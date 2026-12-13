@@ -41,3 +41,7 @@ Pure-domain safeguard verification is recorded in PROACTIVE_SUPERVISION.md. Call
 ## Order 007D.2b
 
 Added schema 7 intervention storage and transactional lifecycle updates. See docs/PROACTIVE_SUPERVISION.md for validation, retention and remaining integration work.
+
+## Order 007D.2c.1
+
+Proposal identity and transactional deduplication verified. Durable decline and cooldown enforcement and transactional commitment acceptance remain subsequent assignments. See [proactive supervision](PROACTIVE_SUPERVISION.md).
