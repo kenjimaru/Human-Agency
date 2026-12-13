@@ -190,11 +190,13 @@ internal class ReminderCoordinator(
             val parent = posts.firstOrNull { !it.followUp && it.matches(slot) }
             val followUpAllowed = !row.followUp || options.limits.followUps > 0 &&
                 parent?.state() == DeliveryState.Posted
+            val supervisionPosts = db.interventions().recentNotificationTimes(now.minusSeconds(3600).toEpochMilli())
+                .map { "supervision" to Instant.ofEpochMilli(it) }
             val reason = reminderRestriction(slot, now, clock, zone(), planning.settings.first(), policy,
                 options.enabled && slot.channel in options.channels && restrictions == null && followUpAllowed,
                 options.limits, posts.mapNotNull { item ->
                     item.posted?.let { item.subject to Instant.ofEpochMilli(it) }
-                }, row.subject)
+                } + supervisionPosts, row.subject)
             if (reason != null) {
                 delivery.cancel(id)
                 row.record(DeliveryState.Suppressed, restrictions ?: reason)

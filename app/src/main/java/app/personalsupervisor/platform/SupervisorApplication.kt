@@ -22,7 +22,10 @@ import app.personalsupervisor.domain.ReminderLimits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -72,7 +75,10 @@ class SupervisorApplication : Application() {
                 accountability.policy.map { Unit },
                 database.activities().observe().map { Unit },
                 reminderOptions.map { Unit },
-            ).collect { supervisionQueue.evaluate() }
+            ).conflate().collectLatest {
+                delay(500)
+                supervisionQueue.evaluate()
+            }
         }
     }
 

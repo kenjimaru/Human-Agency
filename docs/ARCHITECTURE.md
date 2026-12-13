@@ -138,3 +138,7 @@ The Command Center supervision panel uses an activity-scoped ViewModel and the e
 ## Order 007D.4
 
 Automatic trigger derivation (`domain/SupervisionTriggers.kt`) remains pure Kotlin with explicit clock and zone inputs. `SupervisionContextProvider` derives triggers inside the existing Room read transaction when callers omit explicit triggers, and `InterventionRepository.evaluateProactive` reconciles, evaluates and persists eligible assignment and advisory interventions under Room schema 8. `platform/SupervisionCoordinator.kt` and `platform/AndroidSupervision.kt` reuse WorkManager 2.10.1 (`supervision-periodic`, `supervision-event`, `supervision-clock`, `supervision-scheduled`) and the existing notification channels, posting privacy-preserving notifications that open the Command Center intervention via non-exported `SupervisionOpenActivity`.
+
+## Order 007D.5
+
+Qualification hardened event-driven Room-to-WorkManager coalescing (500 ms debounce), suspension-aware next-boundary scheduling, bidirectional shared hourly/1-minute notification frequency guards across `ReminderCoordinator` and `SupervisionCoordinator`, bounded `CommitmentCompleted` recency (30 minutes), unused-cooldown release on delayed insufficient-review-window supersession, and 2-hour pruning of expired notification metadata in Room schema 8.

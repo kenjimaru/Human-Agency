@@ -124,3 +124,7 @@ Keep schema 8 and reuse the existing layouts. An owner may shorten an assignment
 ## Order 007D.4
 
 Retain Room schema 8 by storing opaque notification-delivery and pause/resume operational timestamps in `intervention_restrictions` using namespaced keys. Use WorkManager unique periodic work (15-minute minimum interval) plus unique event-driven and next-boundary one-time work without adding foreground services, exact-alarm permissions or continuous polling. Reuse existing `ReminderChannel` channels and preferences with generic privacy-preserving copy and no direct notification accept action. Enforce the five-minute minimum review window in millisecond precision both at generation and immediately before notification delivery, superseding delayed un-notified proposals rather than weakening protected periods.
+
+## Order 007D.5
+
+Retain Room schema 8. Coalesce rapid Room emissions (500 ms) before enqueuing event-driven supervision work. Share rolling hourly and 1-minute notification spacing limits bidirectionally between `ReminderCoordinator` and `SupervisionCoordinator`. Bound `CommitmentCompleted` recency to 30 minutes without subsequent started activities. Release cooldown recorded solely by a delayed, never-notified `Proposed` row when superseded for `< 5` minutes remaining review time. Prune expired `supervision:notified:*` and `supervision:dismissed:*` keys older than 2 hours for non-unresolved interventions while retaining decline, cooldown and pause/resume metadata.

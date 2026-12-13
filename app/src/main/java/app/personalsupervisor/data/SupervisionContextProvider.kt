@@ -140,11 +140,20 @@ internal class SupervisionContextProvider(
             }
             val blockedTaskIds = prerequisites.filterValues { it.isNotEmpty() }.keys
             val todayStart = date.atStartOfDay(zone).toInstant()
-            val recentlyCompletedCommitment = allCommitments.any {
-                it.status == CommitmentStatus.Completed && it.completed != null &&
-                    !it.completed.isBefore(todayStart) && !it.completed.isAfter(now)
-            }
-            val hasWorkedToday = recentlyCompletedCommitment ||
+            val completionCutoff = maxOf(todayStart, now.minusSeconds(COMMITMENT_COMPLETED_RECENCY_SECONDS))
+            val latestCompletedToday = allCommitments
+                .filter {
+                    it.status == CommitmentStatus.Completed && it.completed != null &&
+                        !it.completed.isBefore(todayStart) && !it.completed.isAfter(now)
+                }
+                .maxByOrNull { checkNotNull(it.completed) }
+            val latestCompletedAt = latestCompletedToday?.completed
+            val activityStartedAfterCompletion = latestCompletedAt != null &&
+                recentActivities.any { it.start > latestCompletedAt.toEpochMilli() }
+            val recentlyCompletedCommitment = latestCompletedAt != null &&
+                !latestCompletedAt.isBefore(completionCutoff) &&
+                !activityStartedAfterCompletion
+            val hasWorkedToday = latestCompletedAt != null ||
                 recentActivities.any { it.end != null && it.end >= todayStart.toEpochMilli() }
             val effectiveTriggers = triggers ?: selectSupervisionTriggers(TriggerDerivationInput(
                 now = now,

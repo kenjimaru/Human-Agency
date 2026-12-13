@@ -73,3 +73,7 @@ Proactive assignment acceptance calls the existing typed acceptance path and che
 ## Order 007D.4
 
 Proactive supervision background evaluation reads authoritative commitments, checkpoints, reports and policy from Room without creating accepted commitments or mutating tasks automatically. Proactive notifications share the existing `ReminderChannel` preferences, Android permission checks and rolling frequency guards while keeping supervision delivery isolated under notification ID `701` and opaque `supervision-` tags.
+
+## Order 007D.5
+
+Qualification verified bidirectional shared frequency limits between `ReminderCoordinator` (007C) and `SupervisionCoordinator` (007D.4): both coordinators now include each other's posted timestamps within the rolling 1-hour limit and 1-minute global gap. `CommitmentCompleted` trigger derivation is bounded to a 30-minute recency window without subsequent started activities.

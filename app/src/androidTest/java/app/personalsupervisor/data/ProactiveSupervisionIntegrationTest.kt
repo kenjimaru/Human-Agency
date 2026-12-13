@@ -501,6 +501,271 @@ class ProactiveSupervisionIntegrationTest {
         assertTrue(result.generatedId != null || result.notifiedId != null || app.interventions.unresolved().isNotEmpty())
     }
 
+    @Test
+    fun sharedFrequencyLimitsAcrossRemindersAndSupervisionNotifications() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            val options = MutableStateFlow(ReminderPreferences(enabled = true, limits = ReminderLimits(followUps = 0, gapMinutes = 15, hourly = 2)))
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic frequency task", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery, options = options,
+                policy = SupervisionPolicy(cooldownMinutes = 0))
+            // Post #1 via SupervisionCoordinator at 10:00.
+            val first = coord.evaluateAndNotify()
+            val firstId = checkNotNull(first.notifiedId)
+            assertEquals(1, delivery.posts.size)
+
+            // 10 seconds later, ReminderCoordinator must respect the shared 1-minute global gap!
+            val reminderQueue = object : ReminderQueue {
+                val jobs = mutableMapOf<String, Instant>()
+                override fun schedule(id: String, due: Instant) { jobs.putIfAbsent(id, due) }
+                override fun cancel(id: String) { jobs.remove(id) }
+            }
+            val reminderDelivery = object : ReminderDelivery {
+                val posts = mutableListOf<String>()
+                override fun restriction(channel: ReminderChannel): String? = null
+                override fun isActive(id: String): Boolean = false
+                override fun post(id: String, purpose: CheckpointPurpose, expires: Instant) { posts += id }
+                override fun cancel(id: String) {}
+            }
+            val accountability = AccountabilityRepository(db, clock)
+            val due = startInstant.plusSeconds(10)
+            accountability.propose(OperationalCommitment("c-freq", "other-task", null, "Synthetic check", null,
+                startInstant, null, 45, null, CommitmentStatus.Proposed, CommitmentOrigin.Manual, startInstant, null, startInstant, null))
+            accountability.accept("c-freq", CommitmentTerms(startInstant, 45, null, null, listOf(due)), utc, daytimeSettings)
+            val reminders = ReminderCoordinator(ActivityClock { Reading(clock.millis(), 0, null) },
+                db, options, reminderQueue, reminderDelivery, clock) { utc }
+            reminders.reconcile()
+            val reminderId = reminderQueue.jobs.entries.single { it.value.toEpochMilli() == due.toEpochMilli() }.key
+            clock.value = due
+            reminders.deliver(reminderId)
+            assertEquals(DeliveryState.Suppressed.name, db.reminders().find(reminderId)?.state)
+            assertTrue(reminderDelivery.posts.isEmpty())
+
+            // Complete commitment so supervision can generate again; advance 10 minutes, dismiss first, post #2 at 10:10.
+            accountability.transition("c-freq", CommitmentStatus.Completed)
+            repo.transition(firstId, InterventionStatus.Dismissed, clock.value)
+            clock.value = startInstant.plusSeconds(600)
+            val second = coord.evaluateAndNotify()
+            val secondId = checkNotNull(second.notifiedId)
+            assertEquals(2, delivery.posts.size)
+
+            // Advance 10 more minutes (10:20): hourly limit is 2, so post #3 MUST be suppressed by shared hourly limit!
+            repo.transition(secondId, InterventionStatus.Dismissed, clock.value)
+            clock.value = startInstant.plusSeconds(1200)
+            val third = coord.evaluateAndNotify()
+            assertNotNull(third.generatedId)
+            assertNull(third.notifiedId)
+            assertEquals(2, delivery.posts.size)
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun failedNotificationPostingAndProcessDeathDuringDeliveryRecoverSafely() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic recovery task", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery, policy = SupervisionPolicy(cooldownMinutes = 0))
+
+            // 1. Permission/channel blocked -> no post, not marked notified.
+            delivery.blocked = true
+            val blockedRun = coord.evaluateAndNotify()
+            val id = checkNotNull(blockedRun.generatedId)
+            assertNull(blockedRun.notifiedId)
+            assertFalse(repo.isNotified(id))
+
+            // 2. Posting throws SecurityException -> caught safely, not marked notified.
+            delivery.blocked = false
+            delivery.throwOnPost = true
+            val failedRun = coord.evaluateAndNotify()
+            assertNull(failedRun.notifiedId)
+            assertFalse(repo.isNotified(id))
+
+            // 3. Simulate process death AFTER Android registered notification but BEFORE Room recorded it:
+            delivery.throwOnPost = false
+            delivery.active += supervisionNotificationTag(id)
+            val recoveredRun = coord.evaluateAndNotify()
+            assertNull(recoveredRun.notifiedId)
+            assertTrue(delivery.posts.isEmpty())
+            assertTrue(repo.isNotified(id))
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun delayedProposalRejectionReleasesUnusedCooldownWithoutFutileLoop() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            val options = MutableStateFlow(ReminderPreferences(enabled = false))
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic cooldown delay task", estimatedMinutes = 30))
+
+            // Default 120-minute cooldown!
+            val (repo, coord) = coordinator(db, clock, queue, delivery, options = options,
+                policy = SupervisionPolicy(cooldownMinutes = 120))
+            val first = coord.evaluateAndNotify()
+            val firstId = checkNotNull(first.generatedId)
+            assertNull(first.notifiedId)
+
+            // Delayed execution 2 minutes later (only 3 min left < 5 min review window):
+            // superseding the un-notified proposal releases its unused cooldown so a fresh >=5 min proposal succeeds!
+            options.value = ReminderPreferences(enabled = true)
+            clock.value = startInstant.plusSeconds(120)
+            val recovered = coord.evaluateAndNotify()
+            assertEquals(InterventionStatus.Superseded.name, repo.find(firstId)?.status)
+            assertNotNull(recovered.notifiedId)
+            assertNotEquals(firstId, recovered.notifiedId)
+
+            // When remaining work window before workEnd is <5 minutes, repeated evaluations produce no futile proposals.
+            PlanningRepository(db, clock).save(daytimeSettings.copy(workEnd = LocalTime.of(10, 6)))
+            clock.value = startInstant.plusSeconds(125)
+            val noWindow1 = coord.evaluateAndNotify()
+            val noWindow2 = coord.evaluateAndNotify()
+            assertNull(noWindow1.generatedId)
+            assertNull(noWindow2.generatedId)
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun commitmentCompletedRecencyAndRepeatedDeadlineEvaluations() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            val tasks = RoomTaskRepository(db, clock)
+            tasks.create(TaskDetails("Synthetic follow-up task", estimatedMinutes = 30))
+
+            val accountability = AccountabilityRepository(db, clock)
+            accountability.propose(OperationalCommitment("c-done", "done-task", null, "Completed work", null,
+                startInstant.minusSeconds(3600), null, 30, startInstant, CommitmentStatus.Proposed, CommitmentOrigin.Manual,
+                startInstant.minusSeconds(3600), null, startInstant.minusSeconds(3600), null))
+            accountability.accept("c-done", CommitmentTerms(startInstant.minusSeconds(3600), 30, startInstant, null), utc, daytimeSettings)
+            accountability.transition("c-done", CommitmentStatus.Completed)
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery, policy = SupervisionPolicy(cooldownMinutes = 0))
+            // Immediately after completion -> CommitmentCompleted trigger.
+            val snapRecent = repo.supervisionContext(null, utc)
+            assertTrue(SupervisionTrigger.CommitmentCompleted in snapRecent.context.triggers)
+
+            // 31 minutes later -> CommitmentCompleted recency expired, classified as NoActiveCommitment.
+            clock.value = startInstant.plusSeconds(31 * 60)
+            val snapLater = repo.supervisionContext(null, utc)
+            assertFalse(SupervisionTrigger.CommitmentCompleted in snapLater.context.triggers)
+            assertTrue(SupervisionTrigger.NoActiveCommitment in snapLater.context.triggers)
+
+            // Repeated approaching-deadline evaluations produce exactly one PriorityReview, not excessive duplicates.
+            tasks.create(TaskDetails("Synthetic urgent deadline", estimatedMinutes = 20,
+                deadline = clock.value.plusSeconds(60 * 60)))
+            val r1 = coord.evaluateAndNotify()
+            val reviewId = checkNotNull(r1.generatedId)
+            assertEquals(InterventionType.PriorityReview.name, repo.find(reviewId)?.type)
+            clock.value = clock.value.plusSeconds(60)
+            val r2 = coord.evaluateAndNotify()
+            assertEquals(reviewId, r2.generatedId)
+            assertEquals(1, repo.unresolved().size)
+            assertEquals(1, delivery.posts.size)
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun persistenceIsolationAndBoundedMetadataRetention() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            val tasks = RoomTaskRepository(db, clock)
+            tasks.create(TaskDetails("Synthetic retention task 1", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery, policy = SupervisionPolicy(cooldownMinutes = 60))
+            val first = coord.evaluateAndNotify()
+            val firstId = checkNotNull(first.notifiedId)
+            repo.declineAssignment(firstId, utc)
+            repo.markNotificationDismissed(firstId, clock.value)
+            val countBeforePrune = repo.restrictionCount()
+            assertTrue(countBeforePrune >= 4) // cooldown + decline key + notified + last-notified + dismissed
+
+            // Advance 3 hours (> 2-hour retention horizon): deleteResolved & pruning remove expired notification
+            // metadata while preserving decline and cooldown restrictions!
+            clock.value = startInstant.plusSeconds(3 * 3600)
+            assertEquals(1, repo.deleteResolved())
+            assertFalse(repo.isNotified(firstId))
+            assertFalse(repo.isNotificationDismissed(firstId))
+            assertTrue(repo.restrictionCount() < countBeforePrune)
+
+            // Declined task remains persistently suppressed even after metadata pruning & history deletion.
+            val afterPrune = coord.evaluateAndNotify()
+            assertNull(afterPrune.generatedId)
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun disabledAssistanceAndManualClockJumpAreHandledSafely() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            val accountability = AccountabilityRepository(db, clock)
+            accountability.savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic clock jump task", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery)
+            val first = coord.evaluateAndNotify()
+            assertNotNull(first.notifiedId)
+            assertEquals(1, delivery.active.size)
+
+            // Disabling assistance cancels active notification and blocks further generation.
+            accountability.savePolicy(structuredPolicy.copy(assistanceEnabled = false))
+            val disabled = coord.evaluateAndNotify()
+            assertNull(disabled.generatedId)
+            assertTrue(delivery.active.isEmpty())
+
+            // Re-enable and simulate backward manual clock jump (-10 minutes) then forward jump (+2 hours).
+            accountability.savePolicy(structuredPolicy.copy(assistanceEnabled = true))
+            clock.value = startInstant.minusSeconds(600)
+            val back = coord.evaluateAndNotify(clockChanged = true)
+            assertNotNull(back.nextScheduledAt)
+            assertEquals(1, repo.unresolved().size)
+
+            clock.value = startInstant.plusSeconds(7200)
+            val forward = coord.evaluateAndNotify(clockChanged = true)
+            assertNotNull(forward.nextScheduledAt)
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
     private class AdjustableClock(var value: Instant) : Clock() {
         override fun instant(): Instant = value
         override fun getZone(): ZoneId = ZoneOffset.UTC
@@ -527,6 +792,7 @@ class ProactiveSupervisionIntegrationTest {
 
     private class FakeSupervisionDelivery : SupervisionDelivery {
         var blocked = false
+        var throwOnPost = false
         val posts = mutableListOf<PostedNotification>()
         val active = mutableSetOf<String>()
         override fun restriction(channel: ReminderChannel): String? =
@@ -540,6 +806,7 @@ class ProactiveSupervisionIntegrationTest {
             urgency: SupervisionUrgency,
             expires: Instant,
         ) {
+            if (throwOnPost) throw SecurityException("Simulated Android notification failure")
             posts += PostedNotification(tag, interventionId, type, urgency, expires)
             active += tag
         }

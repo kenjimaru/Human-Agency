@@ -46,6 +46,24 @@ internal interface InterventionDao {
     @Query("SELECT recordedAt FROM intervention_restrictions WHERE `key` = :key")
     suspend fun restrictionTime(key: String): Long?
 
+    @Query("DELETE FROM intervention_restrictions WHERE `key` = :key")
+    suspend fun deleteRestriction(key: String): Int
+
+    @Query("SELECT recordedAt FROM intervention_restrictions WHERE `key` LIKE 'supervision:notified:%' AND recordedAt > :since")
+    suspend fun recentNotificationTimes(since: Long): List<Long>
+
+    @Query("""
+        DELETE FROM intervention_restrictions
+        WHERE (
+            (`key` LIKE 'supervision:notified:%' AND substr(`key`, 22) NOT IN (SELECT id FROM interventions WHERE status IN $UNRESOLVED_INTERVENTION_STATES))
+            OR (`key` LIKE 'supervision:dismissed:%' AND substr(`key`, 23) NOT IN (SELECT id FROM interventions WHERE status IN $UNRESOLVED_INTERVENTION_STATES))
+        ) AND recordedAt < :cutoff
+    """)
+    suspend fun pruneNotificationMetadata(cutoff: Long): Int
+
+    @Query("SELECT COUNT(*) FROM intervention_restrictions")
+    suspend fun restrictionCount(): Int
+
     @Insert
     suspend fun insert(row: InterventionRow)
 
@@ -254,6 +272,14 @@ internal class InterventionRepository(
     suspend fun lastResumedAt(): Instant? =
         dao.restrictionTime(SUPERVISION_RESUMED_KEY)?.takeIf { it > 0L }?.let(Instant::ofEpochMilli)
 
+    suspend fun recentNotificationTimes(since: Instant): List<Instant> =
+        dao.recentNotificationTimes(since.toEpochMilli()).map(Instant::ofEpochMilli)
+
+    suspend fun pruneNotificationMetadata(cutoff: Instant = clock.instant().minusSeconds(7200)): Int =
+        dao.pruneNotificationMetadata(cutoff.toEpochMilli())
+
+    suspend fun restrictionCount(): Int = dao.restrictionCount()
+
     suspend fun supersedeIfInsufficientReviewWindow(id: String, zone: ZoneId): Boolean =
         database.withTransaction {
             val now = clock.instant()
@@ -261,8 +287,15 @@ internal class InterventionRepository(
             if (row.status !in setOf("Proposed", "Presented", "Snoozed")) return@withTransaction false
             val expires = Instant.ofEpochMilli(row.expires)
             if (hasSufficientReviewWindow(now, expires)) return@withTransaction false
+            val neverDelivered = row.status == InterventionStatus.Proposed.name &&
+                dao.restrictionTime(notifiedRestrictionKey(row.id)) == null
             val next = if (!now.isBefore(expires)) InterventionStatus.Expired else InterventionStatus.Superseded
             transition(row.id, next, now)
+            // If delayed execution prevented an un-notified proposal from ever being offered,
+            // release the cooldown it alone recorded so a subsequent eligible evaluation is not blocked.
+            if (neverDelivered && dao.restrictionTime(INTERVENTION_COOLDOWN_KEY) == row.created) {
+                dao.deleteRestriction(INTERVENTION_COOLDOWN_KEY)
+            }
             true
         }
 
@@ -344,7 +377,11 @@ internal class InterventionRepository(
     suspend fun unresolved() = dao.unresolved()
     fun observeUnresolved() = dao.observeUnresolved()
     suspend fun resolved() = dao.resolved()
-    suspend fun deleteResolved() = dao.deleteResolved()
+    suspend fun deleteResolved(): Int = database.withTransaction {
+        val deleted = dao.deleteResolved()
+        dao.pruneNotificationMetadata(clock.instant().minusSeconds(7200).toEpochMilli())
+        deleted
+    }
 
     suspend fun setPaused(paused: Boolean) = database.withTransaction {
         val planning = PlanningRepository(database, clock)

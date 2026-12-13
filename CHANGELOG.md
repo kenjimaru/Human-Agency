@@ -103,3 +103,10 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Added privacy-preserving proactive supervision notifications reusing existing channels, preferences and shared frequency limits, with proportionate urgency and Command Center navigation (`SupervisionOpenActivity`, `SupervisionDismissReceiver`) and no direct accept action.
 - Enforced minimum five-minute proposal review window at generation and before notification delivery, pause/resume burst prevention, duplicate suppression and Room schema 8 retention.
 - Added JVM unit tests (`SupervisionTriggersTest`), Android simulated-worker integration tests (`ProactiveSupervisionIntegrationTest`) and Command Center selection/privacy UI coverage.
+
+## Order 007D.5
+
+- Qualified proactive supervision (Orders 007D.1–007D.4) across scheduling, concurrency, notification consistency, millisecond timing boundaries, trigger classification, owner controls and Room schema 8 persistence.
+- Fixed six defects: Room-to-WorkManager event coalescing (500 ms), suspension-aware next-boundary scheduling, bidirectional shared hourly/1-minute frequency limits across accountability reminders and supervision notifications, unused-cooldown release on delayed insufficient-review-window supersession, 30-minute `CommitmentCompleted` recency bound, and 2-hour pruning of expired notification metadata.
+- Added qualification tests (101 JVM tests, 78 Android instrumentation tests) and verified live OS notification delivery, cancellation, Command Center navigation, and WorkManager process-kill survival on API 31 and API 36 AOSP emulators, plus repository/proactive qualification on Acer Iconia P10-11 (API 35).
+- Traced OPPO Reno2 F's previously reported `InputManager.getInstance` Espresso exception to transitive `androidx.test.espresso:espresso-core:3.5.0` rather than application behavior.

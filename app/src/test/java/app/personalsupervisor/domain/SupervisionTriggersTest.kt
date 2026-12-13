@@ -184,4 +184,119 @@ class SupervisionTriggersTest {
         assertEquals(SupervisionUrgency.TimeSensitive, interventionUrgency(InterventionType.PriorityReview))
         assertEquals(SupervisionUrgency.TimeSensitive, interventionUrgency(InterventionType.DurationReview))
     }
+
+    @Test
+    fun millisecondReviewWindowBoundariesAndSubMillisecondPrecision() {
+        val base = Instant.parse("2026-03-28T10:00:00.500900Z")
+        val exactMs = Instant.ofEpochMilli(base.toEpochMilli() + 300_000L)
+        val oneMsShort = Instant.ofEpochMilli(base.toEpochMilli() + 299_999L)
+        assertTrue(hasSufficientReviewWindow(base, exactMs))
+        assertFalse(hasSufficientReviewWindow(base, oneMsShort))
+    }
+
+    @Test
+    fun timingBoundariesCoverQuietHoursMidnightTimezoneAndDstTransitions() {
+        val prague = java.time.ZoneId.of("Europe/Prague")
+        val newYork = java.time.ZoneId.of("America/New_York")
+        val policy = AccountabilityPolicy(
+            permittedStartHour = 7,
+            permittedEndHour = 22,
+            quietStartHour = 22,
+            quietEndHour = 7,
+        )
+        // Quiet hours boundary in UTC: 21:59:59 permitted, 22:00:00 quiet; 06:59:59 quiet, 07:00:00 permitted.
+        assertTrue(policy.permits(Instant.parse("2026-03-28T21:59:59Z"), zone))
+        assertFalse(policy.permits(Instant.parse("2026-03-28T22:00:00Z"), zone))
+        assertFalse(policy.permits(Instant.parse("2026-03-29T06:59:59Z"), zone))
+        assertTrue(policy.permits(Instant.parse("2026-03-29T07:00:00Z"), zone))
+
+        // Local midnight crossing window is rejected by assignmentWindowPermitted.
+        val midnightWindow = Window(
+            Instant.parse("2026-03-28T23:55:00Z"),
+            Instant.parse("2026-03-29T00:05:00Z"),
+        )
+        val allDaySettings = PlanningSettings(workStart = LocalTime.MIDNIGHT, workEnd = LocalTime.of(23, 59))
+        val allDayPolicy = AccountabilityPolicy(permittedStartHour = 0, permittedEndHour = 0, quietStartHour = 0, quietEndHour = 0)
+        assertFalse(assignmentWindowPermitted(midnightWindow, zone, allDaySettings, allDayPolicy))
+
+        // Timezone change: 10:00 UTC is 11:00 in Prague (CET) and 06:00 in New York (EDT, quiet).
+        assertTrue(policy.permits(now, prague))
+        assertFalse(policy.permits(now, newYork))
+
+        // DST spring-forward in Europe/Prague (2026-03-29 02:00 -> 03:00): next boundary after 00:30Z is valid and future.
+        val beforeSpringDst = Instant.parse("2026-03-29T00:30:00Z")
+        val nextSpring = nextSupervisionEvaluationTime(
+            beforeSpringDst, prague, settings, SupervisionPolicy(accountability = policy),
+            emptyList(), emptyList(), null, true, emptyList(), emptyList(), emptyList(), null,
+        )
+        assertNotNull(nextSpring)
+        assertTrue(checkNotNull(nextSpring).isAfter(beforeSpringDst))
+
+        // DST fall-back in Europe/Prague (2026-10-25 03:00 -> 02:00): next boundary after 00:30Z is valid and future.
+        val beforeFallDst = Instant.parse("2026-10-25T00:30:00Z")
+        val nextFall = nextSupervisionEvaluationTime(
+            beforeFallDst, prague, settings, SupervisionPolicy(accountability = policy),
+            emptyList(), emptyList(), null, true, emptyList(), emptyList(), emptyList(), null,
+        )
+        assertNotNull(nextFall)
+        assertTrue(checkNotNull(nextFall).isAfter(beforeFallDst))
+    }
+
+    @Test
+    fun temporarySuspensionRestrictsNextEvaluationBoundary() {
+        val resumeAt = now.plusSeconds(3600)
+        val suspendedPolicy = SupervisionPolicy(
+            accountability = AccountabilityPolicy(temporarySuspensionUntil = resumeAt),
+        )
+        val next = nextSupervisionEvaluationTime(
+            now = now,
+            zone = zone,
+            settings = settings,
+            policy = suspendedPolicy,
+            openCommitments = emptyList(),
+            openCheckpoints = emptyList(),
+            activeActivity = null,
+            activeTimingCertain = true,
+            plannedBlocks = listOf(workBlock(start = now.plusSeconds(600))),
+            snoozeWakeTimes = listOf(now.plusSeconds(300)),
+            expirationTimes = emptyList(),
+            lastIntervention = null,
+        )
+        assertEquals(resumeAt, next)
+    }
+
+    @Test
+    fun uncertainActivityOverrunPreservesTimingUncertainty() {
+        val active = ActivityRecord(
+            id = "act-uncertain",
+            details = ActivityDetails("Synthetic lab", "Education", "t1", 30, null, Intention.Planned, null, null),
+            start = now.minusSeconds(40 * 60).toEpochMilli(),
+            end = null,
+            actual = null,
+            method = Recording.Timer,
+            confidence = Confidence.Uncertain,
+            active = true,
+            deviceId = "inst",
+            created = now.minusSeconds(40 * 60).toEpochMilli(),
+            updated = now.minusSeconds(40 * 60).toEpochMilli(),
+        )
+        val triggers = selectSupervisionTriggers(baseInput(
+            activeActivity = active,
+            activeElapsedMillis = 40 * 60_000L,
+        ))
+        assertTrue(SupervisionTrigger.ActivityOverrun in triggers)
+        val decision = SupervisionEngine(java.time.Clock.fixed(now, zone)).evaluate(
+            SupervisionContext(
+                triggers = triggers,
+                zone = zone,
+                settings = settings,
+                policy = SupervisionPolicy(accountability = AccountabilityPolicy(level = AccountabilityLevel.Level3High)),
+                availableMinutes = 120,
+                activeActivity = active,
+                timingCertain = false,
+                conflictingAcceptedObjective = true,
+            ),
+        )
+        assertEquals(InterventionType.ClarificationRequest, decision.type)
+    }
 }

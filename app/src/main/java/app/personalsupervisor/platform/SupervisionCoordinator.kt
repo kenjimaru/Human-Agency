@@ -122,9 +122,10 @@ internal class SupervisionCoordinator(
         }
 
         val notifiedId = deliverEligible(readyRows, currentZone, now, options)
+        repository.pruneNotificationMetadata(now.minusSeconds(7200))
         val next = computeNextBoundary(currentZone, now)
         if (next != null) {
-            queue.scheduleNext(next, replace = clockChanged || true)
+            queue.scheduleNext(next, replace = true)
         } else {
             queue.cancelScheduled()
         }
@@ -184,7 +185,13 @@ internal class SupervisionCoordinator(
             if (!withinFrequencyLimits(now, options.limits)) continue
 
             val urgency = interventionUrgency(type)
-            delivery.post(tag, candidate.id, type, urgency, expires)
+            try {
+                delivery.post(tag, candidate.id, type, urgency, expires)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return null
+            }
             repository.recordNotificationPosted(candidate.id, now)
             return candidate.id
         }
@@ -194,9 +201,10 @@ internal class SupervisionCoordinator(
     private suspend fun withinFrequencyLimits(now: Instant, limits: ReminderLimits): Boolean {
         val lastSupervision = repository.lastNotificationTime()
         if (lastSupervision != null && lastSupervision.isAfter(now.minusSeconds(60))) return false
+        val supervisionPosts = repository.recentNotificationTimes(now.minusSeconds(3600))
         val reminderPosts = db.reminders().current(now.minusSeconds(7200).toEpochMilli())
             .mapNotNull { it.posted?.let(Instant::ofEpochMilli) }
-        val allRecent = reminderPosts + listOfNotNull(lastSupervision)
+        val allRecent = (reminderPosts + supervisionPosts + listOfNotNull(lastSupervision)).distinct()
         if (allRecent.any { it.isAfter(now.minusSeconds(60)) }) return false
         if (allRecent.count { it.isAfter(now.minusSeconds(3600)) } >= limits.hourly) return false
         return true

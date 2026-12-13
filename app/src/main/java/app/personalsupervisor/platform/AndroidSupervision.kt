@@ -45,7 +45,7 @@ internal class WorkSupervisionQueue(
     }
 
     override fun evaluate(clockChanged: Boolean) {
-        ensurePeriodic()
+        if (clockChanged) ensurePeriodic()
         val name = if (clockChanged) CLOCK_WORK_NAME else EVENT_WORK_NAME
         work.enqueueUniqueWork(
             name,

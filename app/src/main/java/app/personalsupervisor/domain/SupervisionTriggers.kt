@@ -7,6 +7,7 @@ import java.time.ZoneId
 
 internal const val MIN_PROPOSAL_REVIEW_SECONDS = 300L
 internal const val DEFAULT_DEADLINE_LEAD_MINUTES = 120L
+internal const val COMMITMENT_COMPLETED_RECENCY_SECONDS = 1800L
 
 internal enum class SupervisionUrgency { Routine, TimeSensitive }
 
@@ -139,7 +140,13 @@ internal fun nextSupervisionEvaluationTime(
     }
 
     val account = policy.accountability
-    consider(account.temporarySuspensionUntil)
+    val suspendedUntil = account.temporarySuspensionUntil?.takeIf { it.isAfter(now) }
+    if (suspendedUntil != null) {
+        consider(suspendedUntil)
+        expirationTimes.forEach(::consider)
+        val maxHorizon = now.plusSeconds(24 * 3600L)
+        return candidates.filter { !it.isAfter(maxHorizon) }.minOrNull()
+    }
     if (lastIntervention != null && policy.cooldownMinutes > 0) {
         consider(lastIntervention.plusSeconds(policy.cooldownMinutes * 60L))
     }
