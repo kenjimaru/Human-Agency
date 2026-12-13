@@ -21,3 +21,7 @@ Use Room 2.7.2 with KSP 2.2.0-2.0.2 and commit the exported version 1 schema. St
 Keep completed and cancelled tasks in the list and allow explicit status changes. Entering Completed stamps the completion time. Selecting a different status clears the timestamp for that completion. Keep the deadline through every status change. Deferred tasks remain active for deadline classification. A deadline strictly before the current instant is overdue. Today's completion count uses the device calendar day. The dashboard previews up to three tasks per deadline group. The task list exposes the full set.
 
 Use local date and time pickers. Reject times in daylight-saving gaps and resolve ambiguous times to the earlier occurrence. Store the resulting instant so it stays stable across time zone changes.
+
+## ADR 006 — Activity persistence and time accounting
+
+Migrate Room additively from schema 1 to 2. Enforce one active slot with a unique nullable index and serialize start, stop and overlap decisions in transactions. Keep the installation UUID in no-backup storage. Calculate same-boot elapsed time with a monotonic anchor and mark wall-clock recovery uncertain. Allocate completed intervals by local calendar day and count overlapping time once. Preserve activity records on task deletion.

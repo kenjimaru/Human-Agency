@@ -11,3 +11,7 @@
 - Initialized the native Android build and local Git repository.
 - Added the offline startup dashboard and its JVM test.
 - Recorded the proposed architecture, requirements, build verification and device coverage.
+
+## 0.3.0 — Development Order 004
+
+Added offline activity timers and manual records, activity history, editable categories, optional evaluations, task associations, and daily time accounting. Database schema 2 preserves existing tasks.

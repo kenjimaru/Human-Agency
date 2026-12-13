@@ -17,3 +17,5 @@ T0 delivered the startup dashboard. T1 adds offline task creation, editing, life
 - Future RDFIT WATCH4 PRO and Bluetooth earbud integration.
 
 Fabricated emergencies, humiliation, punitive sleep deprivation and psychological manipulation are prohibited.
+
+Development Order 004 adds offline activity history, live timers and manual entry. Categories describe what the user did. Evaluation captures the user's judgment of a specific activity in context.

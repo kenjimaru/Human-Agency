@@ -11,3 +11,7 @@
 - Future deferrable work uses WorkManager and authorized notifications use the Android notification framework. Future AI providers remain replaceable and users can override recommendations.
 
 Development Order 002 supplies the task workflow and schema details that were open in T0. Task status terms and the platform baseline carry the order's wording. No requirements deviations were identified.
+
+## Order 004
+
+Manual activity logging and live timers support optional task associations, editable categories, planned and recorded durations, intention, notes and optional user ratings. Activity history and daily allocation support offline use. The tracker stores completed and live records privately, preserves existing tasks on upgrade, and applies explicit timing uncertainty and overlap handling.

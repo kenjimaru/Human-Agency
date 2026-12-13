@@ -1,6 +1,7 @@
 package app.personalsupervisor.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -46,9 +47,15 @@ internal interface TaskDao {
     suspend fun delete(id: String): Int
 }
 
-@Database(entities = [TaskRow::class], version = 1, exportSchema = true)
+@Database(
+    entities = [TaskRow::class, ActivityRow::class, CategoryRow::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 internal abstract class TaskDatabase : RoomDatabase() {
     abstract fun tasks(): TaskDao
+    abstract fun activities(): ActivityDao
 
     companion object {
         const val NAME = "supervisor-tasks.db"

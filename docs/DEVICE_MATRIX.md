@@ -32,3 +32,16 @@ API 31 is the configured installation floor. Minimum-API runtime behavior and ph
 | Nokia 6.1 Plus | Unqualified | No ADB transport. |
 
 The OPPO and Acer were locked at initial inventory and accessible later in the session. Physical results apply to the observed ROMs and builds. See [build log](BUILD_LOG.md) for functional coverage, measurements and remaining verification limits.
+
+## Development Order 004
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP emulator | Passed offline populated APK upgrade, timer process recovery, manual entry and all 10 instrumentation tests. |
+| API 36 AOSP emulator | Passed the same offline upgrade and UI regression and all 10 instrumentation tests. |
+| OPPO Reno2 F / API 36 | Upgraded over USB. Offline launch and all 10 instrumentation tests passed. |
+| Acer Iconia P10-11 / API 35 | Upgraded over USB. Offline launch, all 10 instrumentation tests and timer UI smoke passed. |
+| Samsung Galaxy A33 5G | Unqualified. No ADB transport. |
+| Sony Xperia XZ3 and Nokia 6.1 Plus | Unqualified. No ADB transport. |
+
+The API 31 emulator passed a real reboot recovery check with an active timer. Both physical devices passed force-stop timer recovery and measured history checks. The Acer also passed a landscape dashboard smoke check.

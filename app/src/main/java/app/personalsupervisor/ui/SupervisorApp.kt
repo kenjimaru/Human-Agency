@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.personalsupervisor.R
 import app.personalsupervisor.domain.Task
+import app.personalsupervisor.domain.ActivityRecord
+import app.personalsupervisor.domain.allocationBetween
+import app.personalsupervisor.domain.defaultCategories
 import app.personalsupervisor.domain.TaskSort
 import app.personalsupervisor.domain.TaskStatus
 import app.personalsupervisor.domain.TaskSummary
@@ -53,7 +56,13 @@ private val lightColors = lightColorScheme(primary = Color(0xFF176352))
 private val darkColors = darkColorScheme(primary = Color(0xFFA0D7BF))
 
 @Composable
-fun SupervisorApp(viewModel: DashboardViewModel) {
+internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel) {
+    val records by activity.records.collectAsStateWithLifecycle()
+    val aliases by activity.aliases.collectAsStateWithLifecycle()
+    val activityEditor by activity.editor.collectAsStateWithLifecycle()
+    val activityHistory by activity.history.collectAsStateWithLifecycle()
+    val categories = (defaultCategories.map { name -> aliases.firstOrNull { it.original == name }?.label ?: name } +
+        records.map { it.details.category } + aliases.map { it.label }).distinct()
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -68,6 +77,9 @@ fun SupervisorApp(viewModel: DashboardViewModel) {
                 val loaded = tasks
                 val editing = editor
                 when {
+                    activityEditor != null -> ActivityForm(content, activity, checkNotNull(activityEditor),
+                        loaded.orEmpty(), categories, zone)
+                    activityHistory -> ActivityHistory(content, activity, records, loaded.orEmpty(), categories, zone)
                     editing != null && loaded != null -> {
                         BackHandler { if (!busy) viewModel.closeEditor() }
                         val task = loaded.firstOrNull { it.id == editing }
@@ -81,10 +93,11 @@ fun SupervisorApp(viewModel: DashboardViewModel) {
                         if (error == null) "Loading tasks…" else "Tasks unavailable",
                         modifier = Modifier.padding(24.dp),
                     )
-                    else -> Dashboard(content, loaded, now, zone, busy, viewModel)
+                    else -> Dashboard(content, loaded, now, zone, busy, viewModel, activity, records)
                 }
             }
         }
+        ActivityMessages(activity)
         error?.let { message ->
             AlertDialog(
                 onDismissRequest = viewModel::dismissError,
@@ -104,6 +117,8 @@ private fun Dashboard(
     zone: ZoneId,
     busy: Boolean,
     viewModel: DashboardViewModel,
+    activity: ActivityViewModel,
+    records: List<ActivityRecord>,
 ) {
     var filter by rememberSaveable { mutableStateOf<TaskStatus?>(null) }
     var sort by rememberSaveable { mutableStateOf(TaskSort.Deadline) }
@@ -118,6 +133,7 @@ private fun Dashboard(
                 Button(onClick = { viewModel.openEditor() }, enabled = !busy) { Text("New task") }
             }
         }
+        item { ActivityDashboard(activity, records, zone) }
         item { Summary(summary, zone) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,7 +151,10 @@ private fun Dashboard(
                 else "No tasks match this status.") }
         }
         items(visible, key = { it.id }) { task ->
-            TaskCard(task, now, zone, busy, viewModel, { deleteId = task.id })
+            val worked = records.filter { it.details.taskId == task.id }
+                .allocationBetween(Long.MIN_VALUE, Long.MAX_VALUE).values.sum()
+            TaskCard(task, now, zone, busy, viewModel, { deleteId = task.id },
+                { activity.start(task) }, worked)
         }
         item { Box(Modifier.padding(bottom = 16.dp)) }
     }
@@ -185,6 +204,8 @@ private fun TaskCard(
     busy: Boolean,
     viewModel: DashboardViewModel,
     onDelete: () -> Unit,
+    onStart: () -> Unit,
+    worked: Long,
 ) {
     val details = task.details
     Card(Modifier.fillMaxWidth()) {
@@ -197,6 +218,8 @@ private fun TaskCard(
             details.deadline?.let {
                 Text("Deadline: ${it.localText(zone)}")
             }
+            if (worked > 0) Text("Recorded time ${durationText(worked)}")
+            TextButton(onClick = onStart) { Text("Start activity for task") }
             if (task.isOverdue(now)) Text("Overdue", color = MaterialTheme.colorScheme.error)
             Options(task.status.label, TaskStatus.entries, { it.label },
                 { viewModel.setStatus(task.id, it) }, enabled = !busy)
@@ -214,7 +237,7 @@ internal fun Heading(text: String) {
 }
 
 @Composable
-private fun <T> Options(
+internal fun <T> Options(
     current: String,
     choices: List<T>,
     label: (T) -> String,
