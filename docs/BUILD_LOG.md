@@ -388,3 +388,8 @@ Physical devices, OEM power policy, wearable presentation and scheduled delivery
 ## Order 007D.1 domain increment
 
 The Gradle tasks :app:testDebugUnitTest, :app:assembleDebug and :app:lintDebug succeeded. The JVM suite ran 75 tests with no failures. Lint reported 0 errors and 22 warnings. Level-specific behavior, several declared intervention outcomes, and full scenario coverage remain outstanding.
+
+
+## Order 007D.1-R1
+
+The command gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline succeeded. The JVM suite ran 78 tests with no failures. Debug assembly succeeded and lint reported 0 errors and 22 warnings. Context observation, durable intervention state, and notification scheduling remain outside this domain assignment.

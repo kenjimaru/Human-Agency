@@ -14,7 +14,7 @@ class SupervisionTest {
     private val block = PlanBlock("Synthetic exercise", Window(now, now.plusSeconds(1500)),
         BlockKind.Work, task.id, "Planner priority")
     private val base = SupervisionContext(setOf(SupervisionTrigger.WorkingDayBegins), ZoneOffset.UTC,
-        PlanningSettings(), SupervisionPolicy(), 60, listOf(block), listOf(task))
+        PlanningSettings(), SupervisionPolicy(accountability = AccountabilityPolicy(level = AccountabilityLevel.Level2Structured)), 60, listOf(block), listOf(task))
 
     @Test fun assignmentsAreFeasibleAndRequireExplicitAcceptance() {
         val result = engine.evaluate(base)
@@ -68,5 +68,59 @@ class SupervisionTest {
         assertEquals(InterventionType.NoIntervention, engine.evaluate(base.copy(tasks = emptyList())).type)
         assertEquals(InterventionType.NoIntervention, engine.evaluate(base.copy(tasks = listOf(
             task.copy(status = TaskStatus.Completed)))).type)
+    }
+
+    @Test fun authorityLevelsAndExplicitRequest() {
+        val levels = AccountabilityLevel.entries
+        val expected = listOf(InterventionType.NoIntervention, InterventionType.InitialAssignment,
+            InterventionType.ProgressInquiry, InterventionType.ProgressInquiry)
+        levels.forEachIndexed { index, level ->
+            val options = base.policy.copy(accountability = base.policy.accountability.copy(level = level))
+            assertEquals(expected[index], engine.evaluate(base.copy(policy = options, checkpointDue = true)).type)
+        }
+        val disabled = base.policy.copy(accountability = base.policy.accountability.copy(
+            level = AccountabilityLevel.Level0Disabled, assistanceEnabled = false))
+        assertEquals(InterventionType.NextAssignment, engine.evaluate(base.copy(policy = disabled,
+            triggers = setOf(SupervisionTrigger.ExplicitRequest))).type)
+    }
+
+    @Test fun interventionPathsAndTriggers() {
+        val high = base.policy.copy(accountability = base.policy.accountability.copy(level = AccountabilityLevel.Level3High))
+        val active = OperationalCommitment("commit", task.id, null, "Synthetic", null, now, now, 25,
+            now.plusSeconds(1500), CommitmentStatus.Accepted, CommitmentOrigin.Manual, now, now, now, null)
+        assertEquals(InterventionType.StartConfirmation, engine.evaluate(base.copy(policy = high,
+            currentCommitment = active)).type)
+        assertEquals(InterventionType.CompletionConfirmation, engine.evaluate(base.copy(policy = high,
+            currentCommitment = active, completionDue = true)).type)
+        val activity = ActivityRecord("activity", ActivityDetails("Fixture", "Recreation", null, 25,
+            null, Intention.Planned, null, null), now.toEpochMilli(), null, null, Recording.Timer,
+            Confidence.Measured, true, "fixture", now.toEpochMilli(), now.toEpochMilli())
+        assertEquals(InterventionType.TransitionRecommendation, engine.evaluate(base.copy(policy = high,
+            activeActivity = activity, conflictingAcceptedObjective = true,
+            triggers = setOf(SupervisionTrigger.ActivityOverrun))).type)
+        assertEquals(InterventionType.RecoveryRecommendation, engine.evaluate(base.copy(
+            triggers = setOf(SupervisionTrigger.ReportedObstacle),
+            reportedObstacle = ObstacleClassification.ReducedCapacity)).type)
+        assertEquals(InterventionType.ObstacleResolution, engine.evaluate(base.copy(
+            triggers = setOf(SupervisionTrigger.ReportedObstacle),
+            reportedObstacle = ObstacleClassification.UnresolvedPrerequisite)).type)
+        assertEquals(InterventionType.PriorityReview, engine.evaluate(base.copy(
+            triggers = setOf(SupervisionTrigger.ApproachingDeadline))).type)
+        assertEquals(InterventionType.ReplanningProposal, engine.evaluate(base.copy(
+            triggers = setOf(SupervisionTrigger.ChangedAvailability))).type)
+        assertEquals(InterventionType.NextAssignment, engine.evaluate(base.copy(
+            triggers = setOf(SupervisionTrigger.NoActiveCommitment))).type)
+    }
+
+    @Test fun deterministicTieBreakAndExistingCommitment() {
+        val other = task.copy(id = "b", details = task.details.copy(title = "Other"))
+        val otherBlock = block.copy(taskId = "b")
+        assertEquals("a", engine.evaluate(base.copy(tasks = listOf(other, task),
+            plannerBlocks = listOf(otherBlock, block))).assignment?.taskId)
+        val accepted = OperationalCommitment("commit", task.id, null, "Synthetic", null, now, now,
+            25, now.plusSeconds(1500), CommitmentStatus.InProgress, CommitmentOrigin.Manual, now, now, now, null)
+        assertEquals(InterventionType.NoIntervention, engine.evaluate(base.copy(currentCommitment = accepted)).type)
+        val missing = task.copy(details = task.details.copy(estimatedMinutes = null))
+        assertTrue(engine.evaluate(base.copy(tasks = listOf(missing))).assignment!!.uncertainty.isNotEmpty())
     }
 }

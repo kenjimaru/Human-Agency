@@ -80,3 +80,8 @@ Added assignment review, checkpoint responses, progress reporting, commitment re
 ## Order 007D.1
 
 Added a clock-injected proactive supervision domain evaluator. Integration and persistent proposal lifecycle remain future work. See docs/PROACTIVE_SUPERVISION.md.
+
+
+## Order 007D.1-R1
+
+Extended the supervision domain with delegated authority and context-sensitive intervention decisions. See docs/PROACTIVE_SUPERVISION.md for traceability and limitations.

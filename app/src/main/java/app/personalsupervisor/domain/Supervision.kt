@@ -63,6 +63,9 @@ internal data class SupervisionContext(
     val reportedObstacle: ObstacleClassification? = null,
     val accountabilityResponse: AccountabilityResponse? = null,
     val immediateConflict: Boolean = false,
+    val checkpointDue: Boolean = false,
+    val conflictingAcceptedObjective: Boolean = false,
+    val completionDue: Boolean = false,
     val declinedTaskIds: Set<String> = emptySet(),
     val lastIntervention: Instant? = null,
     val uncertainty: List<String> = emptyList(),
@@ -74,7 +77,10 @@ internal class SupervisionEngine(private val clock: Clock) {
         val explicit = SupervisionTrigger.ExplicitRequest in context.triggers
         val policy = context.policy.accountability
         fun none(reason: String) = InterventionDecision(InterventionType.NoIntervention, reason, null)
-        if (context.settings.paused || !policy.permits(now, context.zone)) {
+        val effectivePolicy = if (explicit && !policy.assistanceEnabled) policy.copy(assistanceEnabled = true) else policy
+        val activePolicy = if (explicit && effectivePolicy.level == AccountabilityLevel.Level0Disabled)
+            effectivePolicy.copy(level = AccountabilityLevel.Level1Advisory) else effectivePolicy
+        if ((!explicit && context.settings.paused) || !activePolicy.permits(now, context.zone)) {
             return none("Assistance is paused or outside permitted hours.")
         }
         val protected = DailyPlanner(clock).protected(now.atZone(context.zone).toLocalDate(),
@@ -85,12 +91,21 @@ internal class SupervisionEngine(private val clock: Clock) {
         }
         fun decision(type: InterventionType, reason: String, trigger: SupervisionTrigger) =
             InterventionDecision(type, reason, trigger)
+        val level = if (explicit) 3 else when (policy.level) {
+            AccountabilityLevel.Level0Disabled -> 0
+            AccountabilityLevel.Level1Advisory -> 1
+            AccountabilityLevel.Level2Structured -> 2
+            AccountabilityLevel.Level3High -> 3
+        }
         if (context.immediateConflict) return decision(InterventionType.ReplanningProposal,
             "The current schedule contains a conflict.", SupervisionTrigger.ChangedAvailability)
-        if (SupervisionTrigger.MissedCheckpoint in context.triggers) return decision(
+        if (level >= 2 && context.checkpointDue) return decision(
+            InterventionType.ProgressInquiry, "A scheduled progress checkpoint is due.",
+            SupervisionTrigger.ExplicitRequest)
+        if (level >= 2 && SupervisionTrigger.MissedCheckpoint in context.triggers) return decision(
             InterventionType.ClarificationRequest, "A checkpoint has no recorded response. Its reason is unknown.",
             SupervisionTrigger.MissedCheckpoint)
-        if (SupervisionTrigger.ReportedObstacle in context.triggers) {
+        if (level >= 2 && SupervisionTrigger.ReportedObstacle in context.triggers) {
             val type = when {
                 context.accountabilityResponse == AccountabilityResponse.SuggestShortActivation ||
                     context.reportedObstacle == ObstacleClassification.DifficultyInitiating -> InterventionType.ActivationSession
@@ -101,17 +116,25 @@ internal class SupervisionEngine(private val clock: Clock) {
             return decision(type, "Review the explicitly reported obstacle and available options.",
                 SupervisionTrigger.ReportedObstacle)
         }
-        if (SupervisionTrigger.ActivityOverrun in context.triggers && context.activeActivity != null) {
-            return decision(if (context.timingCertain) InterventionType.DurationReview else InterventionType.ClarificationRequest,
-                if (context.timingCertain) "Review the activity duration and whether to continue."
+        if (level >= 2 && SupervisionTrigger.ActivityOverrun in context.triggers && context.activeActivity != null) {
+            return decision(if (!context.timingCertain) InterventionType.ClarificationRequest
+                else if (level >= 3 && context.conflictingAcceptedObjective) InterventionType.TransitionRecommendation
+                else InterventionType.DurationReview,
+                if (context.timingCertain) "Review the activity duration and whether to continue or transition."
                 else "Activity timing is uncertain. Check the duration before deciding.",
                 SupervisionTrigger.ActivityOverrun)
         }
         if (context.activeActivity != null) return none("An activity is active; avoid an unnecessary interruption.")
-        if (context.currentCommitment?.status == CommitmentStatus.Accepted) return decision(
+        if (level >= 3 && context.completionDue && context.currentCommitment?.status in
+            setOf(CommitmentStatus.Accepted, CommitmentStatus.InProgress)) return decision(
+            InterventionType.CompletionConfirmation, "Review whether the accepted commitment is complete.",
+            SupervisionTrigger.ExplicitRequest)
+        if (level >= 3 && context.currentCommitment?.status == CommitmentStatus.Accepted &&
+            context.currentCommitment.acceptedStart?.let { it <= now } == true) return decision(
             InterventionType.StartConfirmation, "Review the accepted commitment before starting.",
             SupervisionTrigger.NoActiveCommitment)
-        if (context.currentCommitment?.status == CommitmentStatus.InProgress) return none("The current commitment is in progress.")
+        if (context.currentCommitment?.status in setOf(CommitmentStatus.Accepted, CommitmentStatus.InProgress))
+            return none("The current commitment remains active.")
         if (SupervisionTrigger.StaleOrInfeasiblePlan in context.triggers ||
             SupervisionTrigger.ChangedAvailability in context.triggers) {
             val trigger = if (SupervisionTrigger.StaleOrInfeasiblePlan in context.triggers)
@@ -142,14 +165,15 @@ internal class SupervisionEngine(private val clock: Clock) {
             if (localStart.toLocalDate() != localEnd.toLocalDate() ||
                 localStart.toLocalTime() < context.settings.workStart ||
                 localEnd.toLocalTime() > context.settings.workEnd ||
-                !policy.permits(start, context.zone) || !policy.permits(end.minusNanos(1), context.zone)) continue
+                !activePolicy.permits(start, context.zone) || !activePolicy.permits(end.minusNanos(1), context.zone)) continue
             val protectedBlocks = DailyPlanner(clock).protected(start.atZone(context.zone).toLocalDate(),
                 context.zone, context.settings) + DailyPlanner(clock).protected(end.atZone(context.zone).toLocalDate(),
                 context.zone, context.settings)
             if (protectedBlocks.any { it.window.start < end && it.window.end > start }) continue
             val proposal = InterventionProposal(task.details.title, task.id, minutes.toInt(), start, block.reason,
                 task.details.deadline, end, listOf("Use the existing planner work window and protected periods."),
-                context.uncertainty, minOf(end, now.plusSeconds(context.policy.proposalLifetimeMinutes * 60)))
+                context.uncertainty + if (task.details.estimatedMinutes == null)
+                    listOf("Task duration estimate is missing.") else emptyList(), minOf(end, now.plusSeconds(context.policy.proposalLifetimeMinutes * 60)))
             val type = if (trigger == SupervisionTrigger.WorkingDayBegins) InterventionType.InitialAssignment
                 else InterventionType.NextAssignment
             return InterventionDecision(type, block.reason.ifBlank { "The planner selected this feasible work block." },
