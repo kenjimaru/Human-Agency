@@ -126,3 +126,7 @@ The intervention repository and accountability repository share a Room write tra
 ## Order 007D.2d
 
 Authoritative supervision reads use a Room snapshot and a fixed clock in the supplied timezone. Assignment generation and the existing transactional acceptance path share those reads. See [proactive supervision](PROACTIVE_SUPERVISION.md).
+
+## Order 007D.2e
+
+Repository callers can explicitly reconcile pending interventions using a single Room write transaction and the authoritative context provider. Acceptance shares the assignment checks. Reconciliation records expiration and supersession and reports transient suppression without persisting it.

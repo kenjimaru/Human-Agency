@@ -32,7 +32,7 @@ internal data class InterventionLifecycle(
         require(next in allowed && (next != InterventionStatus.Presented || status != InterventionStatus.Presented)) {
             "Invalid intervention transition."
         }
-        if (next !in setOf(InterventionStatus.Expired, InterventionStatus.Superseded)) {
+        if (next !in setOf(InterventionStatus.Expired, InterventionStatus.Superseded, InterventionStatus.Resolved)) {
             require(now < expires) { "The proposal has expired." }
         }
         if (next == InterventionStatus.Snoozed) {

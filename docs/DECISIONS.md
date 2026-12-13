@@ -112,3 +112,7 @@ Retain schema 8 and use the intervention ID to derive the commitment ID. Persist
 ## Order 007D.2d
 
 Keep schema 8. Recompute the material key and check live scheduling constraints in the existing acceptance transaction. Planner protection, required breaks and prerequisite evaluation are shared with supervision. Repository callers receive a structured rejection reason.
+
+## Order 007D.2e
+
+Retain schema 8. Separate persisted lifecycle outcomes from snooze and suppression eligibility. Use a five-minute review lead and keep expiration bounded by the proposed start. Preserve reproducible version 1 identities during the transition to pause-stable version 2 fingerprints.

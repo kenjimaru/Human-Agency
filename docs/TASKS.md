@@ -57,3 +57,7 @@ Repository acceptance is implemented and verified. Authoritative revalidation re
 ## Order 007D.2d
 
 Authoritative supervision context and assignment revalidation are verified. Reconciliation, trigger scheduling and production UI integration remain subsequent work.
+
+## Order 007D.2e
+
+Explicit reconciliation and bounded persistence qualification are complete. Later integration must decide when to call reconciliation and handle unsupported historical context for non-assignment records.

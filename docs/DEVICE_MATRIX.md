@@ -101,3 +101,15 @@ Test totals include the opt-in synthetic seed, skipped in normal runs. Physical 
 | Galaxy A33 5G | Deferred by the assignment. |
 
 All live notification fixtures were synthetic and ran on disposable emulators. The earlier device matrix still applies to earlier orders. Timing and execution-state evidence is in the [build log](BUILD_LOG.md).
+
+## Order 007D.2e
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP emulator-5582 | Repository and migration suite passed |
+| API 36 AOSP emulator-5580 | Repository and migration suite passed |
+| Acer Iconia P10-11, API 35 | Repository and migration suite passed |
+| OPPO Reno2 F, API 36 | Repository and migration suite passed via wireless ADB |
+| Galaxy A33 5G | Deferred |
+
+Each run reported 34 cases with 33 passed and one opt-in screenshot fixture skipped. Physical-device installs used adb install -r and instrumentation created isolated synthetic databases without clearing application data.

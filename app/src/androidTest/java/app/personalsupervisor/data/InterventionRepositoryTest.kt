@@ -490,4 +490,166 @@ class InterventionRepositoryTest {
         val changed = checkNotNull(after.generateAssignment("changed", triggers, zone))
         assertNotEquals(first.equivalenceKey, changed.equivalenceKey)
     }
+
+    @Test fun reconciliationSurvivesReopenAndRespectsSnoozeAndExpiryBoundaries() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock)
+        val zone = ZoneOffset.UTC
+        RoomTaskRepository(database, clock).create(TaskDetails("Fixture", estimatedMinutes = 30))
+        val row = checkNotNull(repo.generateAssignment("snooze", setOf(SupervisionTrigger.ExplicitRequest), zone))
+        assertEquals(ReconciliationState.Ready, repo.reconcile(zone).single().state)
+        repo.transition(row.id, InterventionStatus.Snoozed, now, now.plusSeconds(60))
+        assertEquals(ReconciliationState.Snoozed, repo.reconcile(zone).single().state)
+        database.close()
+
+        val reopened = open()
+        val awake = InterventionRepository(reopened, Clock.fixed(now.plusSeconds(60), zone))
+        assertEquals(ReconciliationState.Ready, awake.reconcile(zone).single().state)
+        assertEquals("Snoozed", awake.find(row.id)?.status)
+        val atExpiry = InterventionRepository(reopened, Clock.fixed(Instant.ofEpochMilli(row.expires), zone))
+        assertEquals(ReconciliationState.Expired, atExpiry.reconcile(zone).single().state)
+        assertTrue(atExpiry.reconcile(zone).isEmpty())
+    }
+
+    @Test fun reconciliationSupersedesMaterialChangesAndKeepsRestrictions() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock, SupervisionPolicy(cooldownMinutes = 0))
+        val tasks = RoomTaskRepository(database, clock)
+        val planning = PlanningRepository(database, clock)
+        val zone = ZoneOffset.UTC
+        val task = tasks.create(TaskDetails("Candidate", estimatedMinutes = 45))
+        val prerequisite = tasks.create(TaskDetails("Prerequisite"))
+        suspend fun superseded(id: String, reason: AssignmentRejection) {
+            assertEquals(ReconciledIntervention(id, ReconciliationState.Superseded, reason),
+                repo.reconcile(zone).single())
+            assertEquals("Superseded", repo.find(id)?.status)
+            assertTrue(repo.reconcile(zone).isEmpty())
+        }
+        repo.assignment("declined", task)
+        val declinedKey = checkNotNull(repo.find("declined")).equivalenceKey
+        repo.transition("declined", InterventionStatus.Declined, now)
+        repo.assignment("task", task, SupervisionTrigger.ExplicitRequest)
+        tasks.setStatus(task, TaskStatus.Cancelled)
+        superseded("task", AssignmentRejection.IneligibleTask)
+
+        tasks.setStatus(task, TaskStatus.Pending)
+        repo.assignment("blocked", task, SupervisionTrigger.ExplicitRequest)
+        planning.save(task, TaskPlanning(prerequisites = setOf(prerequisite)))
+        superseded("blocked", AssignmentRejection.UnresolvedPrerequisite)
+        tasks.setStatus(prerequisite, TaskStatus.Completed)
+
+        repo.assignment("deadline", task, SupervisionTrigger.ExplicitRequest)
+        tasks.edit(task, TaskDetails("Candidate", estimatedMinutes = 45, deadline = now.plusSeconds(360)))
+        superseded("deadline", AssignmentRejection.InsufficientTime)
+        tasks.edit(task, TaskDetails("Candidate", estimatedMinutes = 45))
+        repo.assignment("hours", task, SupervisionTrigger.ExplicitRequest)
+        planning.save(PlanningSettings(workEnd = java.time.LocalTime.of(10, 30)))
+        superseded("hours", AssignmentRejection.InsufficientTime)
+        planning.save(PlanningSettings())
+        repo.assignment("fixed", task, SupervisionTrigger.ExplicitRequest)
+        planning.save(PlanningSettings(commitments = listOf(Commitment("class", "Fixture class",
+            java.time.LocalTime.of(10, 15), java.time.LocalTime.of(11, 0), BlockKind.Commitment))))
+        superseded("fixed", AssignmentRejection.ProtectedPeriod)
+        assertNotNull(database.interventions().restrictionTime(declinedKey))
+        assertEquals(now.toEpochMilli(), database.interventions().restrictionTime(INTERVENTION_COOLDOWN_KEY))
+    }
+
+    @Test fun policySuspensionIsTemporaryAndLegacyKeysRequireRegeneration() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock)
+        val zone = ZoneOffset.UTC
+        val tasks = RoomTaskRepository(database, clock)
+        val task = tasks.create(TaskDetails("Candidate", estimatedMinutes = 30))
+        val row = checkNotNull(repo.generateAssignment("paused", setOf(SupervisionTrigger.ExplicitRequest), zone))
+        val accountability = AccountabilityRepository(database, clock)
+        accountability.savePolicy(AccountabilityPolicy(temporarySuspensionUntil = now.plusSeconds(120)))
+        assertEquals(ReconciliationState.Suppressed, repo.reconcile(zone).single().state)
+        assertEquals(row, repo.find(row.id))
+        accountability.savePolicy(AccountabilityPolicy())
+        assertEquals(ReconciliationState.Ready, repo.reconcile(zone).single().state)
+        repo.transition(row.id, InterventionStatus.Dismissed, now)
+        database.interventions().insert(row.copy(id = "legacy", taskId = task, equivalenceKey = "old-opaque"))
+        assertEquals(ReconciledIntervention("legacy", ReconciliationState.Superseded, AssignmentRejection.Obsolete),
+            repo.reconcile(zone).single())
+        assertEquals("old-opaque", repo.find("legacy")?.equivalenceKey)
+        assertTrue(repo.reconcile(zone).isEmpty())
+        assertNotNull(repo.generateAssignment("replacement", setOf(SupervisionTrigger.ExplicitRequest), zone))
+    }
+
+    @Test fun reconciliationAndAcceptanceSerializeAcrossHandles() = runBlocking {
+        val database = open()
+        val first = InterventionRepository(database, clock)
+        first.assignment("race-reconcile")
+        val other = TaskDatabase.open(context, name)
+        try {
+            race(first, InterventionRepository(other, clock)) { repo, id ->
+                if (id == "request-0") repo.accept("race-reconcile")
+                else repo.reconcile(ZoneOffset.UTC)
+                Unit
+            }
+            assertEquals("Accepted", first.find("race-reconcile")?.status)
+            val accountability = AccountabilityRepository(database, clock)
+            val commitment = accountability.commitments.first().single()
+            accountability.savePolicy(AccountabilityPolicy(assistanceEnabled = false))
+            assertTrue(first.reconcile(ZoneOffset.UTC).isEmpty())
+            assertEquals(commitment, accountability.commitments.first().single())
+            assertEquals(commitment.id, first.accept("race-reconcile"))
+            val afterExpiry = now.plusSeconds(601)
+            first.transition("race-reconcile", InterventionStatus.Resolved, afterExpiry)
+            assertEquals(commitment.id, InterventionRepository(database, Clock.fixed(afterExpiry, ZoneOffset.UTC))
+                .accept("race-reconcile"))
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test fun reviewWindowRejectsTightBoundariesAndExpiresDelayedOffers() = runBlocking {
+        val database = open()
+        val zone = ZoneOffset.UTC
+        val repo = InterventionRepository(database, clock)
+        val plans = PlanningRepository(database, clock)
+        RoomTaskRepository(database, clock).create(TaskDetails("Fixture", estimatedMinutes = 20))
+        val triggers = setOf(SupervisionTrigger.ExplicitRequest)
+        plans.save(PlanningSettings(workEnd = java.time.LocalTime.of(10, 4)))
+        assertNull(repo.generateAssignment("tight", triggers, zone))
+        plans.save(PlanningSettings())
+        val offer = checkNotNull(repo.generateAssignment("offer", triggers, zone))
+        val start = Instant.parse(JSONObject(offer.proposal!!).getString("start"))
+        assertTrue(start >= now.plusSeconds(300))
+        assertEquals(start.toEpochMilli(), offer.expires)
+        val delayed = InterventionRepository(database, Clock.fixed(start.plusSeconds(10), zone))
+        assertEquals(ReconciliationState.Expired, delayed.reconcile(zone).single().state)
+        val replacement = checkNotNull(delayed.generateAssignment("later", triggers, zone))
+        assertTrue(replacement.expires >= start.plusSeconds(310).toEpochMilli())
+    }
+
+    @Test fun reconciliationPreservesAcceptedPlanAndConflictingCommitment() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock)
+        val zone = ZoneOffset.UTC
+        val tasks = RoomTaskRepository(database, clock)
+        val task = tasks.create(TaskDetails("Fixture", estimatedMinutes = 30))
+        val planning = PlanningRepository(database, clock)
+        val source = planning.propose(zone, tasks.observeTasks().first(), earliest = now.plusSeconds(600))
+        planning.accept(source.id)
+        assertNotNull(repo.generateAssignment("old-plan", setOf(SupervisionTrigger.ExplicitRequest), zone))
+        val replacement = planning.propose(zone, tasks.observeTasks().first(), earliest = now.plusSeconds(600))
+        planning.accept(replacement.id)
+        assertEquals(ReconciledIntervention("old-plan", ReconciliationState.Superseded, AssignmentRejection.Obsolete),
+            repo.reconcile(zone).single())
+        val offer = checkNotNull(repo.generateAssignment("conflict", setOf(SupervisionTrigger.ExplicitRequest), zone))
+        val payload = JSONObject(offer.proposal!!)
+        val start = Instant.parse(payload.getString("start"))
+        val end = Instant.parse(payload.getString("stoppingPoint"))
+        val accountability = AccountabilityRepository(database, clock)
+        val conflict = accountability.propose(OperationalCommitment("other", "other-task", null, "Fixed fixture",
+            null, start, null, 30, end, CommitmentStatus.Proposed, CommitmentOrigin.Manual, now, null, now, null))
+        val accepted = accountability.accept(conflict.id, zone = zone)
+        assertEquals(ReconciledIntervention(offer.id, ReconciliationState.Superseded, AssignmentRejection.CommitmentConflict),
+            repo.reconcile(zone).single())
+        assertEquals(accepted, accountability.commitments.first().single())
+        assertEquals("Accepted", database.planning().revision(replacement.id)?.state)
+        assertEquals("Superseded", database.planning().revision(source.id)?.state)
+        assertEquals(task, tasks.observeTasks().first().single().id)
+    }
 }

@@ -23,7 +23,7 @@ internal data class SupervisionSnapshot(
     val metadata: Map<String, TaskPlanning>,
     val prerequisites: Map<String, List<String>>,
 ) {
-    fun fingerprint(task: Task): String {
+    fun fingerprint(task: Task, version: Int = 1): String {
         val settings = context.settings
         val policy = context.policy.accountability
         val fields = listOf(
@@ -33,8 +33,9 @@ internal data class SupervisionSnapshot(
             JSONArray(metadata[task.id]?.prerequisites.orEmpty().sorted()),
             JSONArray(prerequisites[task.id].orEmpty()),
             settings.workStart, settings.workEnd, settings.maxSession, settings.breakMinutes, settings.energy,
-            settings.paused, policy.assistanceEnabled, policy.level, policy.permittedStartHour,
-            policy.permittedEndHour, policy.quietStartHour, policy.quietEndHour, policy.temporarySuspensionUntil,
+            settings.paused.takeIf { version == 1 }, policy.assistanceEnabled.takeIf { version == 1 },
+            policy.level, policy.permittedStartHour, policy.permittedEndHour, policy.quietStartHour,
+            policy.quietEndHour, policy.temporarySuspensionUntil.takeIf { version == 1 },
             JSONArray(protectedBlocks.map { "${it.kind}/${it.window.start}/${it.window.end}" }.sorted()),
         )
         return MessageDigest.getInstance("SHA-256")
@@ -65,7 +66,7 @@ internal class SupervisionContextProvider(
             val stored = accepted?.let { runCatching { it.plan() }.getOrNull() }
             val stale = accepted != null && accepted.id in planning.staleIds(zone, allTasks)
             // Allow time for the owner to review a proposal before its work window starts.
-            val earliest = now.plusSeconds(120)
+            val earliest = now.plusSeconds(300)
             val preview = planning.evaluate(zone, allTasks, null, earliest, date)
             val protected = planner.protected(date, zone, settings)
             val requiredBreak = planner.requiredBreak(date, zone, settings,

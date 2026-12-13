@@ -103,6 +103,14 @@ internal enum class AssignmentRejection {
 
 internal class AssignmentRejected(val reason: AssignmentRejection) : IllegalStateException(reason.name)
 
+internal enum class ReconciliationState { Ready, Snoozed, Suppressed, Expired, Superseded }
+
+internal data class ReconciledIntervention(
+    val id: String,
+    val state: ReconciliationState,
+    val reason: AssignmentRejection? = null,
+)
+
 internal class InterventionRepository(
     private val database: TaskDatabase,
     private val clock: Clock = Clock.systemUTC(),
@@ -126,8 +134,14 @@ internal class InterventionRepository(
                 val trigger = SupervisionTrigger.ExplicitRequest.takeIf { it in triggers } ?: decision.trigger
                 val task = context.tasks.first { it.id == offer.taskId }
                 val identity = InterventionIdentity(decision.type, trigger, task.id, null,
-                    snapshot.acceptedPlan?.id, snapshot.fingerprint(task), 1)
+                    snapshot.acceptedPlan?.id, snapshot.fingerprint(task, version = 2), 2)
+                val priorKey = identity.copy(contextFingerprint = snapshot.fingerprint(task), policyVersion = 1)
+                    .equivalenceKey()
+                dao.activeEquivalent(priorKey, snapshot.now.toEpochMilli())?.let { return@withTransaction it }
                 try {
+                    if (trigger != SupervisionTrigger.ExplicitRequest && dao.restrictionTime(priorKey) != null) {
+                        throw DeclinedIntervention()
+                    }
                     val payload = JSONObject().put("objective", offer.objective).put("start", offer.start.toString())
                         .put("durationMinutes", offer.durationMinutes).put("stoppingPoint", offer.stoppingPoint.toString())
                     return@withTransaction insertAt(id, identity, payload.toString(),
@@ -197,17 +211,10 @@ internal class InterventionRepository(
         }
         if (!lifecycle.eligible(now)) throw AssignmentRejected(AssignmentRejection.Unavailable)
         val accepted = lifecycle.transition(InterventionStatus.Accepted, now)
-        val payload = runCatching { JSONObject(requireNotNull(row.proposal)) }
-            .getOrElse { throw AssignmentRejected(AssignmentRejection.InvalidProposal) }
-        val terms = runCatching {
-            CommitmentTerms(Instant.parse(payload.getString("start")), payload.getInt("durationMinutes"),
-                Instant.parse(payload.getString("stoppingPoint")), null)
-        }.getOrElse { throw AssignmentRejected(AssignmentRejection.InvalidProposal) }
-        val objective = payload.optString("objective")
-        if (objective.isBlank()) throw AssignmentRejected(AssignmentRejection.InvalidProposal)
+        val (objective, terms) = row.assignmentTerms()
         val snapshot = contextProvider.snapshot(emptySet(), zone, now)
         validateAssignment(row, snapshot, Window(checkNotNull(terms.start), checkNotNull(terms.target)),
-            checkNotNull(terms.duration), objective)
+            checkNotNull(terms.duration), objective, arrangementOnly = false)
         val settings = snapshot.context.settings
         val commitment = OperationalCommitment(
             id = "intervention:" + row.id,
@@ -233,8 +240,84 @@ internal class InterventionRepository(
         outcome.id
     }
 
+    suspend fun reconcile(zone: ZoneId): List<ReconciledIntervention> = database.withTransaction {
+        val now = clock.instant()
+        val rows = dao.unresolved().filter {
+            it.status in setOf("Proposed", "Presented", "Snoozed")
+        }
+        if (rows.isEmpty()) return@withTransaction emptyList()
+        val snapshot = contextProvider.snapshot(emptySet(), zone, now)
+        rows.map { row ->
+            val lifecycle = row.lifecycle()
+            if (now >= lifecycle.expires) {
+                transition(row.id, InterventionStatus.Expired, now)
+                ReconciledIntervention(row.id, ReconciliationState.Expired)
+            } else {
+                val reason = reconciliationRejection(row, snapshot)
+                when {
+                    reason != null -> {
+                        transition(row.id, InterventionStatus.Superseded, now)
+                        ReconciledIntervention(row.id, ReconciliationState.Superseded, reason)
+                    }
+                    !lifecycle.eligible(now) -> ReconciledIntervention(row.id, ReconciliationState.Snoozed)
+                    else -> {
+                        val suppression = temporaryRestriction(row, snapshot)
+                        if (suppression == null) ReconciledIntervention(row.id, ReconciliationState.Ready)
+                        else ReconciledIntervention(row.id, ReconciliationState.Suppressed, suppression)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun reconciliationRejection(row: InterventionRow, snapshot: SupervisionSnapshot): AssignmentRejection? {
+        if (row.isAssignment()) {
+            return try {
+                val (objective, terms) = row.assignmentTerms()
+                val window = Window(checkNotNull(terms.start), checkNotNull(terms.target))
+                validateAssignment(row, snapshot, window, checkNotNull(terms.duration), objective,
+                    arrangementOnly = true)
+                null
+            } catch (rejection: AssignmentRejected) {
+                rejection.reason
+            }
+        }
+        if (row.taskId != null && snapshot.context.tasks.none { it.id == row.taskId }) {
+            return AssignmentRejection.IneligibleTask
+        }
+        if (row.taskId in snapshot.context.blockedTaskIds) return AssignmentRejection.UnresolvedPrerequisite
+        if (row.planRevisionId != null && row.planRevisionId != snapshot.acceptedPlan?.id ||
+            row.commitmentId != null && snapshot.openCommitments.none { it.id == row.commitmentId } ||
+            !row.equivalenceKey.matches(Regex("[0-9a-f]{64}"))) return AssignmentRejection.Obsolete
+        return null
+    }
+
+    private fun temporaryRestriction(row: InterventionRow, snapshot: SupervisionSnapshot): AssignmentRejection? {
+        val context = snapshot.context
+        if (context.settings.paused || !context.policy.accountability.permits(snapshot.now, context.zone)) {
+            return AssignmentRejection.Policy
+        }
+        if (snapshot.protectedBlocks.any { snapshot.now in it.window.start..<it.window.end }) {
+            return AssignmentRejection.ProtectedPeriod
+        }
+        if (row.isAssignment() && context.activeActivity != null) return AssignmentRejection.CommitmentConflict
+        return null
+    }
+
+    private fun InterventionRow.assignmentTerms(): Pair<String, CommitmentTerms> {
+        val payload = runCatching { JSONObject(requireNotNull(proposal)) }
+            .getOrElse { throw AssignmentRejected(AssignmentRejection.InvalidProposal) }
+        val terms = runCatching {
+            CommitmentTerms(Instant.parse(payload.getString("start")), payload.getInt("durationMinutes"),
+                Instant.parse(payload.getString("stoppingPoint")), null)
+        }.getOrElse { throw AssignmentRejected(AssignmentRejection.InvalidProposal) }
+        val objective = payload.optString("objective")
+        if (objective.isBlank()) throw AssignmentRejected(AssignmentRejection.InvalidProposal)
+        return objective to terms
+    }
+
     private suspend fun validateAssignment(row: InterventionRow, snapshot: SupervisionSnapshot,
-        window: Window, minutes: Int, objective: String) {
+        window: Window, minutes: Int, objective: String, arrangementOnly: Boolean) {
         fun reject(reason: AssignmentRejection): Nothing = throw AssignmentRejected(reason)
         val context = snapshot.context
         val task = context.tasks.firstOrNull { it.id == row.taskId } ?: reject(AssignmentRejection.IneligibleTask)
@@ -244,14 +327,13 @@ internal class InterventionRepository(
                 val end = it.targetCompletion
                 it.taskId == task.id || it.status == CommitmentStatus.InProgress ||
                     start == null || end == null || window.intersect(Window(start, end)) != null
-            } || database.accountability().hasOpenCommitment(task.id) || context.activeActivity != null) {
+            } || database.accountability().hasOpenCommitment(task.id)) {
             reject(AssignmentRejection.CommitmentConflict)
         }
         val settings = context.settings
         val actualPolicy = context.policy.accountability
-        if (settings.paused || !actualPolicy.permits(snapshot.now, context.zone)) reject(AssignmentRejection.Policy)
         if (snapshot.protectedBlocks.any {
-                it.window.intersect(window) != null || snapshot.now in it.window.start..<it.window.end
+                it.window.intersect(window) != null
             } || snapshot.requiredBreak?.window?.intersect(window) != null) reject(AssignmentRejection.ProtectedPeriod)
         val duration = java.time.Duration.between(window.start, window.end)
         if (window.start < snapshot.now || window.end <= window.start || minutes > settings.maxSession ||
@@ -262,7 +344,10 @@ internal class InterventionRepository(
             window.start.atZone(context.zone).toLocalTime() < settings.workStart) {
             reject(AssignmentRejection.InsufficientTime)
         }
-        if (!assignmentWindowPermitted(window, context.zone, settings, actualPolicy)) reject(AssignmentRejection.Policy)
+        // The schedule's quiet hours remain binding while assistance is temporarily paused.
+        val windowPolicy = actualPolicy.copy(assistanceEnabled = true, temporarySuspensionUntil = null,
+            level = AccountabilityLevel.Level1Advisory)
+        if (!assignmentWindowPermitted(window, context.zone, settings, windowPolicy)) reject(AssignmentRejection.Policy)
         if (snapshot.acceptedBlocks.orEmpty().any {
                 it.kind == BlockKind.Work && it.taskId != task.id && it.window.intersect(window) != null
             }) reject(AssignmentRejection.CommitmentConflict)
@@ -273,8 +358,12 @@ internal class InterventionRepository(
             }) reject(AssignmentRejection.Obsolete)
         val identity = InterventionIdentity(InterventionType.valueOf(row.type),
             row.trigger?.let(SupervisionTrigger::valueOf), row.taskId, row.commitmentId, row.planRevisionId,
-            snapshot.fingerprint(task), row.policyVersion)
-        if (identity.equivalenceKey() != row.equivalenceKey) reject(AssignmentRejection.Obsolete)
+            snapshot.fingerprint(task, row.policyVersion), row.policyVersion)
+        val temporary = temporaryRestriction(row, snapshot)
+        if (temporary != null && !arrangementOnly) reject(temporary)
+        if (identity.equivalenceKey() != row.equivalenceKey &&
+            !(row.policyVersion == 1 && temporary == AssignmentRejection.Policy &&
+                row.equivalenceKey.matches(Regex("[0-9a-f]{64}")))) reject(AssignmentRejection.Obsolete)
     }
 
     private fun InterventionRow.isAssignment() =
