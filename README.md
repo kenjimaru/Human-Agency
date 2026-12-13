@@ -40,3 +40,7 @@ The command center includes **I'm losing direction**, a short recovery assessmen
 ## Development Order 006F
 
 Expanded windows use a coordinated execution, schedule and operational-intelligence layout. Medium windows use two panels and compact windows remain single-column. Dedicated dashboard mode provides enlarged foreground presentation, optional window-level keep-awake behavior and privacy simplification.
+
+## Development Order 006G
+
+Version 0.5.0 is an engineering candidate pending critical emulator, Acer and sustained-operation qualification. The qualification report is at `docs/QUALIFICATION_0.5.0.md`. Accepted plans now detect changed task and activity inputs using a local snapshot fingerprint without replacing the revision.

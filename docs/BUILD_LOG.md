@@ -272,6 +272,28 @@ Final 006F verification:
 | Android lint | Passed with 0 errors |
 | Room schema | 4; no migration |
 
+## Development Order 006G — Final Qualification
+
+Updated application version metadata to 0.5.0, version code 5. Added input-fingerprint stale-plan detection and privacy suppression for deadlines/conflicts in simplified dedicated dashboard mode.
+
+Final qualification:
+
+| Check | Result |
+| --- | --- |
+| JVM suite | 51 tests passed |
+| API 35 AOSP instrumentation | 23 tests passed |
+| Debug and Android test APK assembly | Passed |
+| Android lint | Passed with zero errors |
+| Manifest permission audit | Only AndroidX app-private receiver permission |
+| Migration fixtures | Schema 1, 2 and 3 to current schema coverage |
+| API 31 emulator | Unavailable |
+| API 36 emulator | Unavailable |
+| OPPO Reno2 F | Not repeated |
+| Acer P10-11 | Unavailable |
+| Sustained 15-minute test | Not completed |
+
+The 0.5.0 debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,305,021 bytes). SHA-256 is `11D6D9366AE0C2CD8730476735677581D2027751CC77D44E7F94E3427B351E4B`.
+
 Representative screenshots:
 
 - `docs/screenshots/006f-expanded-command-center.png`

@@ -124,6 +124,25 @@ class PlanningRepositoryTest {
     }
 
     @Test
+    fun changedTaskInputsMakeAcceptedPlanStaleWithoutReplacement() = runBlocking {
+        val database = open()
+        val tasks = RoomTaskRepository(database)
+        val id = tasks.create(TaskDetails("Stale fixture", estimatedMinutes = 30,
+            deadline = now.plusSeconds(3600)))
+        val repository = PlanningRepository(database, Clock.fixed(now, zone))
+        val snapshot = tasks.observeTasks().first()
+        val proposal = repository.propose(zone, snapshot)
+        repository.accept(proposal.id)
+        assertTrue(repository.staleIds(zone, snapshot).isEmpty())
+
+        tasks.edit(id, TaskDetails("Stale fixture", estimatedMinutes = 10,
+            deadline = now.plusSeconds(1800)))
+        val changed = tasks.observeTasks().first()
+        assertEquals(setOf(proposal.id), repository.staleIds(zone, changed))
+        assertEquals("Accepted", repository.revisions.first().single { it.id == proposal.id }.state)
+    }
+
+    @Test
     fun preservesAcceptedRevisionUntilExplicitReplacementAndRejectsCycles() = runBlocking {
         val database = open()
         val tasks = RoomTaskRepository(database)

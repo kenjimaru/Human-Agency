@@ -17,8 +17,10 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 @Entity(tableName = "planning_settings")
 internal data class PlanningSettingsRow(@PrimaryKey val id: Int = 1, val payload: String)
@@ -91,8 +93,9 @@ internal class PlanningRepository(
     suspend fun propose(zone: ZoneId, tasks: List<Task>, preferred: String? = null,
         earliest: Instant? = null, day: LocalDate? = null): PlanRevision = db.withTransaction {
         val result = evaluate(zone, tasks, preferred, earliest, day)
+        val fingerprint = snapshot(zone, tasks, result.date)
         val revision = PlanRevision(UUID.randomUUID().toString(), result.date.toString(), result.evaluated.toEpochMilli(),
-            PLANNER_VERSION, "Proposed", encodePlan(result))
+            PLANNER_VERSION, "Proposed", encodePlan(result, fingerprint))
         dao.supersede(revision.date, "Proposed")
         dao.insert(revision)
         revision
@@ -136,6 +139,69 @@ internal class PlanningRepository(
     suspend fun complete(id: String) = db.withTransaction {
         check(dao.revision(id)?.state == "Accepted") { "Accept this plan before marking it complete." }
         dao.state(id, "Completed")
+    }
+
+    suspend fun staleIds(zone: ZoneId, tasks: List<Task>): Set<String> = db.withTransaction {
+        val now = clock.instant()
+        dao.revisions().first().mapNotNull { revision ->
+            val date = runCatching { LocalDate.parse(revision.date) }.getOrNull() ?: return@mapNotNull null
+            if (revision.state != "Accepted") return@mapNotNull null
+            val payloadFingerprint = runCatching {
+                JSONObject(revision.payload).stringOrNull("fingerprint")
+            }.getOrNull()
+            val staleByAge = date != now.atZone(zone).toLocalDate() ||
+                revision.evaluated < date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val currentFingerprint = snapshot(zone, tasks, date)
+            if (staleByAge || payloadFingerprint == null || payloadFingerprint != currentFingerprint) {
+                revision.id
+            } else null
+        }.toSet()
+    }
+
+    private suspend fun snapshot(zone: ZoneId, tasks: List<Task>, date: LocalDate): String {
+        val settings = dao.settings()?.payload?.let(::decodeSettings) ?: PlanningSettings()
+        val metadata = metadata()
+        val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val activity = db.activities()
+        val records = activity.forPlanningDay(from, to).map(ActivityRow::record)
+        val active = activity.active()?.record()
+        val snapshot = JSONObject().apply {
+            put("zone", zone.id)
+            put("date", date.toString())
+            put("settings", encodeSettings(settings))
+            put("tasks", JSONArray(tasks.sortedBy { it.id }.map {
+                JSONObject().put("id", it.id).put("status", it.status.name)
+                    .put("title", it.details.title).put("category", it.details.category)
+                    .put("importance", it.details.importance)
+                    .put("estimate", it.details.estimatedMinutes)
+                    .put("deadline", it.details.deadline?.toEpochMilli())
+                    .put("updated", it.updatedAt.toEpochMilli())
+                    .put("completed", it.completedAt?.toEpochMilli())
+            }))
+            put("metadata", JSONArray(metadata.toSortedMap().map { (id, value) ->
+                JSONObject().put("id", id).put("remaining", value.remaining)
+                    .put("consequence", value.consequence).put("progress", value.progress)
+                    .put("effort", value.effort).put("domain", value.domain)
+                    .put("postponements", value.postponements)
+                    .put("prerequisites", JSONArray(value.prerequisites.sorted()))
+            }))
+            put("activities", JSONArray(records.sortedBy { it.id }.map {
+                JSONObject().put("id", it.id).put("start", it.start).put("end", it.end)
+                    .put("actual", it.actual).put("confidence", it.confidence.name)
+                    .put("category", it.details.category).put("task", it.details.taskId)
+                    .put("updated", it.updated)
+            }))
+            put("active", active?.let {
+                JSONObject().put("id", it.id).put("start", it.start)
+                    .put("title", it.details.title).put("task", it.details.taskId)
+                    .put("planned", it.details.plannedMinutes).put("updated", it.updated)
+                    .put("confidence", it.confidence.name)
+            } ?: JSONObject.NULL)
+        }.toString()
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(snapshot.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     suspend fun taskActual(taskId: String) =
@@ -217,7 +283,7 @@ private fun JSONObject.decodeBlock() = PlanBlock(getString("title"),
     Window(Instant.ofEpochMilli(getLong("start")), Instant.ofEpochMilli(getLong("end"))),
     BlockKind.valueOf(getString("kind")), stringOrNull("task"), getString("reason"))
 
-private fun encodePlan(result: PlanResult) = JSONObject().apply {
+private fun encodePlan(result: PlanResult, fingerprint: String? = null) = JSONObject().apply {
     put("blocks", JSONArray(result.blocks.map(::encodeBlock)))
     put("next", encodeBlock(result.next))
     put("issues", JSONArray(result.issues.map { JSONObject().put("task", it.task).put("reason", it.reason) }))
@@ -231,6 +297,7 @@ private fun encodePlan(result: PlanResult) = JSONObject().apply {
     put("zone", result.zone.id)
     put("categories", JSONObject(result.categoryMinutes))
     put("observed", JSONArray(result.observedActivities))
+    put("fingerprint", fingerprint ?: JSONObject.NULL)
     put("deadline", result.alternatives.find { it.task.id == result.next.taskId }?.task?.details?.deadline?.toEpochMilli())
 }.toString()
 

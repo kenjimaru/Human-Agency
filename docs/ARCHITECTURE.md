@@ -77,3 +77,7 @@ The workflow is reachable from the command center and uses `PlanningViewModel` r
 The adaptive layer selects compact, medium and expanded layouts from available window width. It derives all panels from existing task, activity, plan and command-center state. Expanded presentation coordinates execution, schedule and intelligence panels; medium presentation uses two panels. No tablet-specific repository or database state is introduced.
 
 Dedicated dashboard mode is an optional Compose presentation state. It applies `FLAG_KEEP_SCREEN_ON` only through the active `Activity` window and lifecycle, and clears the flag on pause, exit or disposal. Privacy and display preferences are app-private SharedPreferences values.
+
+## Development Order 006G qualification
+
+Accepted plan revisions include a SHA-256 snapshot fingerprint in their existing JSON payload. Stale qualification compares the current task, metadata, settings, timezone, activity and active-timer snapshot with the revision fingerprint. It does not execute or store a replacement plan.

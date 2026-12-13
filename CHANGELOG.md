@@ -52,3 +52,11 @@ Added continuous seven-day synthetic planning coverage and a regression for dead
 - Added a three-panel expanded dashboard and a two-panel medium presentation.
 - Added explicit dedicated dashboard mode, optional keep-screen-awake behavior and privacy simplification.
 - Added adaptive-layout and dashboard preference tests.
+
+## 0.5.0 — Development Order 006G candidate
+
+- Improved accepted-plan stale detection using relevant input fingerprints.
+- Added qualification traceability and release-gate documentation.
+- Verified 51 JVM tests and 23 API 35 instrumentation tests.
+- Debug APK candidate is signed and privacy/permission audited.
+- Critical API 31/API 36 and Acer qualification remains unavailable.

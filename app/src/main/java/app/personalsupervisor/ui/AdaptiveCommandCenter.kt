@@ -326,10 +326,13 @@ internal fun DedicatedDashboard(
             item {
                 val plan = state.plan
                 if (plan != null) {
-                    Text("Next: ${if (preferences.simplifyPrivacy) "Recommended objective" else plan.next.title}",
+                    val nextTitle = if (preferences.simplifyPrivacy) "Recommended objective" else plan.next.title
+                    Text("Next: $nextTitle",
                         style = MaterialTheme.typography.headlineSmall)
-                    plan.deadline?.let { Text("Deadline: ${it.localText(zone)}") }
-                    plan.issues.take(2).forEach { Text("${it.task}: ${it.reason}") }
+                    if (!preferences.simplifyPrivacy) {
+                        plan.deadline?.let { Text("Deadline: ${it.localText(zone)}") }
+                        plan.issues.take(2).forEach { Text("${it.task}: ${it.reason}") }
+                    }
                 }
                 Text("Planning assistance: ${if (state.paused) "Paused" else "Available"}")
                 Text("Local time: ${java.time.format.DateTimeFormatter.ofPattern(

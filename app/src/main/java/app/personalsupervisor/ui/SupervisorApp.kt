@@ -81,6 +81,11 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
+    val revisionsForStale by planning.revisions.collectAsStateWithLifecycle()
+    val staleTasks = tasks
+    androidx.compose.runtime.LaunchedEffect(staleTasks, revisionsForStale) {
+        if (staleTasks != null) planning.qualifyStale(staleTasks, zone)
+    }
 
     val themeMode = rememberThemeMode()
     var dedicatedMode by rememberSaveable { mutableStateOf(false) }

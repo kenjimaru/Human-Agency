@@ -46,6 +46,7 @@ private fun TimelineSection(
     val reading by activity.reading.collectAsStateWithLifecycle()
     val rangeRecords by activity.timelineRecords.collectAsStateWithLifecycle()
     val selectedId by vm.selection.collectAsStateWithLifecycle()
+    val staleIds by vm.staleIds.collectAsStateWithLifecycle()
 
     LaunchedEffect(date) { activity.selectTimelineDate(date, zone) }
     val dayRevisions = revisions.filter { it.date == date.toString() }
@@ -56,6 +57,9 @@ private fun TimelineSection(
     val timeline = remember(date, revision, rangeRecords, tasks) {
         buildDailyTimeline(date, zone, revision, rangeRecords, tasks, reading)
     }
+    val qualifiedTimeline = timeline.copy(
+        stale = timeline.stale || revision?.id?.let(staleIds::contains) == true,
+    )
 
     Heading("Integrated daily timeline")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -83,14 +87,14 @@ private fun TimelineSection(
     if (revision != null) {
         StatusIndicator(
             when (revision.state) {
-                "Accepted" -> if (timeline.stale) StatusKind.Stale else StatusKind.Accepted
+                "Accepted" -> if (qualifiedTimeline.stale) StatusKind.Stale else StatusKind.Accepted
                 "Completed" -> StatusKind.Completed
                 "Proposed" -> StatusKind.Proposed
                 "Superseded" -> StatusKind.Stale
                 else -> StatusKind.Pending
             }
         )
-        if (timeline.stale) Text("Accepted plan is stale for this date.")
+        if (qualifiedTimeline.stale) Text("Accepted plan is stale for this date.")
     }
 
     if (date == today) {
@@ -112,19 +116,19 @@ private fun TimelineSection(
         }
     }
 
-    TimelineSummaryCard(timeline.summary)
+    TimelineSummaryCard(qualifiedTimeline.summary)
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val expanded = adaptiveLayout(maxWidth.value) == AdaptiveLayout.Expanded
         if (expanded) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TimelineTrack("Planned track", timeline.planned, zone, Modifier.weight(1f))
-                TimelineTrack("Actual track", timeline.actual, zone, Modifier.weight(1f))
+                TimelineTrack("Planned track", qualifiedTimeline.planned, zone, Modifier.weight(1f))
+                TimelineTrack("Actual track", qualifiedTimeline.actual, zone, Modifier.weight(1f))
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TimelineTrack("Planned track", timeline.planned, zone)
-                TimelineTrack("Actual track", timeline.actual, zone)
+                TimelineTrack("Planned track", qualifiedTimeline.planned, zone)
+                TimelineTrack("Actual track", qualifiedTimeline.actual, zone)
             }
         }
     }
@@ -209,6 +213,10 @@ internal class PlanningViewModel(
     val route = MutableStateFlow<String?>(null)
     val taskForm = MutableStateFlow<Pair<Task, TaskPlanning>?>(null)
     val selection = MutableStateFlow<String?>(null)
+    val staleIds = MutableStateFlow<Set<String>>(emptySet())
+    fun qualifyStale(tasks: List<Task>, zone: ZoneId) = action {
+        staleIds.value = repository.staleIds(zone, tasks)
+    }
     val recoveryHistory = historyRepository.observe.catch { error.value = "Could not load recovery history." }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 

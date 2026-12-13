@@ -115,7 +115,8 @@ internal fun CommandCenter(
     val revisions by planning.revisions.collectAsStateWithLifecycle()
     val settings by planning.settings.collectAsStateWithLifecycle()
     val planningBusy by planning.busy.collectAsStateWithLifecycle()
-    val state = remember(tasks, records, revisions, settings, now, zone) {
+    val staleIds by planning.staleIds.collectAsStateWithLifecycle()
+    val derivedState = remember(tasks, records, revisions, settings, now, zone) {
         deriveCommandCenterState(
             tasks,
             records,
@@ -127,6 +128,10 @@ internal fun CommandCenter(
         )
     }
     val today = now.atZone(zone).toLocalDate()
+    val state = derivedState.copy(
+        stale = derivedState.stale ||
+            derivedState.revision?.id?.let(staleIds::contains) == true,
+    )
 
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {

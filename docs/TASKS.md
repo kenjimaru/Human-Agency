@@ -13,3 +13,4 @@
 | P1 | Order 006D integrated daily timeline | Implemented. Daily Plan now combines planned revisions and actual activity in a navigable, testable timeline. |
 | P1 | Order 006E immediate recovery system | Implemented. Recovery assessment, deterministic interventions, timer safeguards and opt-in history are available. |
 | P1 | Order 006F adaptive tablet command center | Implemented. Expanded and medium panels, dedicated dashboard mode and display privacy preferences are available. |
+| P1 | Order 006G final qualification | In progress as a partially qualified 0.5.0 candidate. Critical emulator and Acer qualification remain unavailable. |

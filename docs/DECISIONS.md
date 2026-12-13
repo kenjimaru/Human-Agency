@@ -64,3 +64,7 @@ Use an offline deterministic domain engine for recovery decisions. Preserve acti
 ## ADR 013 — Adaptive tablet presentation
 
 Use available window width, not device resolution or model, to select compact, medium and expanded presentation. Coordinate existing state in a three-panel expanded command center and a two-panel medium layout. Keep the smartphone command center as the compact fallback. Implement dedicated dashboard as presentation state with app-private configuration and lifecycle/window-level screen-awake behavior. Do not add tablet synchronization or kiosk privileges.
+
+## ADR 014 — Meaningful plan staleness
+
+Preserve accepted plan revisions and mark them stale when relevant input fingerprints change. Include task lifecycle, deadline, estimate, planning metadata, settings, timezone, local date and activity/active-timer state in the fingerprint. Do not continuously execute the planner or silently replace a revision. Date and evaluation age remain fallback stale indicators.
