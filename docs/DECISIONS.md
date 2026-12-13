@@ -76,3 +76,8 @@ Use typed interaction commands with UUID retry keys and transactional validation
 ## Order 007C notification delivery
 
 Order 007C uses one-time WorkManager jobs and a local Room delivery ledger. Android and Room have independent transactions, so retry relies on stable work and notification identity. The app uses generic content, owner-controlled consent and bounded frequency. See [Notification scheduling](NOTIFICATION_SCHEDULING.md).
+
+
+## Order 007D.1
+
+Added a clock-injected proactive supervision domain evaluator. Integration and persistent proposal lifecycle remain future work. See docs/PROACTIVE_SUPERVISION.md.

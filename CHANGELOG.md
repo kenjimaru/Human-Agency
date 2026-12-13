@@ -75,3 +75,8 @@ Added assignment review, checkpoint responses, progress reporting, commitment re
 ## Order 007C notification delivery
 
 - Added opt-in offline Android accountability reminders, protected-time and frequency checks, private notification actions, and a Room 6 delivery ledger.
+
+
+## Order 007D.1
+
+Added a clock-injected proactive supervision domain evaluator. Integration and persistent proposal lifecycle remain future work. See docs/PROACTIVE_SUPERVISION.md.

@@ -12,3 +12,8 @@ Order 007B adds touch-based accountability interaction and typed commands. Proac
 ## Order 007C notification delivery
 
 Order 007C adds opt-in local notification delivery and one-time background scheduling to accountability. Device-specific qualification remains tracked in the [device matrix](DEVICE_MATRIX.md).
+
+
+## Order 007D.1
+
+Added a clock-injected proactive supervision domain evaluator. Integration and persistent proposal lifecycle remain future work. See docs/PROACTIVE_SUPERVISION.md.

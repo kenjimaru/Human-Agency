@@ -21,3 +21,8 @@
 ## Order 007C notification delivery
 
 Order 007C implementation and qualification evidence are recorded in [Notification scheduling](NOTIFICATION_SCHEDULING.md), the [build log](BUILD_LOG.md) and the [device matrix](DEVICE_MATRIX.md).
+
+
+## Order 007D.1
+
+Added a clock-injected proactive supervision domain evaluator. Integration and persistent proposal lifecycle remain future work. See docs/PROACTIVE_SUPERVISION.md.

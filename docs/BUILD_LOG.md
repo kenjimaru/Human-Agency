@@ -383,3 +383,8 @@ The live checkpoint trials recorded six posts, all after target, and six intenti
 On each emulator, `adb shell am instrument -w -r app.personalsupervisor.test/androidx.test.runner.AndroidJUnitRunner` reported 31 cases with zero failures. Each full run exercised 29 tests and skipped the two separately gated synthetic seed fixtures. The 007C seed ran separately for the live scenarios. The populated Room 5 migration preserved the task, active timer, accepted plan, commitment, checkpoint and report on both APIs.
 
 Physical devices, OEM power policy, wearable presentation and scheduled delivery timing under isolated Doze and Battery Saver remain unqualified. Galaxy A33 5G stays deferred.
+
+
+## Order 007D.1 domain increment
+
+The Gradle tasks :app:testDebugUnitTest, :app:assembleDebug and :app:lintDebug succeeded. The JVM suite ran 75 tests with no failures. Lint reported 0 errors and 22 warnings. Level-specific behavior, several declared intervention outcomes, and full scenario coverage remain outstanding.

@@ -95,3 +95,8 @@ Codex resumed primary implementation after Copilot Fusion's accepted 007A commit
 ## Order 007C notification delivery
 
 The evaluator projects typed reminder slots. The Room-backed coordinator uses injectable clocks, a queue and a delivery adapter. Android WorkManager provides unique one-time jobs, and the platform adapter handles consent, channels, posting and private actions. See [Notification scheduling](NOTIFICATION_SCHEDULING.md).
+
+
+## Order 007D.1
+
+Added a clock-injected proactive supervision domain evaluator. Integration and persistent proposal lifecycle remain future work. See docs/PROACTIVE_SUPERVISION.md.
