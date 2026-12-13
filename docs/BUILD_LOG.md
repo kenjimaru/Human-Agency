@@ -422,3 +422,9 @@ On API 31 emulator-5582 and API 36 emulator-5580, installed the debug and test A
 The offline Gradle run of :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug succeeded. JVM 91 passed. Both APKs assembled. Lint reported 0 errors and 22 warnings.
 
 Installed both APKs with adb install -r and ran AndroidJUnitRunner restricted to InterventionRepositoryTest and PlanningRepositoryTest. API 31 emulator-5582 and API 36 emulator-5580 each passed 18 tests, including populated 7-to-8 migration, history deletion and reopen, and competing proposals through independent Room handles. The initial API 31 run rejected HAVING without GROUP BY in the migration backfill. The final passing implementation uses ORDER BY and LIMIT. Galaxy A33 5G stays deferred.
+
+## Order 007D.2c.3
+
+The offline Gradle run of :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug succeeded. JVM 91 passed. Both APKs assembled. Lint reported 0 errors and 22 warnings.
+
+Installed both APKs with adb install -r and ran AndroidJUnitRunner restricted to InterventionRepositoryTest, PlanningRepositoryTest, and AccountabilityInteractionTest. API 31 emulator-5582 and API 36 emulator-5580 each reported 25 cases, with 24 passed, one opt-in fixture skipped, and zero failures. The tests covered concurrent acceptance through independent Room handles, database reopening, refusal of terminal and expired proposals, preservation of unrelated records, and rollback after SQLite rejected the final link update. Galaxy A33 5G stays deferred.

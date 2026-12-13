@@ -104,3 +104,7 @@ Keep schema 7. SQLite writer serialization protects repository check-and-insert 
 ## Order 007D.2c.2
 
 Use an additive schema 8 migration to retain restriction metadata independently of intervention history. Scope the cooldown across unsolicited proposals and base it on creation time. Equivalent retries retain the original timestamp.
+
+## Order 007D.2c.3
+
+Retain schema 8 and use the intervention ID to derive the commitment ID. Persist the accepted commitment link and lifecycle state only after accountability has generated checkpoints. A failure at the final update rolls back the commitment and its checkpoints.

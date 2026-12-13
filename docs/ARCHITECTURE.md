@@ -118,3 +118,7 @@ Intervention creation uses typed identity inputs and a Room write transaction fo
 ## Order 007D.2c.2
 
 Room schema 8 stores decline keys and the unsolicited cooldown timestamp separately from deletable intervention history. Proposal insertion reads those restrictions within its existing write transaction.
+
+## Order 007D.2c.3
+
+The intervention repository and accountability repository share a Room write transaction for assignment acceptance. See [proactive supervision](PROACTIVE_SUPERVISION.md).

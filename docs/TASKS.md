@@ -49,3 +49,7 @@ Proposal identity and transactional deduplication verified. Durable decline and 
 ## Order 007D.2c.2
 
 Persistent decline, cooldown and history deletion safeguards are implemented and verified. Transactional acceptance remains 007D.2c.3. Add legacy opaque-key cases to 007D.2e reconciliation testing.
+
+## Order 007D.2c.3
+
+Repository acceptance is implemented and verified. Authoritative revalidation remains 007D.2d and is required before exposing proactive acceptance in the production interface.

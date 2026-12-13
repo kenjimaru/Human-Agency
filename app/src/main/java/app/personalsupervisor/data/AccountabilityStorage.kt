@@ -84,6 +84,9 @@ internal interface AccountabilityDao {
     @Query("SELECT * FROM commitments ORDER BY created DESC")
     fun commitments(): Flow<List<CommitmentRow>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM commitments WHERE taskId = :taskId AND status IN ('Proposed','Accepted','InProgress'))")
+    suspend fun hasOpenCommitment(taskId: String): Boolean
+
     @Query("SELECT * FROM commitments WHERE id = :id")
     suspend fun commitment(id: String): CommitmentRow?
 
@@ -165,6 +168,21 @@ internal class AccountabilityRepository(
         dao.updateCommitment(accepted.row())
         schedule(accepted, terms?.checkpointTimes, zone, settings)
         accepted
+    }
+
+    /** Called within the intervention write transaction. The proposal belongs to that intervention. */
+    suspend fun acceptInterventionProposal(
+        proposal: OperationalCommitment,
+        terms: CommitmentTerms,
+        zone: java.time.ZoneId,
+        settings: PlanningSettings,
+    ): OperationalCommitment = database.withTransaction {
+        check(!dao.hasOpenCommitment(requireNotNull(proposal.taskId))) {
+            "This task already has an open commitment."
+        }
+        dao.insertCommitment(proposal.row())
+        val command = AccountabilityCommand.Accept(proposal.id, terms)
+        accept(command.id, command.terms, zone, settings)
     }
 
     suspend fun revise(id: String, replacementId: String, terms: CommitmentTerms,

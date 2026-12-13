@@ -65,3 +65,7 @@ See [Accountability interaction](ACCOUNTABILITY_INTERACTION.md) for user workflo
 ## Order 007C notification delivery
 
 Order 007C projects typed notification slots from accepted commitments, checkpoints and eligible timer state. The delivery layer revalidates the live state and policy at posting. A delivery outcome records an Android interaction or restriction and carries no inference about the owner's behavior.
+
+## Order 007D.2c.3
+
+Proactive assignment acceptance calls the existing typed acceptance path and checkpoint generator inside the intervention repository transaction. A proposal for a task with an open commitment is rejected. The intervention stores the linked commitment ID for idempotent retries.

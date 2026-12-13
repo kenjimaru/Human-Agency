@@ -2,6 +2,8 @@ package app.personalsupervisor.domain
 
 import java.time.Instant
 
+internal data class AcceptInterventionAssignment(val interventionId: String)
+
 internal enum class InterventionStatus {
     Proposed, Presented, Accepted, Modified, Declined, Dismissed, Snoozed, Expired, Superseded, Resolved,
 }

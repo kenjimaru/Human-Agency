@@ -11,6 +11,7 @@ import androidx.room.withTransaction
 import app.personalsupervisor.domain.*
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 
@@ -143,13 +144,66 @@ internal class InterventionRepository(
     suspend fun resolved() = dao.resolved()
     suspend fun deleteResolved() = dao.deleteResolved()
 
+    suspend fun acceptAssignment(
+        command: AcceptInterventionAssignment,
+        zone: ZoneId,
+        settings: PlanningSettings,
+    ): String = database.withTransaction {
+        val row = requireNotNull(dao.find(command.interventionId)) { "Intervention not found." }
+        require(row.isAssignment()) { "Only an assignment can create a commitment." }
+        val now = clock.instant()
+        val lifecycle = row.lifecycle()
+        if (lifecycle.status in setOf(InterventionStatus.Accepted, InterventionStatus.Resolved)) {
+            return@withTransaction checkNotNull(row.resultingCommitmentId) { "Assignment has no recorded outcome." }
+        }
+        check(lifecycle.eligible(now)) { "This assignment is no longer available for acceptance." }
+        val accepted = lifecycle.transition(InterventionStatus.Accepted, now)
+        val payload = JSONObject(requireNotNull(row.proposal) { "Assignment terms are missing." })
+        val objective = payload.getString("objective")
+        require(objective.isNotBlank())
+        val terms = CommitmentTerms(
+            Instant.parse(payload.getString("start")), payload.getInt("durationMinutes"),
+            Instant.parse(payload.getString("stoppingPoint")), null,
+        )
+        val commitment = OperationalCommitment(
+            id = "intervention:" + row.id,
+            taskId = requireNotNull(row.taskId) { "Assignment task is missing." },
+            planRevisionId = row.planRevisionId,
+            objective = objective,
+            successCriteria = terms.criteria,
+            proposedStart = terms.start,
+            acceptedStart = null,
+            expectedDurationMinutes = terms.duration,
+            targetCompletion = terms.target,
+            status = CommitmentStatus.Proposed,
+            origin = CommitmentOrigin.Planner,
+            created = now,
+            accepted = null,
+            updated = now,
+            completed = null,
+        )
+        val accountability = AccountabilityRepository(database, Clock.fixed(now, zone))
+        val outcome = accountability.acceptInterventionProposal(commitment, terms, zone, settings)
+        dao.update(row.copy(status = accepted.status.name, snoozedUntil = null,
+            resultingCommitmentId = outcome.id))
+        outcome.id
+    }
+
+    private fun InterventionRow.isAssignment() =
+        type == InterventionType.InitialAssignment.name || type == InterventionType.NextAssignment.name
+
+    private fun InterventionRow.lifecycle() =
+        InterventionLifecycle(InterventionStatus.valueOf(status), Instant.ofEpochMilli(expires),
+            resolved?.let(Instant::ofEpochMilli), snoozedUntil?.let(Instant::ofEpochMilli))
+
     suspend fun transition(id: String, next: InterventionStatus, now: Instant,
         snoozeUntil: Instant? = null, resultingCommitmentId: String? = null): InterventionRow =
         database.withTransaction {
             val row = requireNotNull(dao.find(id)) { "Intervention not found." }
-            val current = InterventionLifecycle(InterventionStatus.valueOf(row.status),
-                Instant.ofEpochMilli(row.expires), row.resolved?.let(Instant::ofEpochMilli),
-                row.snoozedUntil?.let(Instant::ofEpochMilli))
+            require(!row.isAssignment() || next !in setOf(InterventionStatus.Accepted, InterventionStatus.Modified)) {
+                "Assignments require the explicit acceptance command."
+            }
+            val current = row.lifecycle()
             val updated = current.transition(next, now, snoozeUntil)
             if (resultingCommitmentId != null) {
                 require(next in setOf(InterventionStatus.Accepted, InterventionStatus.Modified))

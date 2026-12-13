@@ -2,11 +2,8 @@ package app.personalsupervisor.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.personalsupervisor.domain.InterventionStatus
-import app.personalsupervisor.domain.InterventionIdentity
-import app.personalsupervisor.domain.InterventionType
-import app.personalsupervisor.domain.SupervisionTrigger
-import app.personalsupervisor.domain.SupervisionPolicy
+import app.personalsupervisor.domain.*
+import org.json.JSONObject
 import java.time.Clock
 import java.time.ZoneOffset
 import java.time.Instant
@@ -49,7 +46,7 @@ class InterventionRepositoryTest {
 
         for (status in InterventionStatus.entries) {
             val id = "state-${status.name}"
-            repo.add(id)
+            repo.insert(id, identity(id).copy(type = InterventionType.PriorityReview), null, now.plusSeconds(3600))
             if (status == InterventionStatus.Resolved) {
                 repo.transition(id, InterventionStatus.Accepted, now, resultingCommitmentId = "accepted")
             }
@@ -242,5 +239,124 @@ class InterventionRepositoryTest {
         } finally {
             other.close()
         }
+    }
+
+    private suspend fun InterventionRepository.assignment(
+        id: String,
+        taskId: String = "fixture-task",
+        trigger: SupervisionTrigger = SupervisionTrigger.WorkingDayBegins,
+    ) {
+        val proposal = JSONObject().put("objective", "Synthetic assignment")
+            .put("start", now.toString()).put("durationMinutes", 60)
+            .put("stoppingPoint", now.plusSeconds(3600).toString())
+        insert(id, identity(id).copy(trigger = trigger, taskId = taskId, commitmentId = "unrelated",
+            planRevisionId = "accepted-plan"), proposal.toString(), now.plusSeconds(600))
+    }
+
+    private suspend fun InterventionRepository.accept(id: String) =
+        acceptAssignment(AcceptInterventionAssignment(id), ZoneOffset.UTC, PlanningSettings())
+
+    @Test fun explicitAcceptancePersistsOutcomeAndPreservesApplicationRecords() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock)
+        val accountability = AccountabilityRepository(database, clock)
+        val tasks = RoomTaskRepository(database)
+        val task = tasks.create(TaskDetails("Fixture", deadline = now.plusSeconds(7200)))
+        val plan = PlanRevision("accepted-plan", "2026-03-28", now.toEpochMilli(), 2, "Accepted", "{}")
+        database.planning().insert(plan)
+        val activity = RoomActivityRepository(database, ActivityClock { Reading(now.toEpochMilli(), 200, 1) }) { "fixture" }
+        activity.start(ActivityDetails("Unrelated activity", "Education", null, 30, null,
+            Intention.Planned, null, null), "timer")
+        val unrelated = accountability.propose(OperationalCommitment("unrelated", "different-task", null,
+            "Unrelated commitment", null, now, null, 30, null, CommitmentStatus.Proposed,
+            CommitmentOrigin.Manual, now, null, now, null))
+        val beforeTasks = tasks.observeTasks().first()
+        val beforeActivities = activity.observe().first()
+        repo.assignment("proposal", task)
+        assertTrue(runCatching { repo.transition("proposal", InterventionStatus.Accepted, now) }.isFailure)
+        val id = repo.accept("proposal")
+        val result = accountability.commitments.first().single { it.id == id }
+        assertEquals(CommitmentStatus.Accepted, result.status)
+        assertEquals(task, result.taskId)
+        assertEquals(plan.id, result.planRevisionId)
+        assertEquals("Accepted", repo.find("proposal")?.status)
+        assertEquals(id, repo.find("proposal")?.resultingCommitmentId)
+        val checkpoints = accountability.checkpoints.first()
+        assertTrue(checkpoints.isNotEmpty())
+        assertTrue(checkpoints.all { it.commitmentId == id })
+        assertEquals(id, repo.accept("proposal"))
+        assertEquals(checkpoints, accountability.checkpoints.first())
+        repo.assignment("separate-request", task, SupervisionTrigger.ExplicitRequest)
+        assertTrue(runCatching { repo.accept("separate-request") }.exceptionOrNull() is IllegalStateException)
+        assertEquals("Proposed", repo.find("separate-request")?.status)
+        assertEquals(checkpoints, accountability.checkpoints.first())
+        assertEquals(unrelated, accountability.commitments.first().single { it.id == unrelated.id })
+        assertEquals(beforeTasks, tasks.observeTasks().first())
+        assertEquals(beforeActivities, activity.observe().first())
+        assertEquals(plan, database.planning().revision(plan.id))
+        database.close()
+
+        val reopened = open()
+        val later = Clock.fixed(now.plusSeconds(601), ZoneOffset.UTC)
+        assertEquals(id, InterventionRepository(reopened, later).accept("proposal"))
+        assertEquals(2, AccountabilityRepository(reopened, later).commitments.first().size)
+        assertEquals(checkpoints, AccountabilityRepository(reopened, later).checkpoints.first())
+    }
+
+    @Test fun concurrentAcceptanceCreatesOneCommitmentAndOneCheckpointSet() = runBlocking {
+        val database = open()
+        val first = InterventionRepository(database, clock)
+        first.assignment("race")
+        val other = TaskDatabase.open(context, name)
+        try {
+            val results = race(first, InterventionRepository(other, clock)) { repo, _ -> repo.accept("race") }
+            val id = results.distinct().single()
+            val accountability = AccountabilityRepository(database, clock)
+            assertEquals(id, accountability.commitments.first().single().id)
+            val points = accountability.checkpoints.first()
+            assertTrue(points.isNotEmpty())
+            assertEquals(points.size, points.map { it.scheduled }.distinct().size)
+            assertEquals(id, first.find("race")?.resultingCommitmentId)
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test fun expiredAndTerminalAssignmentsCannotCreateCommitments() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock, SupervisionPolicy(cooldownMinutes = 0))
+        for (status in listOf(InterventionStatus.Declined, InterventionStatus.Superseded, InterventionStatus.Dismissed)) {
+            repo.assignment(status.name)
+            repo.transition(status.name, status, now)
+            assertTrue(runCatching { repo.accept(status.name) }.exceptionOrNull() is IllegalStateException)
+        }
+        repo.assignment("expired")
+        val later = Clock.fixed(now.plusSeconds(600), ZoneOffset.UTC)
+        assertTrue(runCatching { InterventionRepository(database, later).accept("expired") }
+            .exceptionOrNull() is IllegalStateException)
+        assertTrue(AccountabilityRepository(database, clock).commitments.first().isEmpty())
+    }
+
+    @Test fun failedFinalLinkRollsBackCommitmentAndCheckpoints() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock)
+        repo.assignment("rollback")
+        val sql = database.openHelper.writableDatabase
+        sql.execSQL("""
+            CREATE TRIGGER reject_intervention_acceptance BEFORE UPDATE ON interventions
+            WHEN NEW.resultingCommitmentId IS NOT NULL
+            BEGIN
+                SELECT RAISE(ABORT, 'fixture link failure');
+            END
+        """.trimIndent())
+        val failure = runCatching { repo.accept("rollback") }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("fixture link failure"))
+        val accountability = AccountabilityRepository(database, clock)
+        assertTrue(accountability.commitments.first().isEmpty())
+        assertTrue(accountability.checkpoints.first().isEmpty())
+        assertEquals("Proposed", repo.find("rollback")?.status)
+        assertNull(repo.find("rollback")?.resultingCommitmentId)
+        sql.execSQL("DROP TRIGGER reject_intervention_acceptance")
+        assertEquals(repo.accept("rollback"), accountability.commitments.first().single().id)
     }
 }
