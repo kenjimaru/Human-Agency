@@ -123,11 +123,13 @@ internal class InterventionRepository(
     suspend fun supervisionContext(triggers: Set<SupervisionTrigger>, zone: ZoneId): SupervisionSnapshot =
         contextProvider.snapshot(triggers, zone)
 
-    suspend fun generateAssignment(id: String, triggers: Set<SupervisionTrigger>, zone: ZoneId): InterventionRow? =
+    suspend fun generateAssignment(
+        id: String, triggers: Set<SupervisionTrigger>, zone: ZoneId, excludingTask: String? = null,
+    ): InterventionRow? =
         database.withTransaction {
             val snapshot = contextProvider.snapshot(triggers, zone)
             val engine = SupervisionEngine(Clock.fixed(snapshot.now, zone))
-            var context = snapshot.context
+            var context = snapshot.context.copy(tasks = snapshot.context.tasks.filter { it.id != excludingTask })
             var decision = engine.evaluate(context)
             while (decision.assignment != null) {
                 val offer = checkNotNull(decision.assignment)
@@ -144,6 +146,9 @@ internal class InterventionRepository(
                     }
                     val payload = JSONObject().put("objective", offer.objective).put("start", offer.start.toString())
                         .put("durationMinutes", offer.durationMinutes).put("stoppingPoint", offer.stoppingPoint.toString())
+                        .put("reason", offer.reason).put("deadline", offer.deadline?.toString())
+                        .put("constraints", org.json.JSONArray(offer.constraints))
+                        .put("uncertainty", org.json.JSONArray(offer.uncertainty))
                     return@withTransaction insertAt(id, identity, payload.toString(),
                         minOf(offer.expires, offer.start), snapshot.now)
                 } catch (_: DeclinedIntervention) {
@@ -197,6 +202,50 @@ internal class InterventionRepository(
     fun observeUnresolved() = dao.observeUnresolved()
     suspend fun resolved() = dao.resolved()
     suspend fun deleteResolved() = dao.deleteResolved()
+
+    suspend fun setPaused(paused: Boolean) = database.withTransaction {
+        val planning = PlanningRepository(database, clock)
+        planning.save(planning.currentSettings().copy(paused = paused))
+    }
+
+    suspend fun modifyAssignment(id: String, minutes: Int, zone: ZoneId) = database.withTransaction {
+        val now = clock.instant()
+        val row = dao.find(id) ?: throw AssignmentRejected(AssignmentRejection.Unavailable)
+        if (!row.isAssignment() || !row.lifecycle().eligible(now)) throw AssignmentRejected(AssignmentRejection.Unavailable)
+        val (objective, terms) = row.assignmentTerms()
+        if (minutes !in 1..checkNotNull(terms.duration)) throw AssignmentRejected(AssignmentRejection.InsufficientTime)
+        val start = checkNotNull(terms.start)
+        val end = minOf(checkNotNull(terms.target), start.plusSeconds(minutes * 60L))
+        validateAssignment(row, contextProvider.snapshot(emptySet(), zone, now), Window(start, end),
+            minutes, objective, arrangementOnly = false)
+        val payload = JSONObject(checkNotNull(row.proposal))
+            .put("durationMinutes", minutes).put("stoppingPoint", end.toString())
+        dao.update(row.copy(proposal = payload.toString()))
+    }
+
+    suspend fun declineAssignment(id: String, zone: ZoneId) = database.withTransaction {
+        val now = clock.instant()
+        val row = dao.find(id) ?: throw AssignmentRejected(AssignmentRejection.Unavailable)
+        if (row.status == InterventionStatus.Declined.name) return@withTransaction
+        if (!row.isAssignment() || !row.lifecycle().eligible(now)) throw AssignmentRejected(AssignmentRejection.Unavailable)
+        transition(id, InterventionStatus.Declined, now)
+        if (row.trigger == SupervisionTrigger.ExplicitRequest.name) {
+            val snapshot = contextProvider.snapshot(emptySet(), zone, now)
+            val task = snapshot.context.tasks.firstOrNull { it.id == row.taskId } ?: return@withTransaction
+            val fingerprint = snapshot.fingerprint(task, row.policyVersion)
+            val identity = InterventionIdentity(InterventionType.valueOf(row.type), SupervisionTrigger.ExplicitRequest,
+                task.id, row.commitmentId, row.planRevisionId, fingerprint, row.policyVersion)
+            if (identity.equivalenceKey() == row.equivalenceKey) {
+                for (trigger in listOf(SupervisionTrigger.WorkingDayBegins, SupervisionTrigger.NoActiveCommitment,
+                    SupervisionTrigger.CommitmentCompleted)) {
+                    val type = if (trigger == SupervisionTrigger.WorkingDayBegins) InterventionType.InitialAssignment
+                        else InterventionType.NextAssignment
+                    dao.saveRestriction(InterventionRestriction(identity.copy(type = type, trigger = trigger)
+                        .equivalenceKey(), now.toEpochMilli()))
+                }
+            }
+        }
+    }
 
     suspend fun acceptAssignment(
         command: AcceptInterventionAssignment,

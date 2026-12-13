@@ -113,3 +113,15 @@ All live notification fixtures were synthetic and ran on disposable emulators. T
 | Galaxy A33 5G | Deferred |
 
 Each run reported 34 cases with 33 passed and one opt-in screenshot fixture skipped. Physical-device installs used adb install -r and instrumentation created isolated synthetic databases without clearing application data.
+
+## Order 007D.3
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP | 56 passed, two opt-in fixtures skipped. Expanded capture passed separately |
+| API 36 AOSP | 56 passed, two opt-in fixtures skipped. Compact captures recorded with synthetic data |
+| Acer Iconia P10-11, API 35 | Five UI and navigation tests passed, one opt-in capture skipped |
+| OPPO Reno2 F, API 36 | 31 repository and migration tests passed. Compose UI input injection remains unqualified |
+| Galaxy A33 5G | Deferred |
+
+Both physical installs used adb install -r. Instrumentation used synthetic databases for supervision. The OPPO command adb shell am instrument -w -r with the SupervisionUiTest and NavigationUiTest class filter failed in Espresso InputManagerEventInjectionStrategy.java at line 5 with NoSuchMethodException for android.hardware.input.InputManager.getInstance. The launch fallback returned successfully but the accessibility hierarchy did not expose the panel.

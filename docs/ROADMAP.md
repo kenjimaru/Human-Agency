@@ -31,3 +31,7 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 ## Order 007D.2e
 
 007D.2 repository implementation has been qualified through explicit reconciliation. Command Center and automatic background or delivery integration remain later milestones.
+
+## Order 007D.3
+
+007D.3 adds the owner-operated supervision workflow to the existing Command Center. Background trigger generation and notification integration remain subsequent milestones.

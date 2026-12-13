@@ -116,3 +116,7 @@ Keep schema 8. Recompute the material key and check live scheduling constraints 
 ## Order 007D.2e
 
 Retain schema 8. Separate persisted lifecycle outcomes from snooze and suppression eligibility. Use a five-minute review lead and keep expiration bounded by the proposed start. Preserve reproducible version 1 identities during the transition to pause-stable version 2 fingerprints.
+
+## Order 007D.3
+
+Keep schema 8 and reuse the existing layouts. An owner may shorten an assignment inside its original window, with repository revalidation before saving and again on acceptance. Dedicated and simplified presentations render a generic summary.

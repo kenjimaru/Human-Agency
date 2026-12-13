@@ -69,7 +69,7 @@ private enum class AppDestination(val label: String) {
 
 @Composable
 internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel,
-    planning: PlanningViewModel, accountability: AccountabilityViewModel) {
+    planning: PlanningViewModel, accountability: AccountabilityViewModel, supervision: SupervisionViewModel) {
     val planningRoute by planning.route.collectAsStateWithLifecycle()
     val records by activity.records.collectAsStateWithLifecycle()
     val aliases by activity.aliases.collectAsStateWithLifecycle()
@@ -132,7 +132,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                     val editing = editor
                     when {
                         dedicatedMode -> DedicatedDashboard(
-                            loaded.orEmpty(), records, activity, planning, accountability, zone,
+                            loaded.orEmpty(), records, activity, planning, accountability, supervision, zone,
                             readDashboardPreferences(androidx.compose.ui.platform.LocalContext.current),
                             onExit = { dedicatedMode = false },
                         )
@@ -168,7 +168,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 onAccountability = { planning.route.value = "accountability-policy" },
                                 onNotifications = { planning.route.value = "notification-settings" })
                         else -> AdaptiveCommandCenter(content, layout, loaded, records, now, zone, busy,
-                            viewModel, activity, planning, accountability,
+                            viewModel, activity, planning, accountability, supervision,
                             onDedicatedChange = { dedicatedMode = it })
                     }
                 }

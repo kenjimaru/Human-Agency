@@ -65,11 +65,16 @@ internal fun AdaptiveCommandCenter(
     activity: ActivityViewModel,
     planning: PlanningViewModel,
     accountability: AccountabilityViewModel,
+    supervision: SupervisionViewModel,
     onDedicatedChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val dashboardPreferences = readDashboardPreferences(context)
     val accountabilityPanel: @Composable () -> Unit = {
+        SupervisionPanel(supervision, zone, dashboardPreferences.simplifyPrivacy) { id ->
+            accountability.selection.value = id
+            planning.route.value = "accountability"
+        }
         AccountabilitySummary(accountability, zone, now, dashboardPreferences.simplifyPrivacy, records = records) {
             planning.route.value = "accountability"
         }
@@ -266,6 +271,7 @@ internal fun DedicatedDashboard(
     activity: ActivityViewModel,
     planning: PlanningViewModel,
     accountability: AccountabilityViewModel,
+    supervision: SupervisionViewModel,
     zone: ZoneId,
     preferences: DashboardPreferences,
     onExit: () -> Unit,
@@ -310,6 +316,9 @@ internal fun DedicatedDashboard(
             item {
                 AccountabilitySummary(accountability, zone, Instant.ofEpochMilli(reading.wall),
                     preferences.simplifyPrivacy, dedicated = true)
+            }
+            item {
+                SupervisionPanel(supervision, zone, preferences.simplifyPrivacy, dedicated = true)
             }
             item {
                 val title = dedicatedObjectiveTitle(
