@@ -125,3 +125,13 @@ Each run reported 34 cases with 33 passed and one opt-in screenshot fixture skip
 | Galaxy A33 5G | Deferred |
 
 Both physical installs used adb install -r. Instrumentation used synthetic databases for supervision. The OPPO command adb shell am instrument -w -r with the SupervisionUiTest and NavigationUiTest class filter failed in Espresso InputManagerEventInjectionStrategy.java at line 5 with NoSuchMethodException for android.hardware.input.InputManager.getInstance. The launch fallback returned successfully but the accessibility hierarchy did not expose the panel.
+
+## Order 007D.4
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`emulator-5582`) | Full Android suite reported 72 cases (68 passed, 4 opt-in fixtures skipped, 0 failures). Post-fix `ProactiveSupervisionIntegrationTest` passed (11 cases: 10 passed, 1 opt-in skipped). WorkManager `SystemJobService` jobs registered in `jobscheduler`. |
+| API 36 AOSP (`emulator-5580`) | Full Android suite reported 72 cases (68 passed, 4 opt-in fixtures skipped, 0 failures). Post-fix `ProactiveSupervisionIntegrationTest` passed (11 cases: 10 passed, 1 opt-in skipped). Live opt-in `seed007d4` check verified real Android notification `id=701` (`tag=supervision-...`, `vis=PRIVATE`, generic `publicVersion`, 1 action `Review`, title `Supervisory review available`). |
+| Acer Iconia P10-11, API 35 | Installed with `adb install -r` preserving personal app data. Repository and proactive integration suite (`app.personalsupervisor.data`) reported 59 cases (56 passed, 3 opt-in fixtures skipped, 0 failures); post-fix `ProactiveSupervisionIntegrationTest` passed (11 cases: 10 passed, 1 opt-in skipped). WorkManager `SystemJobService` job observed in `jobscheduler`. Screen remained locked (`mDreamingLockscreen=true`), so interactive UI tests were not run. |
+| OPPO Reno2 F, API 36 | Unavailable over ADB during this run (not attached). Known Espresso input-injection incompatibility remains a separate qualification issue. |
+| Galaxy A33 5G | Deferred by owner instruction; untouched. |

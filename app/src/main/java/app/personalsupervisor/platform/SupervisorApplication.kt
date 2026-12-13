@@ -39,21 +39,40 @@ class SupervisorApplication : Application() {
         ))
     }
     internal val notificationTarget = MutableStateFlow<ReminderTarget?>(null)
+    internal val supervisionTarget = MutableStateFlow<String?>(null)
     internal val reminderQueue by lazy { WorkReminderQueue(this) }
     internal val notificationDelivery by lazy { AndroidReminderDelivery(this) }
     internal val reminders by lazy {
         ReminderCoordinator(clock, database, reminderOptions, reminderQueue, notificationDelivery)
     }
+    internal val supervisionQueue by lazy { WorkSupervisionQueue(this) }
+    internal val supervisionDelivery by lazy { AndroidSupervisionDelivery(this, notificationDelivery) }
+    internal val supervision by lazy {
+        SupervisionCoordinator(database, interventions, reminderOptions, supervisionQueue, supervisionDelivery)
+    }
 
     override fun onCreate() {
         super.onCreate()
         notificationDelivery.createChannels()
+        supervisionQueue.ensurePeriodic()
         reminderScope.launch {
             merge(
                 accountability.commitments.map { Unit }, accountability.checkpoints.map { Unit },
                 accountability.policy.map { Unit }, planning.settings.map { Unit },
                 database.activities().observe().map { Unit }, reminderOptions.map { Unit },
             ).collect { reminderQueue.reconcile() }
+        }
+        reminderScope.launch {
+            merge(
+                tasks.observeTasks().map { Unit },
+                planning.settings.map { Unit },
+                planning.revisions.map { Unit },
+                accountability.commitments.map { Unit },
+                accountability.checkpoints.map { Unit },
+                accountability.policy.map { Unit },
+                database.activities().observe().map { Unit },
+                reminderOptions.map { Unit },
+            ).collect { supervisionQueue.evaluate() }
         }
     }
 

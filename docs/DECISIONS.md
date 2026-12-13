@@ -120,3 +120,7 @@ Retain schema 8. Separate persisted lifecycle outcomes from snooze and suppressi
 ## Order 007D.3
 
 Keep schema 8 and reuse the existing layouts. An owner may shorten an assignment inside its original window, with repository revalidation before saving and again on acceptance. Dedicated and simplified presentations render a generic summary.
+
+## Order 007D.4
+
+Retain Room schema 8 by storing opaque notification-delivery and pause/resume operational timestamps in `intervention_restrictions` using namespaced keys. Use WorkManager unique periodic work (15-minute minimum interval) plus unique event-driven and next-boundary one-time work without adding foreground services, exact-alarm permissions or continuous polling. Reuse existing `ReminderChannel` channels and preferences with generic privacy-preserving copy and no direct notification accept action. Enforce the five-minute minimum review window in millisecond precision both at generation and immediately before notification delivery, superseding delayed un-notified proposals rather than weakening protected periods.

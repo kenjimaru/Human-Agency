@@ -42,6 +42,32 @@ internal data class SupervisionSnapshot(
             .digest(JSONArray(fields.map { if (it is JSONArray) it else it?.toString() }).toString().toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }
+
+    fun advisoryFingerprint(
+        type: InterventionType,
+        trigger: SupervisionTrigger?,
+        taskId: String?,
+        commitmentId: String?,
+    ): String {
+        val settings = context.settings
+        val policy = context.policy.accountability
+        val commitment = openCommitments.firstOrNull { it.id == commitmentId }
+        val relevantCheckpoints = openCheckpoints
+            .filter { commitmentId == null || it.commitmentId == commitmentId }
+            .map { "${it.id}/${it.derivedStatus(now)}/${it.scheduled}" }
+            .sorted()
+        val fields = listOf(
+            context.zone.id, now.atZone(context.zone).toLocalDate(), acceptedPlan?.id, acceptedPlanStale,
+            type, trigger, taskId, commitmentId, commitment?.status, commitment?.acceptedStart,
+            commitment?.targetCompletion, context.activeActivity?.id, context.activeActivity?.details?.plannedMinutes,
+            context.timingCertain, context.reportedObstacle, context.immediateConflict,
+            JSONArray(relevantCheckpoints),
+            policy.level, settings.workStart, settings.workEnd,
+        )
+        return MessageDigest.getInstance("SHA-256")
+            .digest(JSONArray(fields.map { if (it is JSONArray) it else it?.toString() }).toString().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 }
 
 internal class SupervisionContextProvider(
@@ -50,7 +76,7 @@ internal class SupervisionContextProvider(
     private val activityClock: ActivityClock?,
     private val policy: SupervisionPolicy,
 ) {
-    suspend fun snapshot(triggers: Set<SupervisionTrigger>, zone: ZoneId, now: Instant = clock.instant()): SupervisionSnapshot =
+    suspend fun snapshot(triggers: Set<SupervisionTrigger>?, zone: ZoneId, now: Instant = clock.instant()): SupervisionSnapshot =
         db.withTransaction {
             val fixed = Clock.fixed(now, zone)
             val date = now.atZone(zone).toLocalDate()
@@ -66,14 +92,16 @@ internal class SupervisionContextProvider(
             val stored = accepted?.let { runCatching { it.plan() }.getOrNull() }
             val stale = accepted != null && accepted.id in planning.staleIds(zone, allTasks)
             // Allow time for the owner to review a proposal before its work window starts.
-            val earliest = now.plusSeconds(300)
+            val earliest = now.plusSeconds(MIN_PROPOSAL_REVIEW_SECONDS)
             val preview = planning.evaluate(zone, allTasks, null, earliest, date)
             val protected = planner.protected(date, zone, settings)
+            val recentActivities = db.activities().recentForPlanning()
             val requiredBreak = planner.requiredBreak(date, zone, settings,
-                db.activities().recentForPlanning().map(ActivityRow::record))
+                recentActivities.map(ActivityRow::record))
             val accountability = AccountabilityRepository(db, fixed)
             val actualPolicy = accountability.policy.first()
-            val commitments = accountability.commitments.first().filter {
+            val allCommitments = accountability.commitments.first()
+            val commitments = allCommitments.filter {
                 it.status in setOf(CommitmentStatus.Accepted, CommitmentStatus.InProgress)
             }
             val reserved = commitments.mapNotNull {
@@ -104,14 +132,42 @@ internal class SupervisionContextProvider(
                 prerequisites[current?.taskId].orEmpty(), available, inProtectedPeriod, reading)
             val latestReport = current?.let { accountability.reports(it.id).first().maxByOrNull { report -> report.timestamp } }
             val blocks = if (accepted == null) preview.blocks else stored?.blocks.orEmpty()
+            val candidateBlocks = blocks.mapNotNull { block ->
+                if (block.window.end <= earliest) null
+                else block.copy(window = Window(maxOf(block.window.start, earliest), block.window.end))
+            }.filter { block ->
+                requiredBreak?.window?.intersect(block.window) == null
+            }
+            val blockedTaskIds = prerequisites.filterValues { it.isNotEmpty() }.keys
+            val todayStart = date.atStartOfDay(zone).toInstant()
+            val recentlyCompletedCommitment = allCommitments.any {
+                it.status == CommitmentStatus.Completed && it.completed != null &&
+                    !it.completed.isBefore(todayStart) && !it.completed.isAfter(now)
+            }
+            val hasWorkedToday = recentlyCompletedCommitment ||
+                recentActivities.any { it.end != null && it.end >= todayStart.toEpochMilli() }
+            val effectiveTriggers = triggers ?: selectSupervisionTriggers(TriggerDerivationInput(
+                now = now,
+                zone = zone,
+                settings = settings,
+                availableMinutes = available,
+                plannerBlocks = candidateBlocks,
+                tasks = tasks,
+                blockedTaskIds = blockedTaskIds,
+                openCommitments = commitments,
+                recentlyCompletedCommitment = recentlyCompletedCommitment,
+                openCheckpoints = points,
+                activeActivity = active,
+                activeElapsedMillis = timing?.first,
+                acceptedPlanStale = stale,
+                acceptedPlanUnreadable = accepted != null && stored == null,
+                reportedObstacle = latestReport?.obstacle,
+                immediateConflict = conflict,
+                hasWorkedToday = hasWorkedToday,
+            ))
             val context = SupervisionContext(
-                triggers, zone, settings, policy.copy(accountability = actualPolicy), available,
-                blocks.mapNotNull { block ->
-                    if (block.window.end <= earliest) null
-                    else block.copy(window = Window(maxOf(block.window.start, earliest), block.window.end))
-                }.filter { block ->
-                    requiredBreak?.window?.intersect(block.window) == null
-                }, tasks, prerequisites.filterValues { it.isNotEmpty() }.keys,
+                effectiveTriggers, zone, settings, policy.copy(accountability = actualPolicy), available,
+                candidateBlocks, tasks, blockedTaskIds,
                 current, active, timingCertain = timing?.second == Confidence.Measured,
                 reportedObstacle = latestReport?.obstacle, accountabilityResponse = recommendation.response,
                 immediateConflict = conflict, checkpointDue = points.any { it.derivedStatus(now) == CheckpointStatus.AwaitingResponse },

@@ -17,7 +17,9 @@ import app.personalsupervisor.ui.SupervisionViewModel
 class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
-        (application as SupervisorApplication).reminderQueue.reconcile()
+        val app = application as SupervisorApplication
+        app.reminderQueue.reconcile()
+        app.supervisionQueue.evaluate()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

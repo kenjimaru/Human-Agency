@@ -215,7 +215,9 @@ class ReminderClockReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
             intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            (context.applicationContext as SupervisorApplication).reminderQueue.reconcile(clockChanged = true)
+            val app = context.applicationContext as SupervisorApplication
+            app.reminderQueue.reconcile(clockChanged = true)
+            app.supervisionQueue.evaluate(clockChanged = true)
         }
     }
 }

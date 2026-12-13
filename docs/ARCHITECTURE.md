@@ -134,3 +134,7 @@ Repository callers can explicitly reconcile pending interventions using a single
 ## Order 007D.3
 
 The Command Center supervision panel uses an activity-scoped ViewModel and the existing intervention repository. Compose renders reconciled state and issues owner commands. Screen-local timers only refresh the presentation when a proposal expires or a snooze ends.
+
+## Order 007D.4
+
+Automatic trigger derivation (`domain/SupervisionTriggers.kt`) remains pure Kotlin with explicit clock and zone inputs. `SupervisionContextProvider` derives triggers inside the existing Room read transaction when callers omit explicit triggers, and `InterventionRepository.evaluateProactive` reconciles, evaluates and persists eligible assignment and advisory interventions under Room schema 8. `platform/SupervisionCoordinator.kt` and `platform/AndroidSupervision.kt` reuse WorkManager 2.10.1 (`supervision-periodic`, `supervision-event`, `supervision-clock`, `supervision-scheduled`) and the existing notification channels, posting privacy-preserving notifications that open the Command Center intervention via non-exported `SupervisionOpenActivity`.

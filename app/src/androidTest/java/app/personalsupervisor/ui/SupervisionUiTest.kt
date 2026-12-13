@@ -195,6 +195,20 @@ class SupervisionUiTest {
         }
     }
 
+    @Test fun selectingNotificationInterventionDisplaysAndHidesInPrivacyMode() {
+        val created = runBlocking {
+            repository.evaluateProactive("proactive-select", zone)
+        }
+        assertNotNull(created)
+        show()
+        ui.runOnIdle { vm.select(zone, checkNotNull(created).id) }
+        waitFor(title)
+        waitFor("Accept assignment")
+        ui.runOnIdle { privacy.value = true }
+        ui.onNodeWithText(title, substring = true, useUnmergedTree = true).assertDoesNotExist()
+        ui.onNodeWithText("Accept assignment", useUnmergedTree = true).assertDoesNotExist()
+    }
+
     @Test fun expandedCapture() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("captureExpanded007d3") == "true")
         assumeTrue(Build.MODEL.contains("sdk", ignoreCase = true))

@@ -69,3 +69,7 @@ Order 007C projects typed notification slots from accepted commitments, checkpoi
 ## Order 007D.2c.3
 
 Proactive assignment acceptance calls the existing typed acceptance path and checkpoint generator inside the intervention repository transaction. A proposal for a task with an open commitment is rejected. The intervention stores the linked commitment ID for idempotent retries.
+
+## Order 007D.4
+
+Proactive supervision background evaluation reads authoritative commitments, checkpoints, reports and policy from Room without creating accepted commitments or mutating tasks automatically. Proactive notifications share the existing `ReminderChannel` preferences, Android permission checks and rolling frequency guards while keeping supervision delivery isolated under notification ID `701` and opaque `supervision-` tags.

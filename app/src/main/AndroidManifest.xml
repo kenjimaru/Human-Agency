@@ -10,7 +10,9 @@
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".platform.ReminderOpenActivity" android:exported="false" />
+        <activity android:name=".platform.SupervisionOpenActivity" android:exported="false" />
         <receiver android:name=".platform.ReminderDismissReceiver" android:exported="false" />
+        <receiver android:name=".platform.SupervisionDismissReceiver" android:exported="false" />
         <receiver android:name=".platform.ReminderClockReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

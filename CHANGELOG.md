@@ -95,3 +95,11 @@ Verified supervision safeguards and corrected quiet-hour overlap, fractional-min
 ## Order 007D.2b
 
 Added schema 7 intervention storage and transactional lifecycle updates. See docs/PROACTIVE_SUPERVISION.md for validation, retention and remaining integration work.
+
+## Order 007D.4
+
+- Added deterministic automatic supervision trigger selection from authoritative Room records without inferring distraction or inactivity from missing activity data.
+- Added WorkManager periodic, event-driven, next-boundary and boot/clock-recovery background supervision evaluation (`WorkSupervisionQueue`, `SupervisionWorker`, `SupervisionCoordinator`).
+- Added privacy-preserving proactive supervision notifications reusing existing channels, preferences and shared frequency limits, with proportionate urgency and Command Center navigation (`SupervisionOpenActivity`, `SupervisionDismissReceiver`) and no direct accept action.
+- Enforced minimum five-minute proposal review window at generation and before notification delivery, pause/resume burst prevention, duplicate suppression and Room schema 8 retention.
+- Added JVM unit tests (`SupervisionTriggersTest`), Android simulated-worker integration tests (`ProactiveSupervisionIntegrationTest`) and Command Center selection/privacy UI coverage.

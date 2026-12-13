@@ -35,3 +35,5 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 ## Order 007D.3
 
 007D.3 adds the owner-operated supervision workflow to the existing Command Center. Background trigger generation and notification integration remain subsequent milestones.
+
+007D.4 connects automatic supervision triggers, WorkManager background evaluation and privacy-preserving notification delivery to the Command Center while preserving Room schema 8 and owner-controlled acceptance.

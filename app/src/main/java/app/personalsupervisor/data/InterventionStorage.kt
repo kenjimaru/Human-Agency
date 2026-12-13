@@ -85,6 +85,12 @@ internal interface InterventionDao {
 }
 
 internal const val INTERVENTION_COOLDOWN_KEY = "cooldown"
+internal const val SUPERVISION_PAUSED_KEY = "supervision:paused"
+internal const val SUPERVISION_RESUMED_KEY = "supervision:resumed"
+internal const val SUPERVISION_LAST_NOTIFIED_KEY = "supervision:last-notified"
+
+private fun notifiedRestrictionKey(id: String) = "supervision:notified:$id"
+private fun dismissedRestrictionKey(id: String) = "supervision:dismissed:$id"
 
 private const val UNRESOLVED_INTERVENTION_STATES = "('Proposed','Presented','Snoozed','Accepted','Modified')"
 
@@ -120,8 +126,145 @@ internal class InterventionRepository(
     private val dao = database.interventions()
     private val contextProvider = SupervisionContextProvider(database, clock, activityClock, policy)
 
-    suspend fun supervisionContext(triggers: Set<SupervisionTrigger>, zone: ZoneId): SupervisionSnapshot =
+    suspend fun supervisionContext(triggers: Set<SupervisionTrigger>?, zone: ZoneId): SupervisionSnapshot =
         contextProvider.snapshot(triggers, zone)
+
+    suspend fun evaluateProactive(id: String, zone: ZoneId): InterventionRow? =
+        database.withTransaction {
+            val now = clock.instant()
+            reconcileAt(zone, now)
+            val snapshot = contextProvider.snapshot(null, zone, now)
+            val engine = SupervisionEngine(Clock.fixed(snapshot.now, zone))
+            var context = snapshot.context
+            var decision = engine.evaluate(context)
+            if (decision.type == InterventionType.NoIntervention) return@withTransaction null
+
+            if (decision.assignment != null) {
+                while (decision.assignment != null) {
+                    val offer = checkNotNull(decision.assignment)
+                    val expires = minOf(offer.expires, offer.start)
+                    if (!hasSufficientReviewWindow(snapshot.now, expires)) {
+                        context = context.copy(declinedTaskIds = context.declinedTaskIds + offer.taskId)
+                        decision = engine.evaluate(context)
+                        continue
+                    }
+                    val trigger = decision.trigger?.takeUnless { it == SupervisionTrigger.ExplicitRequest }
+                    val task = context.tasks.first { it.id == offer.taskId }
+                    val identity = InterventionIdentity(decision.type, trigger, task.id, null,
+                        snapshot.acceptedPlan?.id, snapshot.fingerprint(task, version = 2), 2)
+                    val priorKey = identity.copy(contextFingerprint = snapshot.fingerprint(task), policyVersion = 1)
+                        .equivalenceKey()
+                    dao.activeEquivalent(priorKey, snapshot.now.toEpochMilli())?.let { return@withTransaction it }
+                    try {
+                        if (dao.restrictionTime(priorKey) != null) throw DeclinedIntervention()
+                        val payload = JSONObject().put("objective", offer.objective).put("start", offer.start.toString())
+                            .put("durationMinutes", offer.durationMinutes).put("stoppingPoint", offer.stoppingPoint.toString())
+                            .put("reason", offer.reason).put("deadline", offer.deadline?.toString())
+                            .put("constraints", org.json.JSONArray(offer.constraints))
+                            .put("uncertainty", org.json.JSONArray(offer.uncertainty))
+                        return@withTransaction insertAt(id, identity, payload.toString(), expires, snapshot.now)
+                    } catch (_: DeclinedIntervention) {
+                        context = context.copy(declinedTaskIds = context.declinedTaskIds + task.id)
+                        decision = engine.evaluate(context)
+                    } catch (_: InterventionCooldown) {
+                        return@withTransaction null
+                    } catch (_: UnsolicitedAssignmentPending) {
+                        return@withTransaction null
+                    }
+                }
+                return@withTransaction null
+            }
+
+            val storedTrigger = when {
+                decision.trigger == SupervisionTrigger.ExplicitRequest &&
+                    decision.type == InterventionType.ProgressInquiry -> SupervisionTrigger.MissedCheckpoint
+                decision.trigger == SupervisionTrigger.ExplicitRequest &&
+                    decision.type == InterventionType.CompletionConfirmation -> SupervisionTrigger.CommitmentCompleted
+                decision.trigger == SupervisionTrigger.ExplicitRequest -> null
+                else -> decision.trigger
+            }
+            val commitmentId = snapshot.context.currentCommitment?.id
+            val taskId = when (decision.type) {
+                InterventionType.PriorityReview -> {
+                    val horizon = snapshot.now.plusSeconds(DEFAULT_DEADLINE_LEAD_MINUTES * 60L)
+                    snapshot.context.tasks
+                        .filter { it.details.deadline?.let { d -> d.isAfter(snapshot.now) && !d.isAfter(horizon) } == true }
+                        .minByOrNull { it.details.deadline ?: Instant.MAX }?.id
+                        ?: snapshot.context.currentCommitment?.taskId
+                }
+                else -> snapshot.context.currentCommitment?.taskId ?: snapshot.context.activeActivity?.details?.taskId
+            }
+            val expires = snapshot.now.plusSeconds(policy.proposalLifetimeMinutes * 60L)
+            if (!hasSufficientReviewWindow(snapshot.now, expires)) return@withTransaction null
+            val identity = InterventionIdentity(
+                type = decision.type,
+                trigger = storedTrigger,
+                taskId = taskId,
+                commitmentId = commitmentId,
+                planRevisionId = snapshot.acceptedPlan?.id,
+                contextFingerprint = snapshot.advisoryFingerprint(decision.type, storedTrigger, taskId, commitmentId),
+                policyVersion = 2,
+            )
+            val payload = JSONObject()
+                .put("explanation", decision.explanation)
+                .put("urgency", interventionUrgency(decision.type).name)
+            return@withTransaction try {
+                insertAt(id, identity, payload.toString(), expires, snapshot.now)
+            } catch (_: DeclinedIntervention) {
+                null
+            } catch (_: InterventionCooldown) {
+                null
+            }
+        }
+
+    suspend fun isNotified(interventionId: String): Boolean =
+        dao.restrictionTime(notifiedRestrictionKey(interventionId)) != null
+
+    suspend fun isNotificationDismissed(interventionId: String): Boolean =
+        dao.restrictionTime(dismissedRestrictionKey(interventionId)) != null
+
+    suspend fun markNotificationDismissed(interventionId: String, at: Instant = clock.instant()) {
+        dao.saveRestriction(InterventionRestriction(dismissedRestrictionKey(interventionId), at.toEpochMilli()))
+    }
+
+    suspend fun recordNotificationPosted(interventionId: String, at: Instant = clock.instant()) =
+        database.withTransaction {
+            val epoch = at.toEpochMilli()
+            dao.saveRestriction(InterventionRestriction(notifiedRestrictionKey(interventionId), epoch))
+            val last = dao.restrictionTime(SUPERVISION_LAST_NOTIFIED_KEY)
+            dao.saveRestriction(InterventionRestriction(SUPERVISION_LAST_NOTIFIED_KEY, maxOf(epoch, last ?: epoch)))
+        }
+
+    suspend fun lastNotificationTime(): Instant? =
+        dao.restrictionTime(SUPERVISION_LAST_NOTIFIED_KEY)?.let(Instant::ofEpochMilli)
+
+    suspend fun recordAssistancePauseState(paused: Boolean, at: Instant = clock.instant()) =
+        database.withTransaction {
+            val nowMillis = at.toEpochMilli()
+            val pausedAt = dao.restrictionTime(SUPERVISION_PAUSED_KEY) ?: 0L
+            val resumedAt = dao.restrictionTime(SUPERVISION_RESUMED_KEY) ?: 0L
+            val currentlyPaused = pausedAt > resumedAt
+            if (paused && !currentlyPaused) {
+                dao.saveRestriction(InterventionRestriction(SUPERVISION_PAUSED_KEY, nowMillis))
+            } else if (!paused && currentlyPaused) {
+                dao.saveRestriction(InterventionRestriction(SUPERVISION_RESUMED_KEY, nowMillis))
+            }
+        }
+
+    suspend fun lastResumedAt(): Instant? =
+        dao.restrictionTime(SUPERVISION_RESUMED_KEY)?.takeIf { it > 0L }?.let(Instant::ofEpochMilli)
+
+    suspend fun supersedeIfInsufficientReviewWindow(id: String, zone: ZoneId): Boolean =
+        database.withTransaction {
+            val now = clock.instant()
+            val row = dao.find(id) ?: return@withTransaction false
+            if (row.status !in setOf("Proposed", "Presented", "Snoozed")) return@withTransaction false
+            val expires = Instant.ofEpochMilli(row.expires)
+            if (hasSufficientReviewWindow(now, expires)) return@withTransaction false
+            val next = if (!now.isBefore(expires)) InterventionStatus.Expired else InterventionStatus.Superseded
+            transition(row.id, next, now)
+            true
+        }
 
     suspend fun generateAssignment(
         id: String, triggers: Set<SupervisionTrigger>, zone: ZoneId, excludingTask: String? = null,
@@ -206,6 +349,7 @@ internal class InterventionRepository(
     suspend fun setPaused(paused: Boolean) = database.withTransaction {
         val planning = PlanningRepository(database, clock)
         planning.save(planning.currentSettings().copy(paused = paused))
+        recordAssistancePauseState(paused, clock.instant())
     }
 
     suspend fun modifyAssignment(id: String, minutes: Int, zone: ZoneId) = database.withTransaction {
@@ -290,13 +434,16 @@ internal class InterventionRepository(
     }
 
     suspend fun reconcile(zone: ZoneId): List<ReconciledIntervention> = database.withTransaction {
-        val now = clock.instant()
+        reconcileAt(zone, clock.instant())
+    }
+
+    private suspend fun reconcileAt(zone: ZoneId, now: Instant): List<ReconciledIntervention> {
         val rows = dao.unresolved().filter {
             it.status in setOf("Proposed", "Presented", "Snoozed")
         }
-        if (rows.isEmpty()) return@withTransaction emptyList()
+        if (rows.isEmpty()) return emptyList()
         val snapshot = contextProvider.snapshot(emptySet(), zone, now)
-        rows.map { row ->
+        return rows.map { row ->
             val lifecycle = row.lifecycle()
             if (now >= lifecycle.expires) {
                 transition(row.id, InterventionStatus.Expired, now)

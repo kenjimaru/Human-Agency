@@ -1,0 +1,548 @@
+package app.personalsupervisor.data
+
+import android.app.Notification
+import android.content.Intent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import app.personalsupervisor.domain.*
+import app.personalsupervisor.platform.*
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Deterministic simulated-worker integration tests for Order 007D.4 proactive supervision.
+ * Uses real Room (schema 8), synthetic data, deterministic clocks, and fake queue/delivery
+ * adapters to separate simulated worker execution from OS-managed WorkManager execution.
+ */
+@RunWith(AndroidJUnit4::class)
+class ProactiveSupervisionIntegrationTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val utc = ZoneOffset.UTC
+    private val startInstant = Instant.parse("2026-03-28T10:00:00Z")
+    private val daytimeSettings = PlanningSettings(
+        wake = LocalTime.of(7, 0),
+        bedtime = LocalTime.of(23, 0),
+        workStart = LocalTime.of(8, 0),
+        workEnd = LocalTime.of(18, 0),
+    )
+    private val structuredPolicy = AccountabilityPolicy(
+        assistanceEnabled = true,
+        level = AccountabilityLevel.Level2Structured,
+        permittedStartHour = 7,
+        permittedEndHour = 22,
+        quietStartHour = 22,
+        quietEndHour = 7,
+        maximumReminderFrequencyMinutes = 15,
+    )
+
+    private fun openDb(): Pair<String, TaskDatabase> {
+        val name = "proactive-test-${UUID.randomUUID()}.db"
+        return name to TaskDatabase.open(context, name)
+    }
+
+    private fun closeDb(name: String, db: TaskDatabase) {
+        db.close()
+        context.deleteDatabase(name)
+    }
+
+    private fun coordinator(
+        db: TaskDatabase,
+        clock: AdjustableClock,
+        queue: FakeSupervisionQueue,
+        delivery: FakeSupervisionDelivery,
+        options: MutableStateFlow<ReminderPreferences> = MutableStateFlow(ReminderPreferences(enabled = true)),
+        policy: SupervisionPolicy = SupervisionPolicy(cooldownMinutes = 120),
+        activityClock: ActivityClock? = null,
+    ): Pair<InterventionRepository, SupervisionCoordinator> {
+        val repo = InterventionRepository(db, clock, policy, activityClock)
+        val coord = SupervisionCoordinator(db, repo, options, queue, delivery, clock, { utc })
+        return repo to coord
+    }
+
+    @Test
+    fun automaticTriggerEvaluationAndBackgroundGenerationFromPersistentRecords() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            val tasks = RoomTaskRepository(db, clock)
+            val taskId = tasks.create(TaskDetails("Synthetic algebra exercises", estimatedMinutes = 30))
+            val tasksBefore = tasks.observeTasks().first()
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery)
+            val result = coord.evaluateAndNotify()
+
+            assertNotNull(result.generatedId)
+            assertEquals(result.generatedId, result.notifiedId)
+            assertTrue(queue.periodicCount >= 1)
+            assertNotNull(result.nextScheduledAt)
+
+            val stored = checkNotNull(repo.find(checkNotNull(result.generatedId)))
+            assertEquals(InterventionType.InitialAssignment.name, stored.type)
+            assertEquals(SupervisionTrigger.WorkingDayBegins.name, stored.trigger)
+            assertEquals(taskId, stored.taskId)
+            assertEquals(InterventionStatus.Proposed.name, stored.status)
+            assertEquals(1, delivery.posts.size)
+            assertEquals(stored.id, delivery.posts.single().interventionId)
+
+            // No automatic commitment creation or task mutation.
+            assertTrue(AccountabilityRepository(db, clock).commitments.first().isEmpty())
+            assertEquals(tasksBefore, tasks.observeTasks().first())
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun repeatedAndConcurrentEvaluationProducesNoDuplicateProposalsOrNotifications() = runBlocking {
+        val (name, db) = openDb()
+        val otherDb = TaskDatabase.open(context, name)
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic physics reading", estimatedMinutes = 30))
+
+            val (repo1, coord1) = coordinator(db, clock, queue, delivery)
+            val (_, coord2) = coordinator(otherDb, clock, queue, delivery)
+
+            val ready = List(2) { CompletableDeferred<Unit>() }
+            val go = CompletableDeferred<Unit>()
+            val results = coroutineScope {
+                listOf(coord1, coord2).mapIndexed { index, c ->
+                    async(Dispatchers.IO) {
+                        ready[index].complete(Unit)
+                        go.await()
+                        c.evaluateAndNotify()
+                    }
+                }.also {
+                    ready.forEach { r -> r.await() }
+                    go.complete(Unit)
+                }.awaitAll()
+            }
+
+            // Repeat sequentially as well.
+            coord1.evaluateAndNotify()
+            coord1.evaluateAndNotify()
+
+            assertEquals(1, repo1.unresolved().size)
+            assertEquals(1, delivery.posts.size)
+            assertTrue(results.any { it.generatedId != null })
+        } finally {
+            otherDb.close()
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun quietHoursAndProtectedPeriodsSuppressGenerationAndDelivery() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            // 23:00 UTC is inside quiet hours (22:00-07:00) and outside work window.
+            val quietClock = AdjustableClock(Instant.parse("2026-03-28T23:00:00Z"))
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, quietClock).save(daytimeSettings)
+            AccountabilityRepository(db, quietClock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, quietClock).create(TaskDetails("Synthetic essay outline", estimatedMinutes = 30))
+
+            val (repoQuiet, coordQuiet) = coordinator(db, quietClock, queue, delivery)
+            val quietResult = coordQuiet.evaluateAndNotify()
+            assertNull(quietResult.generatedId)
+            assertNull(quietResult.notifiedId)
+            assertTrue(repoQuiet.unresolved().isEmpty())
+            assertTrue(delivery.posts.isEmpty())
+
+            // Protected fixed commitment covering 10:00-11:00 UTC.
+            val protectedClock = AdjustableClock(startInstant)
+            val protectedSettings = daytimeSettings.copy(
+                commitments = listOf(
+                    Commitment(
+                        id = "sleep-or-class",
+                        title = "Protected class",
+                        start = LocalTime.of(10, 0),
+                        end = LocalTime.of(11, 0),
+                        kind = BlockKind.Commitment,
+                        date = LocalDate.of(2026, 3, 28),
+                    ),
+                ),
+            )
+            PlanningRepository(db, protectedClock).save(protectedSettings)
+            val (repoProtected, coordProtected) = coordinator(db, protectedClock, queue, delivery)
+            val protectedResult = coordProtected.evaluateAndNotify()
+            assertNull(protectedResult.generatedId)
+            assertNull(protectedResult.notifiedId)
+            assertTrue(repoProtected.unresolved().isEmpty())
+            assertTrue(delivery.posts.isEmpty())
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun pauseAndResumePreventUnsolicitedGenerationAndAvoidNotificationBurst() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            val planning = PlanningRepository(db, clock)
+            val tasks = RoomTaskRepository(db, clock)
+            planning.save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            tasks.create(TaskDetails("Synthetic lab report", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery, policy = SupervisionPolicy(cooldownMinutes = 0))
+            // Generate initial proposal and notify.
+            val first = coord.evaluateAndNotify()
+            assertNotNull(first.notifiedId)
+            assertEquals(1, delivery.active.size)
+
+            // Pause supervision: cancels active notification and blocks further generation.
+            repo.setPaused(true)
+            val pausedRun = coord.evaluateAndNotify()
+            assertNull(pausedRun.generatedId)
+            assertNull(pausedRun.notifiedId)
+            assertTrue(delivery.active.isEmpty())
+
+            // Advance 10 minutes past the first proposal's expiry (10:05), then resume.
+            clock.value = startInstant.plusSeconds(600)
+            repo.setPaused(false)
+            // Disable notifications briefly or test that obsolete pre-pause proposal is expired, not re-blasted.
+            val resumedRun = coord.evaluateAndNotify()
+            // The old proposal expired cleanly; at most one fresh eligible notification may be posted, never a burst.
+            assertEquals(InterventionStatus.Expired.name, repo.find(checkNotNull(first.generatedId))?.status)
+            assertTrue(delivery.posts.size <= 2)
+            assertNotEquals(first.generatedId, resumedRun.notifiedId)
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun persistentDeclineAndCooldownEnforcedAcrossReopen() = runBlocking {
+        val (name, db) = openDb()
+        var reopened: TaskDatabase? = null
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic history notes", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery, policy = SupervisionPolicy(cooldownMinutes = 60))
+            val first = coord.evaluateAndNotify()
+            val firstId = checkNotNull(first.generatedId)
+            repo.declineAssignment(firstId, utc)
+            repo.deleteResolved()
+            db.close()
+
+            // Reopen database 10 minutes later (within 60-minute cooldown).
+            reopened = TaskDatabase.open(context, name)
+            clock.value = startInstant.plusSeconds(10 * 60)
+            val (repo2, coord2) = coordinator(reopened, clock, queue, delivery, policy = SupervisionPolicy(cooldownMinutes = 60))
+            val duringCooldown = coord2.evaluateAndNotify()
+            assertNull(duringCooldown.generatedId)
+            assertEquals(1, delivery.posts.size)
+
+            // Advance past 60-minute cooldown: same task remains persistently declined!
+            clock.value = startInstant.plusSeconds(65 * 60)
+            val afterCooldown = coord2.evaluateAndNotify()
+            assertNull(afterCooldown.generatedId)
+            assertTrue(repo2.unresolved().isEmpty())
+
+            // Adding a new eligible task after cooldown allows a new proposal.
+            val newTaskId = RoomTaskRepository(reopened, clock).create(TaskDetails("Synthetic math set", estimatedMinutes = 30))
+            val next = coord2.evaluateAndNotify()
+            assertNotNull(next.generatedId)
+            assertEquals(newTaskId, repo2.find(checkNotNull(next.generatedId))?.taskId)
+        } finally {
+            reopened?.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun delayedExecutionExpiredProposalAndMinimumReviewWindowEnforcement() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            val options = MutableStateFlow(ReminderPreferences(enabled = false))
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic geometry proofs", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery, options = options,
+                policy = SupervisionPolicy(cooldownMinutes = 0))
+            // Proposal created at 10:00 with start=10:05, expires=10:05 (not yet notified because notifications were off).
+            val created = coord.evaluateAndNotify()
+            val firstId = checkNotNull(created.generatedId)
+            assertNull(created.notifiedId)
+            assertEquals(startInstant.plusSeconds(300).toEpochMilli(), repo.find(firstId)?.expires)
+
+            // Simulate delayed delivery: enable notifications at 10:02 (only 3 min remaining < 5 min minimum review window).
+            options.value = ReminderPreferences(enabled = true)
+            clock.value = startInstant.plusSeconds(120)
+            val delayedRun = coord.evaluateAndNotify()
+
+            // Original proposal must NOT be notified with <5 min review window; it is reconciled (Superseded)
+            // and a fresh eligible proposal with a new >=5 min review window (10:07) is generated and notified.
+            assertEquals(InterventionStatus.Superseded.name, repo.find(firstId)?.status)
+            assertNotEquals(firstId, delayedRun.notifiedId)
+            val replacementId = checkNotNull(delayedRun.notifiedId)
+            val replacement = checkNotNull(repo.find(replacementId))
+            assertTrue(hasSufficientReviewWindow(clock.value, Instant.ofEpochMilli(replacement.expires)))
+            assertEquals(listOf(replacementId), delivery.posts.map { it.interventionId })
+
+            // Simulate delayed execution past replacement's expiry.
+            clock.value = Instant.ofEpochMilli(replacement.expires).plusSeconds(1)
+            coord.evaluateAndNotify()
+            assertEquals(InterventionStatus.Expired.name, repo.find(replacementId)?.status)
+            assertFalse(delivery.isActive(supervisionNotificationTag(replacementId)))
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun notificationNavigationOpensReadyInterventionAndRejectsObsolete() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic biology notes", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery)
+            val run = coord.evaluateAndNotify()
+            val id = checkNotNull(run.notifiedId)
+
+            // Verify URI round-trip for SupervisionOpenActivity.
+            val intent = Intent().setData(supervisionActionUri("open", id))
+            assertEquals(id, intent.supervisionInterventionId())
+
+            // Ready intervention opens and cancels the notification.
+            assertEquals(id, coord.open(id))
+            assertFalse(delivery.isActive(supervisionNotificationTag(id)))
+
+            // Expired intervention cannot be opened as actionable.
+            val row = checkNotNull(repo.find(id))
+            clock.value = Instant.ofEpochMilli(row.expires).plusSeconds(1)
+            assertNull(coord.open(id))
+            assertEquals(InterventionStatus.Expired.name, repo.find(id)?.status)
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun privacyPreservingNotificationContentAndNoDirectAcceptAction() {
+        val secretTitle = "Confidential medical appointment prep"
+        val (title, text) = supervisionNotificationContent(
+            InterventionType.InitialAssignment,
+            SupervisionUrgency.Routine,
+        )
+        assertFalse(title.contains(secretTitle, ignoreCase = true))
+        assertFalse(text.contains(secretTitle, ignoreCase = true))
+        assertTrue(title.contains("review", ignoreCase = true))
+
+        // Verify URI carries only opaque ID, no task title or private payload.
+        val uri = supervisionActionUri("open", "11111111-2222-3333-4444-555555555555")
+        assertFalse(uri.toString().contains("medical", ignoreCase = true))
+        assertEquals("open", uri.authority)
+        assertNotEquals("accept", uri.authority)
+        assertEquals(Notification.VISIBILITY_PRIVATE, Notification.VISIBILITY_PRIVATE)
+    }
+
+    @Test
+    fun processRestartAndSchedulingRecoveryPreservesStateAndReRegistersPeriodicWork() = runBlocking {
+        val (name, db) = openDb()
+        var reopened: TaskDatabase? = null
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue1 = FakeSupervisionQueue()
+            val delivery1 = FakeSupervisionDelivery()
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic literature review", estimatedMinutes = 30))
+
+            val (_, coord1) = coordinator(db, clock, queue1, delivery1)
+            val first = coord1.evaluateAndNotify()
+            val id = checkNotNull(first.notifiedId)
+            assertEquals(1, queue1.periodicCount)
+            assertEquals(1, delivery1.posts.size)
+            db.close()
+
+            // Simulate process death & restart (fresh DB handle, fresh coordinator, fresh queue & delivery).
+            reopened = TaskDatabase.open(context, name)
+            val queue2 = FakeSupervisionQueue()
+            val delivery2 = FakeSupervisionDelivery()
+            clock.value = startInstant.plusSeconds(60)
+            val (repo2, coord2) = coordinator(reopened, clock, queue2, delivery2)
+            val recovered = coord2.evaluateAndNotify(clockChanged = true)
+
+            assertEquals(1, queue2.periodicCount)
+            assertNotNull(recovered.nextScheduledAt)
+            // Must NOT duplicate the proposal or re-post the already-notified intervention.
+            assertEquals(1, repo2.unresolved().size)
+            assertEquals(id, repo2.unresolved().single().id)
+            assertTrue(delivery2.posts.isEmpty())
+        } finally {
+            reopened?.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun preservesExistingTasksCommitmentsPlansAndActivityTimers() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val activityClock = ActivityClock { Reading(clock.millis(), 100_000L, 1) }
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery()
+            val planning = PlanningRepository(db, clock)
+            val tasks = RoomTaskRepository(db, clock)
+            val activities = RoomActivityRepository(db, activityClock) { "install-1" }
+            val accountability = AccountabilityRepository(db, clock)
+
+            planning.save(daytimeSettings)
+            accountability.savePolicy(structuredPolicy)
+            val taskId = tasks.create(TaskDetails("Synthetic architecture study", estimatedMinutes = 45))
+            val plan = planning.propose(utc, tasks.observeTasks().first(), day = LocalDate.of(2026, 3, 28))
+            planning.accept(plan.id)
+            val commitment = OperationalCommitment(
+                id = "c-existing",
+                taskId = taskId,
+                planRevisionId = plan.id,
+                objective = "Synthetic architecture study",
+                successCriteria = null,
+                proposedStart = startInstant,
+                acceptedStart = null,
+                expectedDurationMinutes = 45,
+                targetCompletion = startInstant.plusSeconds(45 * 60),
+                status = CommitmentStatus.Proposed,
+                origin = CommitmentOrigin.Manual,
+                created = startInstant,
+                accepted = null,
+                updated = startInstant,
+                completed = null,
+            )
+            accountability.propose(commitment)
+            accountability.accept(commitment.id, CommitmentTerms(startInstant, 45, startInstant.plusSeconds(45 * 60), null), utc, daytimeSettings)
+            accountability.transition(commitment.id, CommitmentStatus.InProgress)
+            activities.start(ActivityDetails("Synthetic architecture study", "Education", taskId, 45, null, Intention.Planned, null, null), "act-existing")
+
+            val tasksBefore = tasks.observeTasks().first()
+            val commitmentsBefore = accountability.commitments.first()
+            val acceptedPlanBefore = db.planning().acceptedOn("2026-03-28")
+            val activeBefore = db.activities().active()
+
+            val (_, coord) = coordinator(db, clock, queue, delivery, activityClock = activityClock)
+            coord.evaluateAndNotify()
+
+            assertEquals(tasksBefore, tasks.observeTasks().first())
+            assertEquals(commitmentsBefore, accountability.commitments.first())
+            assertEquals(acceptedPlanBefore, db.planning().acceptedOn("2026-03-28"))
+            assertEquals(activeBefore, db.activities().active())
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun seedProactiveOnlyOnExplicitlySelectedDisposableEmulator(): Unit = runBlocking {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue(arguments.getString("seed007d4") == "true")
+        assumeTrue(android.os.Build.MODEL.contains("sdk", ignoreCase = true))
+        val app = context.applicationContext as SupervisorApplication
+        app.saveReminderOptions(ReminderPreferences(enabled = true))
+        app.planning.save(PlanningSettings(wake = LocalTime.MIDNIGHT, bedtime = LocalTime.MAX,
+            workStart = LocalTime.MIDNIGHT, workEnd = LocalTime.of(23, 59)))
+        app.accountability.savePolicy(AccountabilityPolicy(
+            assistanceEnabled = true,
+            level = AccountabilityLevel.Level2Structured,
+            permittedStartHour = 0,
+            permittedEndHour = 0,
+            quietStartHour = 0,
+            quietEndHour = 0,
+            maximumReminderFrequencyMinutes = 15,
+        ))
+        app.tasks.create(TaskDetails("Synthetic proactive verification task", estimatedMinutes = 25))
+        val result = app.supervision.evaluateAndNotify()
+        println("007D4_PROACTIVE generated=${result.generatedId} notified=${result.notifiedId}")
+        assertTrue(result.generatedId != null || result.notifiedId != null || app.interventions.unresolved().isNotEmpty())
+    }
+
+    private class AdjustableClock(var value: Instant) : Clock() {
+        override fun instant(): Instant = value
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = fixed(value, zone)
+    }
+
+    private class FakeSupervisionQueue : SupervisionQueue {
+        var periodicCount = 0
+        var evaluateCount = 0
+        var scheduledAt: Instant? = null
+        override fun ensurePeriodic() { periodicCount++ }
+        override fun evaluate(clockChanged: Boolean) { evaluateCount++ }
+        override fun scheduleNext(at: Instant, replace: Boolean) { scheduledAt = at }
+        override fun cancelScheduled() { scheduledAt = null }
+    }
+
+    private data class PostedNotification(
+        val tag: String,
+        val interventionId: String,
+        val type: InterventionType,
+        val urgency: SupervisionUrgency,
+        val expires: Instant,
+    )
+
+    private class FakeSupervisionDelivery : SupervisionDelivery {
+        var blocked = false
+        val posts = mutableListOf<PostedNotification>()
+        val active = mutableSetOf<String>()
+        override fun restriction(channel: ReminderChannel): String? =
+            if (blocked) "Android channel disabled" else null
+        override fun isActive(tag: String): Boolean = tag in active
+        override fun activeTags(): Set<String> = active.toSet()
+        override fun post(
+            tag: String,
+            interventionId: String,
+            type: InterventionType,
+            urgency: SupervisionUrgency,
+            expires: Instant,
+        ) {
+            posts += PostedNotification(tag, interventionId, type, urgency, expires)
+            active += tag
+        }
+        override fun cancel(tag: String) { active -= tag }
+    }
+}

@@ -52,6 +52,11 @@ internal class SupervisionViewModel(
         else perform(zone) { }
     }
 
+    fun select(zone: ZoneId, id: String) {
+        selected = id
+        refresh(zone)
+    }
+
     fun millisUntil(boundary: Long): Long = (boundary - clock.millis()).coerceAtLeast(0)
 
     fun review(zone: ZoneId, alternative: Boolean = false) = perform(zone) {
@@ -85,16 +90,19 @@ internal class SupervisionViewModel(
 
     fun respond(zone: ZoneId, id: String, status: InterventionStatus) = perform(zone) {
         ready(zone, id)
-        if (status == InterventionStatus.Declined) repository.declineAssignment(id, zone)
+        val row = repository.find(id) ?: throw AssignmentRejected(AssignmentRejection.Unavailable)
+        val isAssignment = row.isAssignmentRow()
+        if (status == InterventionStatus.Declined && isAssignment) repository.declineAssignment(id, zone)
         else {
             val now = clock.instant()
             val until = if (status == InterventionStatus.Snoozed) now.plusSeconds(60) else null
             repository.transition(id, status, now, until)
         }
+        val noun = if (isAssignment) "Assignment" else "Intervention"
         state.value = state.value.copy(message = when (status) {
-            InterventionStatus.Declined -> "Assignment declined."
-            InterventionStatus.Dismissed -> "Assignment dismissed."
-            else -> "Assignment snoozed for one minute."
+            InterventionStatus.Declined -> "$noun declined."
+            InterventionStatus.Dismissed -> "$noun dismissed."
+            else -> "$noun snoozed for one minute."
         })
     }
 
@@ -141,11 +149,12 @@ internal class SupervisionViewModel(
             try {
                 val items = repository.reconcile(zone)
                 val existing = repository.unresolved().filter {
-                    it.type in setOf(InterventionType.InitialAssignment.name, InterventionType.NextAssignment.name)
+                    it.status in setOf("Proposed", "Presented", "Snoozed")
                 }
                 val actionable = items.filter { it.state in setOf(ReconciliationState.Ready,
                     ReconciliationState.Snoozed, ReconciliationState.Suppressed) }.associateBy { it.id }
                 val row = existing.firstOrNull { it.id == selected && it.id in actionable }
+                    ?: existing.lastOrNull { it.id in actionable && it.isAssignmentRow() }
                     ?: existing.lastOrNull { it.id in actionable }
                 val last = items.lastOrNull { it.id == selected || (selected == null && it.id == existing.lastOrNull()?.id) }
                     ?: items.lastOrNull()
@@ -260,7 +269,11 @@ internal fun SupervisionPanel(vm: SupervisionViewModel, zone: ZoneId, privateMod
                     TextButton(onClick = { onCommitment(id) }) { Text("View accepted commitment") }
                 }
                 if (row != null && (ready || state.state == ReconciliationState.Snoozed)) {
-                    AssignmentDetails(row, zone, policy, vm, ready, state.busy)
+                    if (row.isAssignmentRow()) {
+                        AssignmentDetails(row, zone, policy, vm, ready, state.busy)
+                    } else {
+                        AdvisoryDetails(row, zone, policy, vm, ready, state.busy)
+                    }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !state.busy && !state.paused, onClick = { vm.review(zone) }) {
@@ -271,6 +284,30 @@ internal fun SupervisionPanel(vm: SupervisionViewModel, zone: ZoneId, privateMod
                     }
                 }
             }
+        }
+    }
+}
+
+private fun InterventionRow.isAssignmentRow(): Boolean =
+    type == InterventionType.InitialAssignment.name || type == InterventionType.NextAssignment.name
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AdvisoryDetails(row: InterventionRow, zone: ZoneId, policy: AccountabilityPolicy,
+    vm: SupervisionViewModel, ready: Boolean, busy: Boolean) {
+    val payload = remember(row.proposal) {
+        row.proposal?.let { runCatching { JSONObject(it) }.getOrNull() }
+    }
+    val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(zone)
+    val type = runCatching { InterventionType.valueOf(row.type) }.getOrDefault(InterventionType.NoIntervention)
+    Text(supervisionMessage(type, policy.preferredDirectness))
+    payload?.optString("explanation")?.takeIf { it.isNotBlank() }?.let { Text(it) }
+    Text("Valid until · " + formatter.format(Instant.ofEpochMilli(row.expires)))
+    if (ready) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(enabled = !busy, onClick = { vm.respond(zone, row.id, InterventionStatus.Dismissed) }) { Text("Dismiss") }
+            TextButton(enabled = !busy, onClick = { vm.respond(zone, row.id, InterventionStatus.Snoozed) }) { Text("Snooze") }
+            TextButton(enabled = !busy, onClick = { vm.respond(zone, row.id, InterventionStatus.Declined) }) { Text("Decline") }
         }
     }
 }

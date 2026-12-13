@@ -104,6 +104,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as
         app.personalsupervisor.platform.SupervisorApplication
     val notificationTarget by app.notificationTarget.collectAsStateWithLifecycle()
+    val supervisionTarget by app.supervisionTarget.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(notificationTarget) {
         notificationTarget?.let { target ->
             dedicatedMode = false
@@ -117,6 +118,14 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                 else -> null
             }
             app.notificationTarget.value = null
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(supervisionTarget) {
+        supervisionTarget?.let { id ->
+            dedicatedMode = false
+            navigate(AppDestination.CommandCenter)
+            supervision.select(zone, id)
+            app.supervisionTarget.value = null
         }
     }
     val presentationState = rememberSaveableStateHolder()
