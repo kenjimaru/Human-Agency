@@ -66,3 +66,14 @@ The API 31 emulator passed a real reboot recovery check with an active timer. Bo
 | Acer Iconia P10-11 / API 35 | Offline launch, planning and preferences navigation and all 13 instrumentation tests passed. |
 | Samsung Galaxy A33 5G | Unqualified. Qualification deferred by the owner. |
 | Sony Xperia XZ3 and Nokia 6.1 Plus | Unqualified. No ADB transport. |
+
+## Development Order 007A
+
+| Environment | Result |
+| --- | --- |
+| API 35 AOSP emulator | Passed 25 instrumentation tests after schema 5 and accountability UI integration. |
+| API 31 AOSP emulator | Unavailable. |
+| API 36 AOSP emulator | Unavailable. |
+| OPPO Reno2 F | Not repeated; prior Espresso incompatibility remains documented. |
+| Acer P10-11 | Unavailable. |
+| Galaxy A33 5G | Deferred by owner. |

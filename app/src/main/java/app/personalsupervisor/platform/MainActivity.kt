@@ -11,6 +11,7 @@ import app.personalsupervisor.ui.ActivityViewModel
 import app.personalsupervisor.ui.DashboardViewModel
 import app.personalsupervisor.ui.SupervisorApp
 import app.personalsupervisor.ui.PlanningViewModel
+import app.personalsupervisor.ui.AccountabilityViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,9 +25,12 @@ class MainActivity : ComponentActivity() {
         val planningFactory = viewModelFactory {
             initializer { PlanningViewModel(supervisor.planning, supervisor.recoveryHistory) }
         }
+        val accountabilityFactory = viewModelFactory {
+            initializer { AccountabilityViewModel(supervisor.accountability) }
+        }
         setContent {
             SupervisorApp(viewModel(factory = factory), viewModel(factory = activityFactory),
-                viewModel(factory = planningFactory))
+                viewModel(factory = planningFactory), viewModel(factory = accountabilityFactory))
         }
     }
 }

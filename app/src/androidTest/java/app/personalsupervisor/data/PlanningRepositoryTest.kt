@@ -83,6 +83,58 @@ class PlanningRepositoryTest {
     }
 
     @Test
+    fun migratesVersionFourAndPreservesExistingDataAndActiveTimer() = runBlocking {
+        val schema = instrumentation.context.assets.open("app.personalsupervisor.data.TaskDatabase/4.json")
+            .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
+        val path = context.getDatabasePath(name)
+        path.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { sql ->
+            val entities = schema.getJSONArray("entities")
+            repeat(entities.length()) { index ->
+                val entity = entities.getJSONObject(index)
+                val table = entity.getString("tableName")
+                sql.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                entity.optJSONArray("indices")?.let { indices ->
+                    repeat(indices.length()) {
+                        sql.execSQL(indices.getJSONObject(it).getString("createSql").replace("\${TABLE_NAME}", table))
+                    }
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            repeat(setup.length()) { sql.execSQL(setup.getString(it)) }
+            sql.execSQL("INSERT INTO tasks (id,title,importance,status,createdAt,updatedAt) " +
+                "VALUES ('legacy','Migration fixture',7,'Pending',1000,1000)")
+            sql.execSQL("INSERT INTO activities (id,title,category,start,method,confidence,activeSlot," +
+                "intention,deviceId,created,updated,elapsedAtStart,boot) VALUES " +
+                "('live','Live fixture','Education',62000,'Timer','Measured',1,'Planned','fixture',62000,62000,200,7)")
+            sql.execSQL("INSERT INTO plan_revisions (id,date,evaluated,version,state,payload) " +
+                "VALUES ('plan','2026-03-28',1000,2,'Accepted','{}')")
+            sql.version = 4
+        }
+        val database = open()
+        assertEquals("Migration fixture", RoomTaskRepository(database).observeTasks().first().single().details.title)
+        assertEquals("live", database.activities().active()?.id)
+        assertEquals("plan", database.planning().revisions().first().single().id)
+        val repository = AccountabilityRepository(database)
+        val now = Instant.parse("2026-03-28T09:30:00Z")
+        val commitment = OperationalCommitment(
+            "commitment", "legacy", "plan", "Synthetic objective", null, null, null,
+            60, null, CommitmentStatus.Proposed, CommitmentOrigin.Planner,
+            now, null, now, null,
+        )
+        val proposed = repository.propose(commitment)
+        val accepted = repository.accept(proposed.id)
+        assertEquals(CommitmentStatus.Accepted, accepted.status)
+        assertTrue(repository.checkpoints(accepted.id).first().isNotEmpty())
+        val report = repository.report(ProgressReport(
+            "report", accepted.id, null, now.plusSeconds(300),
+            ProgressExecutionStatus.Progressing, 50, 30,
+            null, null, null,
+        ))
+        assertEquals(50, report.progressPercent)
+    }
+
+    @Test
     fun migratesVersionThreeAndPreservesExistingDataAndActiveTimer() = runBlocking {
         val schema = instrumentation.context.assets.open("app.personalsupervisor.data.TaskDatabase/3.json")
             .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }

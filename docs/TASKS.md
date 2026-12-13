@@ -14,3 +14,4 @@
 | P1 | Order 006E immediate recovery system | Implemented. Recovery assessment, deterministic interventions, timer safeguards and opt-in history are available. |
 | P1 | Order 006F adaptive tablet command center | Implemented. Expanded and medium panels, dedicated dashboard mode and display privacy preferences are available. |
 | P1 | Order 006G final qualification | In progress as a partially qualified 0.5.0 candidate. Critical emulator and Acer qualification remain unavailable. |
+| P1 | Order 007A commitment and accountability engine | Implemented. Commitments, checkpoints, reports, policy and Room schema 5 foundation are available; notification delivery remains subsequent scope. |

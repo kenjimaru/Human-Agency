@@ -1,0 +1,59 @@
+# Accountability engine
+
+## Purpose
+
+007A adds a deterministic offline commitment and accountability foundation. It does not deliver notifications or background interventions.
+
+## Domain concepts
+
+- Tasks are responsibilities.
+- Activities are recorded behavior.
+- Commitments are explicitly accepted intentions.
+- Checkpoints are persistent progress review points.
+- Progress reports are user-supplied observations.
+
+## Commitment lifecycle
+
+Allowed transitions:
+
+| From | Allowed next states |
+| --- | --- |
+| Proposed | Accepted, Deferred, Declined, Cancelled |
+| Accepted | In progress, Completed, Deferred, Cancelled, Superseded |
+| In progress | Completed, Deferred, Cancelled, Superseded |
+| Completed, Deferred, Declined, Cancelled, Superseded | No further transitions |
+
+Overdue status is derived from target completion and the active lifecycle state. Completing an activity does not complete a commitment or task.
+
+## Checkpoints
+
+Checkpoint purposes include start confirmation, intermediate progress, planned stopping, completion review and overrun review. States include Scheduled, Due, AwaitingResponse, Responded, Snoozed, Missed and Cancelled.
+
+Initial generation uses commitment duration and accountability level:
+
+- Short sessions under 15 minutes generate no checkpoint.
+- Advisory level generates one checkpoint for sessions of at least 30 minutes.
+- Structured level generates one or two checkpoints.
+- High level generates up to three checkpoints.
+
+Generated checkpoint IDs are commitment-derived and existing IDs prevent duplication.
+
+## Progress reports
+
+Reports record execution status, optional progress, remaining duration, obstacle classification, revised completion and a user note. Recorded working time is not converted into percentage completion.
+
+## Evaluation
+
+Evaluation is deterministic and considers commitment state, due checkpoints, reports, active activity, plan staleness, prerequisites, protected time, working capacity and policy pause/suspension. Responses include start confirmation, progress review, rescheduling, prerequisite resolution, recovery and no intervention.
+
+## Policy defaults
+
+The provisional default is advisory, assistance enabled, 60-minute preferred checkpoint frequency, 30-minute response window, 120-minute maximum reminder frequency and directness level 2. Protected periods and quiet periods must constrain future delivery.
+
+## Persistence
+
+Room schema 5 adds commitments, progress checkpoints, progress reports and accountability policy. The 4-to-5 auto-migration is additive and preserves existing data.
+
+## Privacy
+
+Accountability records remain application-private. Optional user notes require normal user submission and can be deleted with the other accountability history. No notifications, alarms, external AI or monitoring are implemented.

@@ -44,3 +44,7 @@ Expanded windows use a coordinated execution, schedule and operational-intellige
 ## Development Order 006G
 
 Version 0.5.0 is an engineering candidate pending critical emulator, Acer and sustained-operation qualification. The qualification report is at `docs/QUALIFICATION_0.5.0.md`. Accepted plans now detect changed task and activity inputs using a local snapshot fingerprint without replacing the revision.
+
+## Development Order 007A
+
+Version 0.5.0 now includes the deterministic accountability domain and Room 5 persistence foundation. Commitments, checkpoints, progress reports and policy can be created and inspected locally. Notification delivery remains outside this assignment.

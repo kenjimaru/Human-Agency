@@ -309,3 +309,27 @@ Final APK:
 - SHA-256: `7383838C79D1C9723623A0AA46BEBAB1FCA8B25165DCDCCF6F5510EF437C398B`
 
 Passing tests demonstrate software behavior only. They do not demonstrate psychological effectiveness or successful behavioral recovery.
+
+## Development Order 007A — Commitment and Accountability Engine
+
+Added operational commitments, lifecycle validation, progress checkpoints, progress reports, accountability policy and evaluator integration. Existing task, activity, planning and recovery systems remain separate sources of responsibility, behavior, plan and intervention state.
+
+Verification:
+
+| Check | Result |
+| --- | --- |
+| JVM suite | 64 tests passed |
+| API 35 AOSP instrumentation | 25 tests passed |
+| Debug and Android test APK assembly | Passed |
+| Android lint | Passed with zero errors |
+| Room schema | 5; 4-to-5 auto-migration export present |
+| API 31 emulator | Unavailable |
+| API 36 emulator | Unavailable |
+| OPPO API 36 | Not repeated |
+| Acer P10-11 | Unavailable |
+
+The final 007A debug APK is `app/build/outputs/apk/debug/app-debug.apk` (27,494,281 bytes). SHA-256 is `BC33C960F81123EC3636DCBD018BA3A3B32EAE49B93BCDC1B0AB0DE1995A13AF`.
+
+Representative screenshot: `docs/screenshots/007a-accountability-interface.png`.
+
+No notification, alarm, WorkManager, external AI or background service was implemented.

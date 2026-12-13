@@ -81,3 +81,9 @@ Dedicated dashboard mode is an optional Compose presentation state. It applies `
 ## Development Order 006G qualification
 
 Accepted plan revisions include a SHA-256 snapshot fingerprint in their existing JSON payload. Stale qualification compares the current task, metadata, settings, timezone, activity and active-timer snapshot with the revision fingerprint. It does not execute or store a replacement plan.
+
+## Development Order 007A accountability
+
+Accountability uses separate domain types and Room entities. Tasks remain responsibilities, activities remain observed behavior and commitments remain explicitly accepted intentions. Checkpoints and reports reference commitments by stable IDs.
+
+The engine is pure with respect to the application UI and uses an injectable clock. Room repository methods enforce duplicate commitment selection and checkpoint deduplication. Activity state and plan state are inputs rather than duplicated commitment fields.

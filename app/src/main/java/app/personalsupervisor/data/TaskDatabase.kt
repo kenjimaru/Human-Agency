@@ -13,6 +13,10 @@ import androidx.room.RoomDatabase
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import app.personalsupervisor.data.RecoveryHistoryRow
+import app.personalsupervisor.data.CommitmentRow
+import app.personalsupervisor.data.ProgressCheckpointRow
+import app.personalsupervisor.data.ProgressReportRow
+import app.personalsupervisor.data.AccountabilityPolicyRow
 
 @Entity(tableName = "tasks")
 internal data class TaskRow(
@@ -50,17 +54,20 @@ internal interface TaskDao {
 
 @Database(
     entities = [TaskRow::class, ActivityRow::class, CategoryRow::class, PlanningSettingsRow::class,
-        TaskPlanningRow::class, PlanRevision::class, RecoveryHistoryRow::class],
-    version = 4,
+        TaskPlanningRow::class, PlanRevision::class, RecoveryHistoryRow::class,
+        CommitmentRow::class, ProgressCheckpointRow::class, ProgressReportRow::class,
+        AccountabilityPolicyRow::class],
+    version = 5,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3),
-        AutoMigration(from = 3, to = 4)],
+        AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 internal abstract class TaskDatabase : RoomDatabase() {
     abstract fun tasks(): TaskDao
     abstract fun activities(): ActivityDao
     abstract fun planning(): PlanningDao
     abstract fun recoveryHistory(): RecoveryHistoryDao
+    abstract fun accountability(): AccountabilityDao
 
     companion object {
         const val NAME = "supervisor-tasks.db"

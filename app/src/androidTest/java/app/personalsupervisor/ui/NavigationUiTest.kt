@@ -52,6 +52,14 @@ class NavigationUiTest {
     }
 
     @Test
+    fun accountabilityInterfaceIsAccessible() {
+        composeRule.onAllNodesWithText("Daily Plan")[0].performClick()
+        composeRule.onNodeWithText("Accountability commitments").performClick()
+        composeRule.onNodeWithText("Accountability commitments").assertIsDisplayed()
+        composeRule.onNodeWithText("Commitments").assertIsDisplayed()
+    }
+
+    @Test
     fun recoveryEntryAndReasonAssessmentAreAccessible() {
         composeRule.onNodeWithText("I'm losing direction").assertIsDisplayed()
         composeRule.onNodeWithText("I'm losing direction").performClick()

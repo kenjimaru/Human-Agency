@@ -67,7 +67,8 @@ private enum class AppDestination(val label: String) {
 }
 
 @Composable
-internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel, planning: PlanningViewModel) {
+internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel,
+    planning: PlanningViewModel, accountability: AccountabilityViewModel) {
     val planningRoute by planning.route.collectAsStateWithLifecycle()
     val records by activity.records.collectAsStateWithLifecycle()
     val aliases by activity.aliases.collectAsStateWithLifecycle()
@@ -118,7 +119,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         activityHistory ->
                             ActivityHistory(content, activity, records, loaded.orEmpty(), categories, zone)
                         planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
-                            zone, checkNotNull(planningRoute), categories)
+                            zone, checkNotNull(planningRoute), categories, accountability)
                         editing != null && loaded != null -> {
                             BackHandler { if (!busy) viewModel.closeEditor() }
                             val task = loaded.firstOrNull { it.id == editing }
@@ -133,7 +134,8 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             modifier = Modifier.padding(24.dp),
                         )
                         destination == AppDestination.DailyPlan ->
-                            PlanningContent(content, planning, activity, loaded.orEmpty(), zone, "plan", categories)
+                            PlanningContent(content, planning, activity, loaded.orEmpty(), zone, "plan", categories,
+                                accountability)
                         destination == AppDestination.Tasks ->
                             TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning)
                         destination == AppDestination.Settings ->

@@ -316,7 +316,8 @@ internal fun PlanDashboard(vm: PlanningViewModel, date: LocalDate) {
 
 @Composable
 internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity: ActivityViewModel,
-    tasks: List<Task>, zone: ZoneId, route: String, categories: List<String>) {
+    tasks: List<Task>, zone: ZoneId, route: String, categories: List<String>,
+    accountability: AccountabilityViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val revisions by vm.revisions.collectAsStateWithLifecycle()
     val selected by vm.selection.collectAsStateWithLifecycle()
@@ -336,6 +337,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
         when (route) {
             "settings" -> settings?.let { PlanningPreferencesForm(it, busy, categories, vm::settings) }
             "recovery" -> RecoveryWorkflow(modifier, vm, activity, tasks, zone)
+            "accountability" -> AccountabilityContent(modifier, accountability, tasks)
             "task" -> form?.let { (task, metadata) ->
                 TaskPlanningForm(task, metadata, tasks, settings?.domains.orEmpty(), busy) {
                     vm.metadata(task, it)
@@ -344,6 +346,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
             else -> {
                 Heading("Daily plan")
                 TextButton(onClick = { vm.route.value = "settings" }) { Text("Planning preferences") }
+                TextButton(onClick = { vm.route.value = "accountability" }) { Text("Accountability commitments") }
                 TimelineSection(modifier = Modifier, vm = vm, activity = activity, tasks = tasks, zone = zone)
                 PlanField(requestedDay, { requestedDay = it }, "Plan date · YYYY-MM-DD (blank for today)")
                 PlanField(requestedStart, { requestedStart = it }, "Start work after · HH:MM (optional)")
@@ -435,6 +438,85 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AccountabilityContent(
+    modifier: Modifier,
+    vm: AccountabilityViewModel,
+    tasks: List<Task>,
+) {
+    val commitments by vm.commitments.collectAsStateWithLifecycle()
+    val policy by vm.policy.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    var reportStatus by rememberSaveable { mutableStateOf(ProgressExecutionStatus.Progressing) }
+    var remaining by rememberSaveable { mutableStateOf("") }
+    var obstacle by rememberSaveable { mutableStateOf<ObstacleClassification?>(null) }
+    var note by rememberSaveable { mutableStateOf("") }
+
+    Column(modifier.padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Heading("Accountability commitments")
+        Text("Assistance level: ${policy.level.name}")
+        if (!policy.assistanceEnabled) StatusIndicator(StatusKind.Pending)
+
+        Heading("Tasks")
+        if (tasks.isEmpty()) Text("No tasks are available for a commitment.")
+        tasks.filter { it.isActive }.take(10).forEach { task ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(task.details.title, style = MaterialTheme.typography.titleMedium)
+                    task.details.deadline?.let { Text("Deadline: ${it.localText(ZoneId.systemDefault())}") }
+                    OutlinedButton(enabled = !busy, onClick = { vm.propose(task) }) {
+                        Text("Propose commitment")
+                    }
+                }
+            }
+        }
+
+        Heading("Commitments")
+        if (commitments.isEmpty()) Text("No commitments have been created.")
+        commitments.forEach { commitment ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(commitment.objective, style = MaterialTheme.typography.titleMedium)
+                    Text("Status: ${commitment.status.name}")
+                    commitment.targetCompletion?.let {
+                        Text("Target: ${it.localText(ZoneId.systemDefault())}")
+                    }
+                    if (commitment.status == CommitmentStatus.Proposed) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = !busy, onClick = { vm.accept(commitment.id) }) { Text("Accept") }
+                            TextButton(enabled = !busy, onClick = { vm.decline(commitment.id) }) { Text("Decline") }
+                        }
+                    }
+                    if (commitment.status == CommitmentStatus.Accepted) {
+                        Button(enabled = !busy, onClick = { vm.start(commitment.id) }) { Text("Start commitment") }
+                    }
+                    if (commitment.status == CommitmentStatus.InProgress) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = !busy, onClick = { vm.complete(commitment.id) }) { Text("Complete") }
+                            TextButton(enabled = !busy, onClick = { vm.defer(commitment.id) }) { Text("Defer") }
+                        }
+                    }
+                    Options("Report status", ProgressExecutionStatus.entries, { it.name }, { reportStatus = it })
+                    OutlinedTextField(remaining, { remaining = it },
+                        label = { Text("Remaining minutes") }, modifier = Modifier.fillMaxWidth())
+                    Options(obstacle?.name ?: "Obstacle: unspecified", listOf(null) + ObstacleClassification.entries,
+                        { it?.name ?: "Obstacle: unspecified" }, { obstacle = it })
+                    OutlinedTextField(note, { note = it },
+                        label = { Text("Optional progress note") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(enabled = !busy, onClick = {
+                        vm.report(commitment.id, reportStatus,
+                            remaining.trim().toIntOrNull(), obstacle, note)
+                        remaining = ""
+                        note = ""
+                    }) { Text("Submit progress report") }
+                }
+            }
+        }
+        TextButton(onClick = vm::deleteHistory) { Text("Delete accountability history") }
     }
 }
 
