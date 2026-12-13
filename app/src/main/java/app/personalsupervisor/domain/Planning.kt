@@ -213,7 +213,7 @@ internal class DailyPlanner(private val clock: Clock) {
     private fun message(title: String, now: Instant, reason: String, taskId: String? = null) =
         PlanBlock(title, Window(now, now), BlockKind.Recovery, taskId, reason)
 
-    private fun protected(date: LocalDate, zone: ZoneId, options: PlanningSettings): List<PlanBlock> {
+    internal fun protected(date: LocalDate, zone: ZoneId, options: PlanningSettings): List<PlanBlock> {
         fun time(day: LocalDate, local: LocalTime) = day.atTime(local).atZone(zone).toInstant()
         val midnight = date.atStartOfDay(zone).toInstant()
         val tomorrow = date.plusDays(1).atStartOfDay(zone).toInstant()

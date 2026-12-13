@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +93,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     var dedicatedMode by rememberSaveable { mutableStateOf(false) }
     var destination by rememberSaveable { mutableStateOf(AppDestination.CommandCenter) }
     fun navigate(next: AppDestination) {
+        accountability.closeDialog()
         destination = next
         activity.history.value = next == AppDestination.ActivityHistory
         activity.editor.value = null
@@ -99,18 +101,20 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
         viewModel.closeEditor()
     }
 
+    val presentationState = rememberSaveableStateHolder()
     SupervisorTheme(themeMode.value) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val layout = adaptiveLayout(maxWidth.value)
             val content = Modifier.widthIn(max = if (layout == AdaptiveLayout.Expanded) 1120.dp else 720.dp)
                 .fillMaxWidth().padding(horizontal = 16.dp)
             val contentHost: @Composable (Modifier) -> Unit = { hostModifier ->
+                presentationState.SaveableStateProvider("presentation") {
                 Box(hostModifier, contentAlignment = Alignment.TopCenter) {
                     val loaded = tasks
                     val editing = editor
                     when {
                         dedicatedMode -> DedicatedDashboard(
-                            loaded.orEmpty(), records, activity, planning, zone,
+                            loaded.orEmpty(), records, activity, planning, accountability, zone,
                             readDashboardPreferences(androidx.compose.ui.platform.LocalContext.current),
                             onExit = { dedicatedMode = false },
                         )
@@ -139,12 +143,14 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         destination == AppDestination.Tasks ->
                             TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning)
                         destination == AppDestination.Settings ->
-                            SettingsContent(content, themeMode)
+                            SettingsContent(content, themeMode) { planning.route.value = "accountability-policy" }
                         else -> AdaptiveCommandCenter(content, layout, loaded, records, now, zone, busy,
-                            viewModel, activity, planning,
+                            viewModel, activity, planning, accountability,
                             onDedicatedChange = { dedicatedMode = it })
                     }
                 }
+            }
+
             }
 
             BackHandler(enabled = destination != AppDestination.CommandCenter && activityEditor == null &&
@@ -167,6 +173,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
         }
         ActivityMessages(activity)
         PlanningError(planning)
+        if (!dedicatedMode) AccountabilityError(accountability)
         error?.let { message ->
             AlertDialog(
                 onDismissRequest = viewModel::dismissError,
@@ -310,6 +317,7 @@ private fun TaskListContent(
 private fun SettingsContent(
     modifier: Modifier,
     themeMode: androidx.compose.runtime.MutableState<ThemeMode>,
+    onAccountability: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = readDashboardPreferences(context)
@@ -321,6 +329,7 @@ private fun SettingsContent(
     var clock by rememberSaveable { mutableStateOf(preferences.clock) }
     Column(modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("Settings")
+        TextButton(onClick = onAccountability) { Text("Accountability policy") }
         Text("Appearance", style = MaterialTheme.typography.titleMedium)
         ThemeMode.entries.forEach { mode ->
             Row(

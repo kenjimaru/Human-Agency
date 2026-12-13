@@ -77,3 +77,15 @@ The API 31 emulator passed a real reboot recovery check with an active timer. Bo
 | OPPO Reno2 F | Not repeated; prior Espresso incompatibility remains documented. |
 | Acer P10-11 | Unavailable. |
 | Galaxy A33 5G | Deferred by owner. |
+
+## Development Order 007B
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP | Full Android suite reported 28 with no failures. Offline accountability and policy navigation passed at 130 percent font scale. |
+| API 36 AOSP | Full Android suite reported 28 with no failures. Offline screenshot fixture, adaptive report restoration and simplified privacy verified. |
+| Acer Iconia P10-11, API 35 | Offline repository suite reported 21 with no failures. Accountability and policy navigation passed. |
+| OPPO Reno2 F, API 36 | Locked at qualification. 007B unverified on this device. |
+| Galaxy A33 5G | Qualification deferred. |
+
+Test totals include the opt-in synthetic seed, skipped in normal runs. Physical UI verification used navigation without capturing personal screens.

@@ -333,3 +333,17 @@ The final 007A debug APK is `app/build/outputs/apk/debug/app-debug.apk` (27,494,
 Representative screenshot: `docs/screenshots/007a-accountability-interface.png`.
 
 No notification, alarm, WorkManager, external AI or background service was implemented.
+
+## Development Order 007B — Progress reporting and checkpoint interface
+
+Codex resumed primary implementation after Copilot Fusion's accepted 007A commit `0d98f50324270ed3b0bac693c64039a97b3e928c`. Version 0.5.0, version code 5, Room schema 5 and planner v2 were retained. No release tag was created.
+
+Audit corrections covered checkpoint report ownership and deduplication, snooze expiry, policy and protected-period checks, atomic modified acceptance and revision, terminal checkpoint handling, report-aware evaluation and monotonic associated-timer input. The first adaptive rotation check exposed lost report form state. The updated ViewModel holds the open checkpoint and report draft across layout changes. The existing timeline test fixture is now restricted to an emulator. Its synthetic rows from the initial Acer attempt were removed and the preceding synthetic timer was restored.
+
+`gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug --offline` passed. The JVM suite passed 67 tests. Lint reported zero errors and 19 warnings. APK v2 signature verification passed. The APK requests only the existing AndroidX private receiver permission.
+
+The final debug APK is `app/build/outputs/apk/debug/app-debug.apk` (27,697,461 bytes), SHA-256 `aa8fcaee503f1154bac6e9d9ea14dc507354623c6b4a1bcf215db0bdb7cd336b`.
+
+The API 31 and API 36 full Android suites each reported 28 tests with no failures. The Acer offline repository suite reported 21 tests with no failures. Those counts include the opt-in screenshot seed, which is skipped during normal runs. The seed passed separately on the disposable API 36 emulator. Acer navigation opened accountability and its policy settings. The OPPO was locked and qualification remains pending. Galaxy A33 5G qualification stayed deferred.
+
+Nine synthetic captures were checked visually and against the UI hierarchy. The report remained open with Interrupted selected after a portrait-to-landscape transition. API 31 accountability and policy controls remained reachable at 130 percent font scale. The dedicated privacy capture and accessibility tree omit synthetic objectives, criteria, checkpoint and obstacle details. Light and dark themes were captured. Full TalkBack speech and hardware-keyboard traversal were outside this verification run.

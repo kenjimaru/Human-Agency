@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import org.junit.Assume.assumeTrue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.personalsupervisor.data.ActivityRow
@@ -46,17 +48,17 @@ class NavigationUiTest {
     @Test
     fun dailyPlanIncludesIntegratedTimeline() {
         composeRule.onAllNodesWithText("Daily Plan")[0].performClick()
-        composeRule.onNodeWithText("Integrated daily timeline").assertIsDisplayed()
-        composeRule.onNodeWithText("Planned track").assertIsDisplayed()
-        composeRule.onNodeWithText("Actual track").assertIsDisplayed()
+        composeRule.onNodeWithText("Integrated daily timeline").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Planned track").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Actual track").performScrollTo().assertIsDisplayed()
     }
 
     @Test
     fun accountabilityInterfaceIsAccessible() {
         composeRule.onAllNodesWithText("Daily Plan")[0].performClick()
         composeRule.onNodeWithText("Accountability commitments").performClick()
-        composeRule.onNodeWithText("Accountability commitments").assertIsDisplayed()
-        composeRule.onNodeWithText("Commitments").assertIsDisplayed()
+        composeRule.onNodeWithText("Accountability commitments").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Commitments").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -78,6 +80,8 @@ class NavigationUiTest {
 
     @Test
     fun syntheticTimelineFixtureIsVisible() {
+        assumeTrue(android.os.Build.MODEL.contains("sdk", ignoreCase = true) ||
+            android.os.Build.FINGERPRINT.contains("generic"))
         runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = TaskDatabase.open(context)
@@ -112,8 +116,8 @@ class NavigationUiTest {
         db.close()
 
         composeRule.onAllNodesWithText("Daily Plan")[0].performClick()
-        composeRule.onNodeWithText("Integrated daily timeline").assertIsDisplayed()
-        composeRule.onNodeWithText("Actual track").assertIsDisplayed()
+        composeRule.onNodeWithText("Integrated daily timeline").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Actual track").performScrollTo().assertIsDisplayed()
         }
     }
 

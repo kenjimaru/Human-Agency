@@ -110,6 +110,7 @@ internal fun CommandCenter(
     viewModel: DashboardViewModel,
     activity: ActivityViewModel,
     planning: PlanningViewModel,
+    accountabilityPanel: @Composable () -> Unit = {},
 ) {
     val reading by activity.reading.collectAsStateWithLifecycle()
     val revisions by planning.revisions.collectAsStateWithLifecycle()
@@ -150,6 +151,7 @@ internal fun CommandCenter(
         item {
             NextRecommendationCard(state, tasks, zone, planningBusy, planning, activity)
         }
+        item { accountabilityPanel() }
         item { OperationalPrioritiesCard(state, zone, today, planning) }
         item { DailyProgressCard(state) }
         item {

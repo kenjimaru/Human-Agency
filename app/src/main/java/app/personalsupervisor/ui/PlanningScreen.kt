@@ -217,6 +217,13 @@ internal class PlanningViewModel(
     fun qualifyStale(tasks: List<Task>, zone: ZoneId) = action {
         staleIds.value = repository.staleIds(zone, tasks)
     }
+    val recoveryReason = MutableStateFlow<RecoveryReason?>(null)
+    fun openRecovery(reason: RecoveryReason) {
+        recoveryReason.value = reason
+        route.value = "recovery"
+    }
+    suspend fun readTaskPlanning(id: String) = repository.metadata()[id]
+
     val recoveryHistory = historyRepository.observe.catch { error.value = "Could not load recovery history." }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
@@ -330,14 +337,15 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
     val current = revisions.firstOrNull { it.id == selected }
         ?: revisions.firstOrNull { it.date == today.toString() && it.state in listOf("Accepted", "Proposed") }
     val plan = remember(current) { current?.plan() }
-    BackHandler { if (!busy) vm.route.value = if (route == "settings") "plan" else null }
+    BackHandler { if (!busy) vm.route.value = when (route) { "settings" -> "plan"; "accountability-policy" -> "accountability"; else -> null } }
     Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { vm.route.value = if (route == "settings") "plan" else null }) { Text("Back") }
+        TextButton(onClick = { vm.route.value = when (route) { "settings" -> "plan"; "accountability-policy" -> "accountability"; else -> null } }) { Text("Back") }
         when (route) {
             "settings" -> settings?.let { PlanningPreferencesForm(it, busy, categories, vm::settings) }
             "recovery" -> RecoveryWorkflow(modifier, vm, activity, tasks, zone)
-            "accountability" -> AccountabilityContent(modifier, accountability, tasks)
+            "accountability", "accountability-policy" ->
+                AccountabilityContent(accountability, tasks, activity, vm, zone, route == "accountability-policy")
             "task" -> form?.let { (task, metadata) ->
                 TaskPlanningForm(task, metadata, tasks, settings?.domains.orEmpty(), busy) {
                     vm.metadata(task, it)
@@ -442,85 +450,6 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
 }
 
 @Composable
-private fun AccountabilityContent(
-    modifier: Modifier,
-    vm: AccountabilityViewModel,
-    tasks: List<Task>,
-) {
-    val commitments by vm.commitments.collectAsStateWithLifecycle()
-    val policy by vm.policy.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    var reportStatus by rememberSaveable { mutableStateOf(ProgressExecutionStatus.Progressing) }
-    var remaining by rememberSaveable { mutableStateOf("") }
-    var obstacle by rememberSaveable { mutableStateOf<ObstacleClassification?>(null) }
-    var note by rememberSaveable { mutableStateOf("") }
-
-    Column(modifier.padding(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Heading("Accountability commitments")
-        Text("Assistance level: ${policy.level.name}")
-        if (!policy.assistanceEnabled) StatusIndicator(StatusKind.Pending)
-
-        Heading("Tasks")
-        if (tasks.isEmpty()) Text("No tasks are available for a commitment.")
-        tasks.filter { it.isActive }.take(10).forEach { task ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(task.details.title, style = MaterialTheme.typography.titleMedium)
-                    task.details.deadline?.let { Text("Deadline: ${it.localText(ZoneId.systemDefault())}") }
-                    OutlinedButton(enabled = !busy, onClick = { vm.propose(task) }) {
-                        Text("Propose commitment")
-                    }
-                }
-            }
-        }
-
-        Heading("Commitments")
-        if (commitments.isEmpty()) Text("No commitments have been created.")
-        commitments.forEach { commitment ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(commitment.objective, style = MaterialTheme.typography.titleMedium)
-                    Text("Status: ${commitment.status.name}")
-                    commitment.targetCompletion?.let {
-                        Text("Target: ${it.localText(ZoneId.systemDefault())}")
-                    }
-                    if (commitment.status == CommitmentStatus.Proposed) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy, onClick = { vm.accept(commitment.id) }) { Text("Accept") }
-                            TextButton(enabled = !busy, onClick = { vm.decline(commitment.id) }) { Text("Decline") }
-                        }
-                    }
-                    if (commitment.status == CommitmentStatus.Accepted) {
-                        Button(enabled = !busy, onClick = { vm.start(commitment.id) }) { Text("Start commitment") }
-                    }
-                    if (commitment.status == CommitmentStatus.InProgress) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy, onClick = { vm.complete(commitment.id) }) { Text("Complete") }
-                            TextButton(enabled = !busy, onClick = { vm.defer(commitment.id) }) { Text("Defer") }
-                        }
-                    }
-                    Options("Report status", ProgressExecutionStatus.entries, { it.name }, { reportStatus = it })
-                    OutlinedTextField(remaining, { remaining = it },
-                        label = { Text("Remaining minutes") }, modifier = Modifier.fillMaxWidth())
-                    Options(obstacle?.name ?: "Obstacle: unspecified", listOf(null) + ObstacleClassification.entries,
-                        { it?.name ?: "Obstacle: unspecified" }, { obstacle = it })
-                    OutlinedTextField(note, { note = it },
-                        label = { Text("Optional progress note") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedButton(enabled = !busy, onClick = {
-                        vm.report(commitment.id, reportStatus,
-                            remaining.trim().toIntOrNull(), obstacle, note)
-                        remaining = ""
-                        note = ""
-                    }) { Text("Submit progress report") }
-                }
-            }
-        }
-        TextButton(onClick = vm::deleteHistory) { Text("Delete accountability history") }
-    }
-}
-
-@Composable
 private fun RecoveryWorkflow(
     modifier: Modifier,
     vm: PlanningViewModel,
@@ -535,7 +464,9 @@ private fun RecoveryWorkflow(
     var consent by rememberSaveable {
         mutableStateOf(prefs.getBoolean("recovery_history_consent", false))
     }
-    var reason by rememberSaveable { mutableStateOf<RecoveryReason?>(null) }
+    val initialReason by vm.recoveryReason.collectAsStateWithLifecycle()
+    var reason by rememberSaveable { mutableStateOf(initialReason) }
+    LaunchedEffect(initialReason) { if (initialReason != null) vm.recoveryReason.value = null }
     var note by rememberSaveable { mutableStateOf("") }
     var durationOverride by rememberSaveable { mutableStateOf<Int?>(null) }
     var currentInterventionId by rememberSaveable { mutableStateOf<String?>(null) }

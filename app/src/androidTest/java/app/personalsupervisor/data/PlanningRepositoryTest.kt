@@ -115,15 +115,15 @@ class PlanningRepositoryTest {
         assertEquals("Migration fixture", RoomTaskRepository(database).observeTasks().first().single().details.title)
         assertEquals("live", database.activities().active()?.id)
         assertEquals("plan", database.planning().revisions().first().single().id)
-        val repository = AccountabilityRepository(database)
         val now = Instant.parse("2026-03-28T09:30:00Z")
+        val repository = AccountabilityRepository(database, Clock.fixed(now, ZoneOffset.UTC))
         val commitment = OperationalCommitment(
             "commitment", "legacy", "plan", "Synthetic objective", null, null, null,
             60, null, CommitmentStatus.Proposed, CommitmentOrigin.Planner,
             now, null, now, null,
         )
         val proposed = repository.propose(commitment)
-        val accepted = repository.accept(proposed.id)
+        val accepted = repository.accept(proposed.id, zone = ZoneOffset.UTC)
         assertEquals(CommitmentStatus.Accepted, accepted.status)
         assertTrue(repository.checkpoints(accepted.id).first().isNotEmpty())
         val report = repository.report(ProgressReport(

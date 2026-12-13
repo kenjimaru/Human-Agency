@@ -87,3 +87,7 @@ Accepted plan revisions include a SHA-256 snapshot fingerprint in their existing
 Accountability uses separate domain types and Room entities. Tasks remain responsibilities, activities remain observed behavior and commitments remain explicitly accepted intentions. Checkpoints and reports reference commitments by stable IDs.
 
 The engine is pure with respect to the application UI and uses an injectable clock. Room repository methods enforce duplicate commitment selection and checkpoint deduplication. Activity state and plan state are inputs rather than duplicated commitment fields.
+
+## Development Order 007B interaction
+
+Codex resumed primary implementation after Copilot Fusion's accepted 007A commit. The adaptive Command Center and dedicated dashboard share schema 5 accountability state with proposal, checkpoint and reporting screens. Typed commands cross the presentation boundary and call validated transactional repository operations. See [Accountability interaction](ACCOUNTABILITY_INTERACTION.md).

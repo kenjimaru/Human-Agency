@@ -57,3 +57,7 @@ Room schema 5 adds commitments, progress checkpoints, progress reports and accou
 ## Privacy
 
 Accountability records remain application-private. Optional user notes require normal user submission and can be deleted with the other accountability history. No notifications, alarms, external AI or monitoring are implemented.
+
+## 007B interaction
+
+See [Accountability interaction](ACCOUNTABILITY_INTERACTION.md) for user workflows, lifecycle updates and policy behavior. Acceptance, revision and reporting are transactional. Open checkpoints close on terminal transitions. Snoozed checkpoints become answerable at their new time. Report IDs are retry keys and each checkpoint accepts one report.

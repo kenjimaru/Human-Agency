@@ -122,16 +122,20 @@ data class ProgressCheckpoint(
 ) {
     fun derivedStatus(now: Instant): CheckpointStatus = when (status) {
         CheckpointStatus.Cancelled,
-        CheckpointStatus.Responded,
-        CheckpointStatus.Snoozed -> status
+        CheckpointStatus.Responded -> status
+        CheckpointStatus.Snoozed -> if (now.isBefore(scheduled)) status else responseState(now)
         CheckpointStatus.Scheduled,
         CheckpointStatus.Due,
         CheckpointStatus.AwaitingResponse,
-        CheckpointStatus.Missed -> {
-            val responseDeadline = scheduled.plusSeconds(responseWindowMinutes * 60L)
-            if (now.isBefore(scheduled)) CheckpointStatus.Scheduled
-            else if (now.isBefore(responseDeadline)) CheckpointStatus.AwaitingResponse
-            else CheckpointStatus.Missed
+        CheckpointStatus.Missed -> responseState(now)
+    }
+
+    private fun responseState(now: Instant): CheckpointStatus {
+        val deadline = scheduled.plusSeconds(responseWindowMinutes * 60L)
+        return when {
+            now.isBefore(scheduled) -> CheckpointStatus.Scheduled
+            now.isBefore(deadline) -> CheckpointStatus.AwaitingResponse
+            else -> CheckpointStatus.Missed
         }
     }
 
@@ -158,6 +162,7 @@ data class ProgressReport(
     init {
         require(progressPercent == null || progressPercent in 0..100)
         require(remainingMinutes == null || remainingMinutes >= 0)
+        require(note == null || note.length <= 500) { "Keep the note to 500 characters." }
     }
 }
 
@@ -221,6 +226,7 @@ internal data class AccountabilityEvaluationContext(
     val availableMinutes: Int,
     val inProtectedPeriod: Boolean,
     val planStale: Boolean,
+    val reading: Reading? = null,
 )
 
 object CommitmentTransitions {
@@ -249,7 +255,7 @@ object ProgressCheckpointRules {
         policy: AccountabilityPolicy,
         clock: Clock,
     ): List<ProgressCheckpoint> {
-        if (!policy.assistanceEnabled || policy.level == AccountabilityLevel.Level0Disabled ||
+        if (policy.isSuspended(clock.instant()) || policy.level == AccountabilityLevel.Level0Disabled ||
             commitment.status != CommitmentStatus.Accepted) return emptyList()
         val now = clock.instant()
         val duration = commitment.expectedDurationMinutes ?: 0
@@ -263,8 +269,9 @@ object ProgressCheckpointRules {
             AccountabilityLevel.Level3High -> if (duration >= 45) 3 else 1
         }
         return (1..count).map { index ->
-            val fraction = index.toDouble() / (count + 1)
-            val scheduled = start.plusSeconds((duration * 60 * fraction).toLong())
+            val offset = minOf(duration * 60L * index / (count + 1),
+                policy.preferredCheckpointFrequencyMinutes * 60L * index)
+            val scheduled = start.plusSeconds(offset)
             ProgressCheckpoint(
                 id = "${commitment.id}-checkpoint-$index",
                 commitmentId = commitment.id,
@@ -293,7 +300,7 @@ internal object AccountabilityEvaluator {
                 null,
                 null,
             )
-        if (context.policy.isSuspended(context.now)) {
+        if (context.policy.isSuspended(context.now) || context.policy.level == AccountabilityLevel.Level0Disabled) {
             return AccountabilityRecommendation(
                 AccountabilityResponse.NoInterventionRequired,
                 "Accountability assistance is paused or suspended.",
@@ -304,7 +311,7 @@ internal object AccountabilityEvaluator {
         if (commitment.status == CommitmentStatus.Deferred ||
             commitment.status == CommitmentStatus.Declined ||
             commitment.status == CommitmentStatus.Cancelled ||
-            commitment.status == CommitmentStatus.Completed) {
+            commitment.status == CommitmentStatus.Completed || commitment.status == CommitmentStatus.Superseded) {
             return AccountabilityRecommendation(
                 AccountabilityResponse.NoInterventionRequired,
                 "The commitment is no longer active.",
@@ -328,6 +335,27 @@ internal object AccountabilityEvaluator {
                 null,
             )
         }
+        val report = context.reports.maxWithOrNull(compareBy<ProgressReport> { it.timestamp }.thenBy { it.id })
+        report?.let {
+            val response = when {
+                it.obstacle == ObstacleClassification.ReducedCapacity -> AccountabilityResponse.SuggestLegitimateRecovery
+                it.obstacle == ObstacleClassification.UnresolvedPrerequisite -> AccountabilityResponse.ResolvePrerequisite
+                it.executionStatus == ProgressExecutionStatus.NeedsRescheduling -> AccountabilityResponse.SuggestRescheduling
+                it.obstacle in setOf(ObstacleClassification.InsufficientAvailableTime,
+                    ObstacleClassification.UnderestimatedWorkload) -> AccountabilityResponse.RequestUpdatedEstimate
+                it.executionStatus == ProgressExecutionStatus.NotStarted -> AccountabilityResponse.SuggestShortActivation
+                it.executionStatus == ProgressExecutionStatus.Blocked -> AccountabilityResponse.ResolvePrerequisite
+                it.executionStatus == ProgressExecutionStatus.Interrupted -> AccountabilityResponse.SuggestRescheduling
+                else -> null
+            }
+            if (response != null) return AccountabilityRecommendation(response, when (response) {
+                AccountabilityResponse.SuggestLegitimateRecovery -> "Review capacity and consider a recovery period."
+                AccountabilityResponse.ResolvePrerequisite -> "Review the reported obstacle and consider resolving it or asking for assistance."
+                AccountabilityResponse.RequestUpdatedEstimate -> "Review the remaining estimate and available working time."
+                AccountabilityResponse.SuggestShortActivation -> "Consider a short first step when you are ready."
+                else -> "Review whether to resume the objective or revise the commitment."
+            }, commitment.id, it.checkpointId)
+        }
         val due = context.checkpoints
             .map { it.expireOrRespond(context.now, null) }
             .filter { it.derivedStatus(context.now) == CheckpointStatus.AwaitingResponse ||
@@ -346,9 +374,10 @@ internal object AccountabilityEvaluator {
                 due.id,
             )
         }
-        if (context.activeActivity != null) {
+        if (context.activeActivity != null && commitment.taskId != null &&
+            context.activeActivity.details.taskId == commitment.taskId) {
             val elapsed = context.activeActivity.timing(
-                Reading(context.now.toEpochMilli(), 0L, context.activeActivity.boot)
+                context.reading ?: Reading(context.now.toEpochMilli(), 0L, null)
             ).first
             val planned = context.activeActivity.details.plannedMinutes
             if (planned != null && elapsed > planned * 60_000L) {
@@ -396,6 +425,10 @@ internal object AccountabilityEvaluator {
                 null,
             )
         }
+        if (report?.executionStatus == ProgressExecutionStatus.Progressing) {
+            return AccountabilityRecommendation(AccountabilityResponse.ContinueCurrentObjective,
+                "Continue the objective and review the next checkpoint.", commitment.id, null)
+        }
         return AccountabilityRecommendation(
             AccountabilityResponse.RequestCompletionConfirmation,
             "Confirm the objective status or report remaining work.",
@@ -404,6 +437,37 @@ internal object AccountabilityEvaluator {
         )
     }
 
-    private fun elapsedRealtime(activity: ActivityRecord): Long =
-        activity.elapsedAtStart ?: 0L
+}
+
+internal data class CommitmentTerms(
+    val start: Instant?, val duration: Int?, val target: Instant?, val criteria: String?,
+    val checkpointTimes: List<Instant>? = null,
+) {
+    init {
+        require(duration == null || duration in 1..10080) { "Enter a duration from 1 to 10080 minutes." }
+        require(start == null || target == null || target >= start) { "Target must follow the start." }
+        require(checkpointTimes == null || checkpointTimes.size <= 12 &&
+            checkpointTimes == checkpointTimes.distinct().sorted()) { "Enter up to 12 checkpoints in time order." }
+    }
+}
+
+internal sealed interface AccountabilityCommand {
+    data class Accept(val id: String, val terms: CommitmentTerms? = null) : AccountabilityCommand
+    data class ChangeStatus(val id: String, val status: CommitmentStatus) : AccountabilityCommand
+    data class Revise(val id: String, val replacementId: String, val terms: CommitmentTerms) : AccountabilityCommand
+    data class Report(val value: ProgressReport) : AccountabilityCommand
+    data class Snooze(val id: String, val minutes: Int) : AccountabilityCommand
+    data class Dismiss(val id: String) : AccountabilityCommand
+    data class UpdatePolicy(val value: AccountabilityPolicy) : AccountabilityCommand
+    data object RequestNextObjective : AccountabilityCommand
+    data object DeleteHistory : AccountabilityCommand
+}
+
+internal fun AccountabilityPolicy.permits(time: Instant, zone: java.time.ZoneId): Boolean {
+    val hour = time.atZone(zone).hour
+    fun includes(from: Int, to: Int): Boolean = if (from <= to) hour in from until to
+        else hour >= from || hour < to
+    return !isSuspended(time) && level != AccountabilityLevel.Level0Disabled &&
+        (permittedStartHour == permittedEndHour || includes(permittedStartHour, permittedEndHour)) &&
+        !includes(quietStartHour, quietEndHour)
 }

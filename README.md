@@ -48,3 +48,7 @@ Version 0.5.0 is an engineering candidate pending critical emulator, Acer and su
 ## Development Order 007A
 
 Version 0.5.0 now includes the deterministic accountability domain and Room 5 persistence foundation. Commitments, checkpoints, progress reports and policy can be created and inspected locally. Notification delivery remains outside this assignment.
+
+### Progress reporting and checkpoints
+
+Use **Open accountability** from the Command Center or **Accountability commitments** from Daily Plan. Review a proposal, accept or modify it, then use **Report progress** or open a checkpoint. Policy lives in Settings. See [Accountability interaction](docs/ACCOUNTABILITY_INTERACTION.md).

@@ -99,6 +99,9 @@ internal interface AccountabilityDao {
     @Query("SELECT * FROM progress_reports WHERE commitmentId = :commitmentId ORDER BY timestamp DESC")
     fun reports(commitmentId: String): Flow<List<ProgressReportRow>>
 
+    @Query("SELECT * FROM progress_reports WHERE id = :id")
+    suspend fun reportById(id: String): ProgressReportRow?
+
     @Query("SELECT * FROM accountability_policy WHERE id = 1")
     fun policy(): Flow<AccountabilityPolicyRow?>
 
@@ -137,6 +140,7 @@ internal class AccountabilityRepository(
     private val dao = database.accountability()
 
     val commitments = dao.commitments().map { rows -> rows.map(CommitmentRow::domain) }
+    val checkpoints = dao.allCheckpoints().map { rows -> rows.map(ProgressCheckpointRow::domain) }
     val policy = dao.policy().map { row -> row?.domain ?: AccountabilityPolicy() }
 
     suspend fun propose(commitment: OperationalCommitment): OperationalCommitment =
@@ -144,24 +148,116 @@ internal class AccountabilityRepository(
             val existing = dao.commitments().first().firstOrNull {
                 it.taskId == commitment.taskId &&
                     it.objective == commitment.objective &&
-                    it.status !in setOf("Cancelled", "Declined", "Completed", "Superseded")
+                    it.status !in setOf("Cancelled", "Declined", "Completed", "Superseded", "Deferred")
             }
             if (existing != null) return@withTransaction existing.domain()
             dao.insertCommitment(commitment.row())
             commitment
         }
 
-    suspend fun accept(id: String): OperationalCommitment = database.withTransaction {
+    suspend fun accept(id: String, terms: CommitmentTerms? = null,
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        settings: PlanningSettings = PlanningSettings(),
+    ): OperationalCommitment = database.withTransaction {
         val current = checkNotNull(dao.commitment(id)).domain()
-        val accepted = CommitmentTransitions.accept(current, clock.instant())
+        if (current.status in setOf(CommitmentStatus.Accepted, CommitmentStatus.InProgress)) return@withTransaction current
+        val accepted = CommitmentTransitions.accept(current.withTerms(terms), clock.instant())
         dao.updateCommitment(accepted.row())
-        generateCheckpoints(accepted)
+        schedule(accepted, terms?.checkpointTimes, zone, settings)
         accepted
+    }
+
+    suspend fun revise(id: String, replacementId: String, terms: CommitmentTerms,
+        zone: java.time.ZoneId, settings: PlanningSettings): OperationalCommitment = database.withTransaction {
+        dao.commitment(replacementId)?.let { return@withTransaction it.domain() }
+        val current = checkNotNull(dao.commitment(id)).domain()
+        val now = clock.instant()
+        dao.updateCommitment(current.withStatus(CommitmentStatus.Superseded, now).row())
+        cancelPending(id, now)
+        val replacement = current.withTerms(terms).copy(id = replacementId, status = CommitmentStatus.Accepted,
+            acceptedStart = terms.start, accepted = now, created = now, updated = now, completed = null)
+        dao.insertCommitment(replacement.row())
+        schedule(replacement, terms.checkpointTimes, zone, settings)
+        replacement
+    }
+
+    private fun OperationalCommitment.withTerms(terms: CommitmentTerms?): OperationalCommitment =
+        if (terms == null) this else copy(proposedStart = terms.start, expectedDurationMinutes = terms.duration,
+            targetCompletion = terms.target, successCriteria = terms.criteria)
+
+    private suspend fun schedule(commitment: OperationalCommitment, explicit: List<Instant>?,
+        zone: java.time.ZoneId, settings: PlanningSettings) {
+        val now = clock.instant()
+        val policy = policy.first()
+        if (policy.isSuspended(now) || policy.level == AccountabilityLevel.Level0Disabled) {
+            require(explicit.isNullOrEmpty()) { "Resume assistance before setting checkpoints." }
+            return
+        }
+        val start = commitment.acceptedStart ?: commitment.proposedStart
+        val target = commitment.targetCompletion
+        val generated = if (explicit == null) ProgressCheckpointRules.generate(commitment, policy, clock)
+        else explicit.mapIndexed { index, time ->
+            require(time >= now && (start == null || time >= start) &&
+                (target == null || time <= target) && permitted(time, zone, settings, policy)) {
+                "Checkpoints must be within the commitment and permitted, unprotected time."
+            }
+            ProgressCheckpoint("${commitment.id}-checkpoint-${index + 1}", commitment.id, time,
+                CheckpointPurpose.IntermediateProgress, ProgressExecutionStatus.Progressing,
+                policy.responseWindowMinutes, CheckpointStatus.Scheduled, now, null, null)
+        }
+        dao.insertCheckpoints(generated.filter {
+            (target == null || it.scheduled <= target) && permitted(it.scheduled, zone, settings, policy)
+        }.map(ProgressCheckpoint::row))
+    }
+
+    private fun permitted(time: Instant, zone: java.time.ZoneId, settings: PlanningSettings,
+        policy: AccountabilityPolicy): Boolean = policy.permits(time, zone) &&
+        DailyPlanner(clock).protected(time.atZone(zone).toLocalDate(), zone, settings).none {
+            time >= it.window.start && time < it.window.end
+        }
+
+    private suspend fun cancelPending(id: String, now: Instant) {
+        dao.checkpoints(id).first().map(ProgressCheckpointRow::domain).filter {
+            it.derivedStatus(now) in setOf(CheckpointStatus.Scheduled, CheckpointStatus.Snoozed,
+                CheckpointStatus.AwaitingResponse)
+        }.forEach { dao.updateCheckpoint(it.copy(status = CheckpointStatus.Cancelled, resolved = now).row()) }
+    }
+
+    suspend fun snooze(id: String, minutes: Int, zone: java.time.ZoneId,
+        settings: PlanningSettings): Unit = database.withTransaction {
+        val checkpoint = checkNotNull(dao.checkpoint(id)).domain()
+        val now = clock.instant()
+        val policy = policy.first()
+        val commitment = checkNotNull(dao.commitment(checkpoint.commitmentId)).domain()
+        val until = maxOf(now, checkpoint.scheduled).plusSeconds(minutes * 60L)
+        check(!policy.isSuspended(now)) { "Resume assistance before snoozing." }
+        require(minutes in 1..minOf(policy.responseWindowMinutes, checkpoint.responseWindowMinutes)) {
+            "Snooze must fit the configured response window."
+        }
+        check(checkpoint.status != CheckpointStatus.Snoozed &&
+            checkpoint.derivedStatus(now) in setOf(CheckpointStatus.Scheduled, CheckpointStatus.AwaitingResponse)) {
+            "Only an open checkpoint can be snoozed once."
+        }
+        check(permitted(until, zone, settings, policy) &&
+            (commitment.targetCompletion == null || until <= commitment.targetCompletion)) {
+            "Choose a time within permitted accountability hours and before the target."
+        }
+        dao.updateCheckpoint(checkpoint.copy(scheduled = until, status = CheckpointStatus.Snoozed).row())
+    }
+
+    suspend fun dismiss(id: String): Unit = database.withTransaction {
+        val checkpoint = checkNotNull(dao.checkpoint(id)).domain()
+        check(checkpoint.status !in setOf(CheckpointStatus.Responded, CheckpointStatus.Cancelled)) {
+            "This checkpoint is already closed."
+        }
+        dao.updateCheckpoint(checkpoint.copy(status = CheckpointStatus.Cancelled, resolved = clock.instant()).row())
     }
 
     suspend fun transition(id: String, status: CommitmentStatus): OperationalCommitment =
         database.withTransaction {
+            if (status == CommitmentStatus.Accepted) return@withTransaction accept(id)
             val current = checkNotNull(dao.commitment(id)).domain()
+            if (current.status == status) return@withTransaction current
             val now = clock.instant()
             val next = when (status) {
                 CommitmentStatus.Accepted -> CommitmentTransitions.accept(current, now)
@@ -174,6 +270,8 @@ internal class AccountabilityRepository(
                 CommitmentStatus.Proposed -> current
             }
             dao.updateCommitment(next.row())
+            if (next.status !in setOf(CommitmentStatus.Accepted, CommitmentStatus.InProgress, CommitmentStatus.Proposed))
+                cancelPending(id, now)
             next
         }
 
@@ -186,30 +284,32 @@ internal class AccountabilityRepository(
     fun reports(commitmentId: String) =
         dao.reports(commitmentId).map { rows -> rows.map(ProgressReportRow::domain) }
 
-    suspend fun generateCheckpoints(commitment: OperationalCommitment): List<ProgressCheckpoint> =
-        database.withTransaction {
-            generateMissingCheckpoints(commitment)
-        }
-
-    private suspend fun generateMissingCheckpoints(
-        commitment: OperationalCommitment,
-    ): List<ProgressCheckpoint> {
-        val policy = dao.policy().first()?.domain ?: AccountabilityPolicy()
-        val existing = dao.checkpoints(commitment.id).first()
-        val generated = ProgressCheckpointRules.generate(commitment, policy, clock)
-            .filter { candidate -> existing.none { it.id == candidate.id } }
-        dao.insertCheckpoints(generated.map(ProgressCheckpoint::row))
-        return existing.map(ProgressCheckpointRow::domain) + generated
-    }
-
     suspend fun report(report: ProgressReport): ProgressReport = database.withTransaction {
-        dao.insertReport(report.row())
-        if (report.checkpointId != null) {
-            dao.checkpoint(report.checkpointId)?.let { row ->
-                val resolved = row.domain().expireOrRespond(report.timestamp, report.id)
-                dao.updateCheckpoint(resolved.row())
+        dao.reportById(report.id)?.let {
+            check(it.commitmentId == report.commitmentId && it.checkpointId == report.checkpointId)
+            return@withTransaction it.domain()
+        }
+        val commitment = checkNotNull(dao.commitment(report.commitmentId)).domain()
+        check(commitment.status in setOf(CommitmentStatus.Accepted, CommitmentStatus.InProgress)) {
+            "Accept the commitment before submitting a report."
+        }
+        val checkpoint = report.checkpointId?.let {
+            checkNotNull(dao.checkpoint(it)).domain().also { row ->
+                check(row.commitmentId == commitment.id && row.reportId == null &&
+                    row.status !in setOf(CheckpointStatus.Responded, CheckpointStatus.Cancelled)) {
+                    "This checkpoint cannot accept another report."
+                }
             }
         }
+        dao.insertReport(report.row())
+        checkpoint?.let { dao.updateCheckpoint(it.expireOrRespond(report.timestamp, report.id).row()) }
+        val next = when {
+            report.executionStatus == ProgressExecutionStatus.Completed -> CommitmentStatus.Completed
+            commitment.status == CommitmentStatus.Accepted && report.executionStatus in
+                setOf(ProgressExecutionStatus.Started, ProgressExecutionStatus.Progressing) -> CommitmentStatus.InProgress
+            else -> null
+        }
+        if (next != null) transition(commitment.id, next)
         report
     }
 

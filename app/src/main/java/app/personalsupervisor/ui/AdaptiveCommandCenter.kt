@@ -64,21 +64,27 @@ internal fun AdaptiveCommandCenter(
     viewModel: DashboardViewModel,
     activity: ActivityViewModel,
     planning: PlanningViewModel,
+    accountability: AccountabilityViewModel,
     onDedicatedChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val dashboardPreferences = readDashboardPreferences(context)
+    val accountabilityPanel: @Composable () -> Unit = {
+        AccountabilitySummary(accountability, zone, now, dashboardPreferences.simplifyPrivacy, records = records) {
+            planning.route.value = "accountability"
+        }
+    }
     if (layout == AdaptiveLayout.Expanded) {
-        ExpandedCommandCenter(modifier, tasks, records, now, zone, busy, viewModel, activity, planning,
+        ExpandedCommandCenter(modifier, tasks, records, now, zone, busy, viewModel, activity, planning, accountabilityPanel,
             enabled = dashboardPreferences.dedicatedEnabled, onEnter = { onDedicatedChange(true) })
     } else if (layout == AdaptiveLayout.Medium) {
-        MediumCommandCenter(modifier, tasks, records, now, zone, busy, viewModel, activity, planning,
+        MediumCommandCenter(modifier, tasks, records, now, zone, busy, viewModel, activity, planning, accountabilityPanel,
             enabled = dashboardPreferences.dedicatedEnabled, onEnter = { onDedicatedChange(true) })
     } else {
         if (dashboardPreferences.dedicatedEnabled) {
             OutlinedButton(onClick = { onDedicatedChange(true) }) { Text("Enter dedicated dashboard") }
         }
-        CommandCenter(modifier, tasks, records, now, zone, busy, viewModel, activity, planning)
+        CommandCenter(modifier, tasks, records, now, zone, busy, viewModel, activity, planning, accountabilityPanel)
     }
 }
 
@@ -93,6 +99,7 @@ private fun ExpandedCommandCenter(
     viewModel: DashboardViewModel,
     activity: ActivityViewModel,
     planning: PlanningViewModel,
+    accountabilityPanel: @Composable () -> Unit,
     enabled: Boolean,
     onEnter: () -> Unit,
 ) {
@@ -111,6 +118,7 @@ private fun ExpandedCommandCenter(
             item { TabletSchedulePanel(planning, state, zone) }
         }
         LazyColumn(Modifier.weight(0.95f).fillMaxHeight()) {
+            item { accountabilityPanel() }
             item { TabletIntelligencePanel(state, zone, planning) }
         }
     }
@@ -127,6 +135,7 @@ private fun MediumCommandCenter(
     viewModel: DashboardViewModel,
     activity: ActivityViewModel,
     planning: PlanningViewModel,
+    accountabilityPanel: @Composable () -> Unit,
     enabled: Boolean,
     onEnter: () -> Unit,
 ) {
@@ -142,6 +151,7 @@ private fun MediumCommandCenter(
         }
         LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
             item { TabletSchedulePanel(planning, state, zone) }
+            item { accountabilityPanel() }
             item { TabletIntelligencePanel(state, zone, planning) }
         }
     }
@@ -255,6 +265,7 @@ internal fun DedicatedDashboard(
     records: List<ActivityRecord>,
     activity: ActivityViewModel,
     planning: PlanningViewModel,
+    accountability: AccountabilityViewModel,
     zone: ZoneId,
     preferences: DashboardPreferences,
     onExit: () -> Unit,
@@ -295,6 +306,10 @@ internal fun DedicatedDashboard(
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Text("Dedicated dashboard", style = MaterialTheme.typography.titleLarge)
+            }
+            item {
+                AccountabilitySummary(accountability, zone, Instant.ofEpochMilli(reading.wall),
+                    preferences.simplifyPrivacy, dedicated = true)
             }
             item {
                 val title = dedicatedObjectiveTitle(

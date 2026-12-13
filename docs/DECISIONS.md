@@ -68,3 +68,7 @@ Use available window width, not device resolution or model, to select compact, m
 ## ADR 014 — Meaningful plan staleness
 
 Preserve accepted plan revisions and mark them stale when relevant input fingerprints change. Include task lifecycle, deadline, estimate, planning metadata, settings, timezone, local date and activity/active-timer state in the fingerprint. Do not continuously execute the planner or silently replace a revision. Date and evaluation age remain fallback stale indicators.
+
+## ADR 015 — Accountability interaction on schema 5
+
+Use typed interaction commands with UUID retry keys and transactional validation. Revision preserves the superseded commitment and its submitted reports, cancels open checkpoints and creates an accepted replacement. Checkpoint scheduling and snoozing validate against current policy and protected planning periods. Treatment of plans and tasks remains explicit and independent.
