@@ -135,8 +135,35 @@ class PlanningRepositoryTest {
     }
 
     @Test
+    fun migratesVersionFiveAndPreservesAcceptedAccountabilityRecords(): Unit = runBlocking {
+        seedPopulatedSchema(5)
+        val database = open()
+        assertEquals("Migration fixture", RoomTaskRepository(database).observeTasks().first().single().details.title)
+        assertEquals("live", database.activities().active()?.id)
+        assertEquals("Accepted", database.planning().revisions().first().single().state)
+        assertEquals("commit", database.accountability().commitments().first().single().id)
+        assertEquals("point", database.accountability().checkpoints("commit").first().single().id)
+        assertEquals("report", database.accountability().reports("commit").first().single().id)
+        assertTrue(database.reminders().visible().first().isEmpty())
+    }
+
+    @Test
     fun migratesVersionThreeAndPreservesExistingDataAndActiveTimer() = runBlocking {
-        val schema = instrumentation.context.assets.open("app.personalsupervisor.data.TaskDatabase/3.json")
+        seedPopulatedSchema(3)
+        val database = open()
+        assertEquals("Migration fixture", RoomTaskRepository(database).observeTasks().first().single().details.title)
+        assertEquals("live", database.activities().active()?.id)
+        assertEquals("plan", database.planning().revisions().first().single().id)
+        val history = RecoveryHistoryRepository(database)
+        history.record("r1", 2000, "Avoiding", "Synthetic", 10,
+            "Activate", "Accepted", "legacy", null)
+        assertEquals("Synthetic", history.observe.first().single().title)
+        history.deleteAll()
+        assertTrue(history.observe.first().isEmpty())
+    }
+
+    private fun seedPopulatedSchema(version: Int) {
+        val schema = instrumentation.context.assets.open("app.personalsupervisor.data.TaskDatabase/$version.json")
             .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
         val path = context.getDatabasePath(name)
         path.parentFile?.mkdirs()
@@ -161,18 +188,17 @@ class PlanningRepositoryTest {
                 "('live','Live fixture','Education',62000,'Timer','Measured',1,'Planned','fixture',62000,62000,200,7)")
             sql.execSQL("INSERT INTO plan_revisions (id,date,evaluated,version,state,payload) " +
                 "VALUES ('plan','2026-03-28',1000,2,'Accepted','{}')")
-            sql.version = 3
+            if (version == 5) {
+                sql.execSQL("INSERT INTO commitments (id,taskId,planRevisionId,objective,status,origin,created,updated) " +
+                    "VALUES ('commit','legacy','plan','Synthetic objective','Accepted','Planner',1000,1000)")
+                sql.execSQL("INSERT INTO progress_checkpoints (id,commitmentId,scheduled,purpose,expectedReportType," +
+                    "responseWindowMinutes,status,created,reportId) VALUES " +
+                    "('point','commit',2000,'IntermediateProgress','Progressing',30,'Responded',1000,'report')")
+                sql.execSQL("INSERT INTO progress_reports (id,commitmentId,checkpointId,timestamp,executionStatus) " +
+                    "VALUES ('report','commit','point',2200,'Progressing')")
+            }
+            sql.version = version
         }
-        val database = open()
-        assertEquals("Migration fixture", RoomTaskRepository(database).observeTasks().first().single().details.title)
-        assertEquals("live", database.activities().active()?.id)
-        assertEquals("plan", database.planning().revisions().first().single().id)
-        val history = RecoveryHistoryRepository(database)
-        history.record("r1", 2000, "Avoiding", "Synthetic", 10,
-            "Activate", "Accepted", "legacy", null)
-        assertEquals("Synthetic", history.observe.first().single().title)
-        history.deleteAll()
-        assertTrue(history.observe.first().isEmpty())
     }
 
     @Test

@@ -61,3 +61,7 @@ Accountability records remain application-private. Optional user notes require n
 ## 007B interaction
 
 See [Accountability interaction](ACCOUNTABILITY_INTERACTION.md) for user workflows, lifecycle updates and policy behavior. Acceptance, revision and reporting are transactional. Open checkpoints close on terminal transitions. Snoozed checkpoints become answerable at their new time. Report IDs are retry keys and each checkpoint accepts one report.
+
+## Order 007C notification delivery
+
+Order 007C projects typed notification slots from accepted commitments, checkpoints and eligible timer state. The delivery layer revalidates the live state and policy at posting. A delivery outcome records an Android interaction or restriction and carries no inference about the owner's behavior.

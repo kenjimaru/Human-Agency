@@ -8,3 +8,7 @@
 | Later | Timers, activity tracking, inspections, voice, adaptive support, synchronization and device integrations | Order and scope to be confirmed |
 
 Order 007B adds touch-based accountability interaction and typed commands. Proactive notifications and voice reporting remain subsequent assignments. See [Accountability interaction](ACCOUNTABILITY_INTERACTION.md).
+
+## Order 007C notification delivery
+
+Order 007C adds opt-in local notification delivery and one-time background scheduling to accountability. Device-specific qualification remains tracked in the [device matrix](DEVICE_MATRIX.md).

@@ -71,3 +71,7 @@ Added continuous seven-day synthetic planning coverage and a regression for dead
 ## Development Order 007B
 
 Added assignment review, checkpoint responses, progress reporting, commitment revision, accountability policy settings and privacy-aware dashboard summaries. Codex resumed primary implementation from Copilot Fusion's 007A baseline. The application version remains 0.5.0 and Room remains on schema 5.
+
+## Order 007C notification delivery
+
+- Added opt-in offline Android accountability reminders, protected-time and frequency checks, private notification actions, and a Room 6 delivery ledger.

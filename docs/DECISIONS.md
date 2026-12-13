@@ -72,3 +72,7 @@ Preserve accepted plan revisions and mark them stale when relevant input fingerp
 ## ADR 015 — Accountability interaction on schema 5
 
 Use typed interaction commands with UUID retry keys and transactional validation. Revision preserves the superseded commitment and its submitted reports, cancels open checkpoints and creates an accepted replacement. Checkpoint scheduling and snoozing validate against current policy and protected planning periods. Treatment of plans and tasks remains explicit and independent.
+
+## Order 007C notification delivery
+
+Order 007C uses one-time WorkManager jobs and a local Room delivery ledger. Android and Room have independent transactions, so retry relies on stable work and notification identity. The app uses generic content, owner-controlled consent and bounded frequency. See [Notification scheduling](NOTIFICATION_SCHEDULING.md).

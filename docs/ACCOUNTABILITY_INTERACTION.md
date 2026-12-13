@@ -30,3 +30,7 @@ python tools/capture_accountability.py
 The capture script checks expected labels before each image and rejects sensitive synthetic fields in the simplified view. The landscape report shows the selected response restored after the window changed size. Report forms persist through configuration changes within the process. Report and revision drafts are ephemeral after process termination.
 
 Captured views are [proposed assignment](screenshots/007b-proposed-assignment.png), [accepted commitment](screenshots/007b-accepted-commitment.png), [due checkpoint](screenshots/007b-due-checkpoint.png), [progress report](screenshots/007b-progress-report.png), [landscape report](screenshots/007b-progress-report-landscape.png), [obstacle report](screenshots/007b-obstacle-report.png), [revision](screenshots/007b-commitment-revision.png), [expanded panel](screenshots/007b-expanded-accountability.png) and [simplified privacy](screenshots/007b-simplified-privacy.png).
+
+## Order 007C notification delivery
+
+Android notification Review opens the matching commitment or checkpoint. Report progress opens the existing validated form. Snooze remains available in checkpoint details. Android dismissal affects only the delivery ledger. See [Notification scheduling](NOTIFICATION_SCHEDULING.md).

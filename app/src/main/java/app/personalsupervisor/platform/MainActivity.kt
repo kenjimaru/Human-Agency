@@ -14,6 +14,11 @@ import app.personalsupervisor.ui.PlanningViewModel
 import app.personalsupervisor.ui.AccountabilityViewModel
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        (application as SupervisorApplication).reminderQueue.reconcile()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

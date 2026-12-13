@@ -47,8 +47,12 @@ Version 0.5.0 is an engineering candidate pending critical emulator, Acer and su
 
 ## Development Order 007A
 
-Version 0.5.0 now includes the deterministic accountability domain and Room 5 persistence foundation. Commitments, checkpoints, progress reports and policy can be created and inspected locally. Notification delivery remains outside this assignment.
+Version 0.5.0 includes the deterministic accountability domain. Commitments, checkpoints, progress reports and policy can be created and inspected locally. Order 007C adds the notification delivery ledger in Room 6.
 
 ### Progress reporting and checkpoints
 
 Use **Open accountability** from the Command Center or **Accountability commitments** from Daily Plan. Review a proposal, accept or modify it, then use **Report progress** or open a checkpoint. Policy lives in Settings. See [Accountability interaction](docs/ACCOUNTABILITY_INTERACTION.md).
+
+## Order 007C notification delivery
+
+Settings â†’ Accountability notifications enables offline, best-effort reminders for accepted commitments. Android controls permission and channel delivery. See [Notification scheduling](docs/NOTIFICATION_SCHEDULING.md).

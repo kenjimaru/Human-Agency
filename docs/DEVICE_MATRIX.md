@@ -89,3 +89,15 @@ The API 31 emulator passed a real reboot recovery check with an active timer. Bo
 | Galaxy A33 5G | Qualification deferred. |
 
 Test totals include the opt-in synthetic seed, skipped in normal runs. Physical UI verification used navigation without capturing personal screens.
+
+## 2026-12-13 — Order 007C notification qualification
+
+| Environment | Result for 007C |
+| --- | --- |
+| API 31 AOSP emulator | Settings opt-in, test notification, background checkpoint notification, checkpoint deep link, report submission, snooze, pause suppression and background process restart verified. Clock and timezone broadcasts reconciled successfully. Doze and Battery Saver observations were limited. |
+| API 36 AOSP emulator | Explicit runtime permission denial and subsequent grant, Settings test notification, background checkpoint notification, private and public notification content, checkpoint deep link, report submission, later permission revocation, force-stop recovery and reboot recovery verified. |
+| Acer Iconia P10-11, API 35 | ADB-visible and keyguard showing. No installation or 007C runtime inspection. Custom ROM notification behavior remains unqualified. |
+| OPPO Reno2 F, API 36 | ADB-visible and keyguard showing. No installation or 007C runtime inspection. Custom ROM notification behavior remains unqualified. |
+| Galaxy A33 5G | Deferred by the assignment. |
+
+All live notification fixtures were synthetic and ran on disposable emulators. The earlier device matrix still applies to earlier orders. Timing and execution-state evidence is in the [build log](BUILD_LOG.md).

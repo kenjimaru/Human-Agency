@@ -347,3 +347,39 @@ The final debug APK is `app/build/outputs/apk/debug/app-debug.apk` (27,697,461 b
 The API 31 and API 36 full Android suites each reported 28 tests with no failures. The Acer offline repository suite reported 21 tests with no failures. Those counts include the opt-in screenshot seed, which is skipped during normal runs. The seed passed separately on the disposable API 36 emulator. Acer navigation opened accountability and its policy settings. The OPPO was locked and qualification remains pending. Galaxy A33 5G qualification stayed deferred.
 
 Nine synthetic captures were checked visually and against the UI hierarchy. The report remained open with Interrupted selected after a portrait-to-landscape transition. API 31 accountability and policy controls remained reachable at 130 percent font scale. The dedicated privacy capture and accessibility tree omit synthetic objectives, criteria, checkpoint and obstacle details. Light and dark themes were captured. Full TalkBack speech and hardware-keyboard traversal were outside this verification run.
+
+## 2026-12-13 — Development Order 007C
+
+- Baseline `2f02294167121082a32599ae9a6df4628a9a0570`. App 0.5.0 (5), planner v2, min SDK 31 and target/compile SDK 36. Room advanced to 6.
+- `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` succeeded. JVM 71 passed, 0 failed or skipped. The debug and test APKs built. Lint reported 0 errors and 22 warnings.
+- Reviewed the original 19 warnings. Fourteen were toolchain or library version notices, four were maintainability suggestions for the convenience SharedPreferences KTX extension, and one was the cosmetic missing app icon. No baseline warning described a security, privacy or functional defect. This run additionally reported version notices for WorkManager and both Compose test dependencies. Dependencies were selected for the assignment and were not upgraded to silence lint.
+- `aapt dump permissions` verified the five entries documented in [Notification scheduling](NOTIFICATION_SCHEDULING.md). `apksigner verify --verbose --print-certs` verified one Android Debug signer using APK Signature Scheme v2.
+- Debug APK `app/build/outputs/apk/debug/app-debug.apk` is 33,438,489 bytes. SHA-256 `1B4465CB02D2281729237F3BFDA631F5929755C84F5A516A048002526E86A5DF`.
+
+### Live delivery and interaction observations
+
+Times are device clock values on 2026-12-13, displayed in Europe/Prague. Android NotificationRecord creation time is measured independently of the Room ledger's posting attempt timestamp.
+
+| Environment and synthetic fixture | Notification target | Android creation | Delta or outcome |
+| --- | --- | --- | --- |
+| API 31, background checkpoint | 13:20:59.619 | 13:21:00.407 | +0.788 s |
+| API 36, background checkpoint | 13:23:43.901 | 13:23:43.997 | +0.096 s |
+| API 31, assistance paused | 13:23:26.560 | — | Ledger Suppressed; no post through target +10 s |
+| API 36, force-stop and reopen | 13:25:29.727 | 13:25:36.848 | +7.121 s; no post while force-stopped, then posted after reopening |
+| API 31, checkpoint snoozed before posting | 13:25:44.294 | 13:25:44.426 | +0.132 s; original 13:24:44.294 request replaced without a post |
+| API 31, additional background checkpoint | 13:24:02.778 | 13:24:02.874 | +0.096 s |
+| API 36, reboot without reopening the app | 13:27:36.068 | 13:28:09.722 | +33.654 s after target |
+| API 36, permission revoked with checkpoint pending | 13:28:50.684 | — | Ledger Suppressed; Settings reflected revocation |
+| API 31, screen off and forced deep Doze | 13:27:17.929 | — | Ledger Suppressed by the hourly guard; independent Doze delivery timing remains unverified |
+| API 31, ordinary background process kill | 13:29:48.208 | — | JobScheduler restarted the process at 13:29:55.009 and the worker recorded hourly suppression |
+
+The accepted baseline already had the same app version and debug signer. Emulator checks updated in place with `adb install -r` and left historical fixtures intact. Android permission was first denied on API 36. Settings reflected the denial, then an explicit second request was granted. API 31 required only app opt-in and Android channel availability. The owner-requested test notification posted on both APIs.
+
+Both live checkpoint actions opened the exact checkpoint and submitted a synthetic report. The API 36 ledger and Android notification shade confirmed obsolete follow-up cancellation and removal of the posted notice. Notification dumps showed a private notification, generic public version, and separate activity and dismissal PendingIntents. They did not expose the synthetic private objective or acceptance criteria. The initial force-stop trial reopened within the one-minute spacing guard and recorded a durable frequency suppression. The isolated retry is the successful force-stop row above.
+
+
+The live checkpoint trials recorded six posts, all after target, and six intentional suppressions. The remaining two suppressed targets were the rate-limited force-stop trial and an additional rate-limited API 31 fixture. No unexpected loss was observed in the isolated background, snooze, force-stop and reboot delivery trials. The Doze fixture establishes suppression while the screen was off and forced deep idle was active, with the rate limit binding. The ordinary process-kill trial establishes that JobScheduler restarted the killed app and revalidated the stored slot. Battery Saver allowed the explicitly requested test notification and scheduled delivery timing under Battery Saver remains unqualified. A timezone change and a brief wall-clock change on API 31 both ran the one-time clock reconciliation successfully. The emulator's previous timezone, idle configuration and Battery Saver state were restored.
+
+On each emulator, `adb shell am instrument -w -r app.personalsupervisor.test/androidx.test.runner.AndroidJUnitRunner` reported 31 cases with zero failures. Each full run exercised 29 tests and skipped the two separately gated synthetic seed fixtures. The 007C seed ran separately for the live scenarios. The populated Room 5 migration preserved the task, active timer, accepted plan, commitment, checkpoint and report on both APIs.
+
+Physical devices, OEM power policy, wearable presentation and scheduled delivery timing under isolated Doze and Battery Saver remain unqualified. Galaxy A33 5G stays deferred.

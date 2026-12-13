@@ -91,3 +91,7 @@ The engine is pure with respect to the application UI and uses an injectable clo
 ## Development Order 007B interaction
 
 Codex resumed primary implementation after Copilot Fusion's accepted 007A commit. The adaptive Command Center and dedicated dashboard share schema 5 accountability state with proposal, checkpoint and reporting screens. Typed commands cross the presentation boundary and call validated transactional repository operations. See [Accountability interaction](ACCOUNTABILITY_INTERACTION.md).
+
+## Order 007C notification delivery
+
+The evaluator projects typed reminder slots. The Room-backed coordinator uses injectable clocks, a queue and a delivery adapter. Android WorkManager provides unique one-time jobs, and the platform adapter handles consent, channels, posting and private actions. See [Notification scheduling](NOTIFICATION_SCHEDULING.md).

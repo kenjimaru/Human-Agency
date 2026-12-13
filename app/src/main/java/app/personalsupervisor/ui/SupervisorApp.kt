@@ -101,6 +101,24 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
         viewModel.closeEditor()
     }
 
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as
+        app.personalsupervisor.platform.SupervisorApplication
+    val notificationTarget by app.notificationTarget.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(notificationTarget) {
+        notificationTarget?.let { target ->
+            dedicatedMode = false
+            navigate(AppDestination.CommandCenter)
+            planning.route.value = "accountability"
+            accountability.selection.value = target.commitment
+            accountability.selectedCheckpoint.value = target.checkpoint
+            accountability.dialog.value = when {
+                target.report -> "report"
+                target.checkpoint != null -> "checkpoint"
+                else -> null
+            }
+            app.notificationTarget.value = null
+        }
+    }
     val presentationState = rememberSaveableStateHolder()
     SupervisorTheme(themeMode.value) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -122,6 +140,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             loaded.orEmpty(), categories, zone)
                         activityHistory ->
                             ActivityHistory(content, activity, records, loaded.orEmpty(), categories, zone)
+                        planningRoute == "notification-settings" -> ReminderSettings(content,
+                            close = { planning.route.value = null },
+                            editPolicy = { planning.route.value = "accountability-policy" })
                         planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
                             zone, checkNotNull(planningRoute), categories, accountability)
                         editing != null && loaded != null -> {
@@ -143,7 +164,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         destination == AppDestination.Tasks ->
                             TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning)
                         destination == AppDestination.Settings ->
-                            SettingsContent(content, themeMode) { planning.route.value = "accountability-policy" }
+                            SettingsContent(content, themeMode,
+                                onAccountability = { planning.route.value = "accountability-policy" },
+                                onNotifications = { planning.route.value = "notification-settings" })
                         else -> AdaptiveCommandCenter(content, layout, loaded, records, now, zone, busy,
                             viewModel, activity, planning, accountability,
                             onDedicatedChange = { dedicatedMode = it })
@@ -318,6 +341,7 @@ private fun SettingsContent(
     modifier: Modifier,
     themeMode: androidx.compose.runtime.MutableState<ThemeMode>,
     onAccountability: () -> Unit,
+    onNotifications: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = readDashboardPreferences(context)
@@ -330,6 +354,7 @@ private fun SettingsContent(
     Column(modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("Settings")
         TextButton(onClick = onAccountability) { Text("Accountability policy") }
+        TextButton(onClick = onNotifications) { Text("Accountability notifications") }
         Text("Appearance", style = MaterialTheme.typography.titleMedium)
         ThemeMode.entries.forEach { mode ->
             Row(

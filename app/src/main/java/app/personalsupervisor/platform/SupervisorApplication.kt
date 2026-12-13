@@ -2,6 +2,7 @@ package app.personalsupervisor.platform
 
 import android.app.Application
 import android.os.SystemClock
+import androidx.core.content.edit
 import android.util.AtomicFile
 import java.io.File
 import android.provider.Settings
@@ -15,8 +16,57 @@ import app.personalsupervisor.domain.ActivityClock
 import app.personalsupervisor.domain.Reading
 import java.util.UUID
 import java.time.Clock
+import app.personalsupervisor.domain.ReminderChannel
+import app.personalsupervisor.domain.ReminderLimits
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class SupervisorApplication : Application() {
+    internal val reminderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val notificationPrefs by lazy { getSharedPreferences("notification-consent", MODE_PRIVATE) }
+    internal val reminderOptions by lazy {
+        MutableStateFlow(ReminderPreferences(
+            notificationPrefs.getBoolean("enabled", false),
+            ReminderChannel.entries.filter { notificationPrefs.getBoolean(it.name, true) }.toSet(),
+            ReminderLimits(notificationPrefs.getInt("followUps", 1), notificationPrefs.getInt("gap", 15),
+                notificationPrefs.getInt("hourly", 3)),
+        ))
+    }
+    internal val notificationTarget = MutableStateFlow<ReminderTarget?>(null)
+    internal val reminderQueue by lazy { WorkReminderQueue(this) }
+    internal val notificationDelivery by lazy { AndroidReminderDelivery(this) }
+    internal val reminders by lazy {
+        ReminderCoordinator(clock, database, reminderOptions, reminderQueue, notificationDelivery)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        notificationDelivery.createChannels()
+        reminderScope.launch {
+            merge(
+                accountability.commitments.map { Unit }, accountability.checkpoints.map { Unit },
+                accountability.policy.map { Unit }, planning.settings.map { Unit },
+                database.activities().observe().map { Unit }, reminderOptions.map { Unit },
+            ).collect { reminderQueue.reconcile() }
+        }
+    }
+
+    internal fun saveReminderOptions(value: ReminderPreferences) {
+        notificationPrefs.edit {
+            putBoolean("enabled", value.enabled)
+            ReminderChannel.entries.forEach { putBoolean(it.name, it in value.channels) }
+            putInt("followUps", value.limits.followUps)
+            putInt("gap", value.limits.gapMinutes)
+            putInt("hourly", value.limits.hourly)
+        }
+        reminderOptions.value = value
+    }
+
     private val database by lazy { TaskDatabase.open(this) }
     internal val tasks by lazy { RoomTaskRepository(database) }
     private val bootCount by lazy {

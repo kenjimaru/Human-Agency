@@ -17,3 +17,7 @@
 | P1 | Order 007A commitment and accountability engine | Implemented. Commitments, checkpoints, reports, policy and Room schema 5 foundation are available; notification delivery remains subsequent scope. |
 
 | P1 | 007B Progress reporting and checkpoint interaction | See [interaction documentation](ACCOUNTABILITY_INTERACTION.md) and build verification. |
+
+## Order 007C notification delivery
+
+Order 007C implementation and qualification evidence are recorded in [Notification scheduling](NOTIFICATION_SCHEDULING.md), the [build log](BUILD_LOG.md) and the [device matrix](DEVICE_MATRIX.md).
