@@ -6,3 +6,5 @@
 | P1 | Qualify T1 on the Samsung and OPPO primary targets and verify the minimum API | Pending device availability |
 | P1 | Define daily planning acceptance criteria and reuse the offline task data model | Proposed next assignment |
 | Later | Refine remaining product features and peripheral requirements | Pending scope |
+| P1 | Order 006A continuous weekly simulation and planner correction | Implemented. See [weekly validation](WEEKLY_PLANNING_VALIDATION.md). |
+| Later | Consider multiple independent work windows and deadline-aware backtracking | Documented limitations. Existing conflicts and explicit alternatives remain available. |

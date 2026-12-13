@@ -19,3 +19,7 @@ Added offline activity timers and manual records, activity history, editable cat
 ## 0.4.0 — Development Order 005
 
 Added offline daily planning with configurable priorities, protected time, prerequisite checking, explainable recommendations and durable plan revisions. Schema 3 preserves tasks, categories, history and active timers.
+
+## Development Order 006A
+
+Added continuous seven-day synthetic planning coverage and a regression for deadline fragments shorter than one minute. Planner v2 skips those fragments without consuming time available to other tasks.

@@ -129,3 +129,11 @@ Five warm samples per operation, with one warm-up. Values are medians in millise
 The final APK passed all 13 instrumentation tests on each of API 31 AOSP, API 36 AOSP, OPPO API 36 and Acer API 35. Both emulators upgraded the accepted 0.3.0 APK in place with a synthetic task and active timer. The timer survived and was stopped successfully. UI verification generated and accepted a proposal, then verified that recalculation left the accepted revision intact. The first UI run exposed an overnight sleep recommendation on future plans. It was corrected to start recommendations at the selected day's wake time while retaining sleep in the schedule. The corrected flow passed on both emulators.
 
 The OPPO and Acer launched with no active default network and opened the daily plan and preferences screens. Galaxy A33 5G qualification remained deferred by the owner.
+
+## Development Order 006A — Weekly planner validation
+
+Validated a continuous seven-day synthetic fixture with fixed clocks and carried tasks, activities, remaining estimates and accepted snapshots. The sub-minute deadline regression failed on the accepted planner and passed after the planner v2 correction. A second regression records a feasible deadline that greedy ranking misses and demonstrates the explicit alternative. See [weekly planning validation](WEEKLY_PLANNING_VALIDATION.md).
+
+The final `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --offline` run passed. All 19 JVM tests passed. Lint reported zero errors and the same 15 existing warnings. The debug APK is `app/build/outputs/apk/debug/app-debug.apk` (26,281,822 bytes). The Android test APK also built successfully.
+
+An API 36 AOSP emulator ran `PlanningRepositoryTest` through AndroidJUnitRunner. All 3 tests passed, including the accepted revision and payload preservation check. Order 006A changed planner logic and the version label on newly generated proposals. Room remains on schema 3.

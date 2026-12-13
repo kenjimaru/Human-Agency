@@ -10,7 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal const val PLANNER_VERSION = 1
+internal const val PLANNER_VERSION = 2
 
 internal data class PriorityDomain(val id: String, val name: String, val importance: Int, val enabled: Boolean = true) {
     init { require(name.isNotBlank() && importance in 0..10) }
@@ -351,16 +351,13 @@ internal class DailyPlanner(private val clock: Clock) {
             while (cursor < slot.end) {
                 val candidate = ranked.firstOrNull {
                     val due = it.task.details.deadline
-                    remaining.getValue(it.task.id) > 0 && (due == null || due <= now || due > cursor)
+                    val limit = minOf(slot.end, due?.takeIf { it > now } ?: slot.end)
+                    remaining.getValue(it.task.id) > 0 && Window(cursor, limit).minutes > 0
                 } ?: break
                 val id = candidate.task.id
                 val due = candidate.task.details.deadline?.takeIf { it > now }
                 val limit = minOf(slot.end, due ?: slot.end)
                 val minutes = minOf(settings.maxSession.toLong(), remaining.getValue(id), Window(cursor, limit).minutes)
-                if (minutes <= 0) {
-                    cursor = limit
-                    continue
-                }
                 val end = cursor.plusSeconds(minutes * 60)
                 blocks += PlanBlock(candidate.task.details.title, Window(cursor, end), BlockKind.Work, id, candidate.reason)
                 remaining[id] = remaining.getValue(id) - minutes

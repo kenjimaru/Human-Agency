@@ -40,3 +40,7 @@ Use weighted factors normalized to 0–1. The editable default weights are impor
 - Stable ties use deadline, creation time and task UUID. A chosen alternative moves ahead of other executable candidates and must fit the same protected windows.
 
 A demanding school task can outrank a higher-interest project because of deadline slack. A late deadline leaves protected sleep intact and appears as a conflict. Intentional recreation retains its budget regardless of activity ratings. When a task's estimate is missing or its prerequisites are unresolved, explain the missing information.
+
+## ADR 008 — Skip unusable deadline fragments
+
+Planner v2 keeps whole-minute scheduling. A candidate needs at least one whole minute within the current slot and its deadline before it can consume the cursor. An unusable fragment leaves the time available to subsequent candidates and the affected objective visible in conflicts. This preserves existing revision payloads and leaves the greedy ranking model in place.
