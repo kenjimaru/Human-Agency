@@ -416,3 +416,9 @@ On API 31 emulator-5582 and API 36 emulator-5580, adb shell am instrument -w -r 
 gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --offline succeeded. The JVM suite ran 91 tests with zero failures or skips. Both APKs assembled. Lint reported 0 errors and 22 warnings.
 
 On API 31 emulator-5582 and API 36 emulator-5580, installed the debug and test APKs with adb install -r and ran adb shell am instrument -w -r -e class app.personalsupervisor.data.InterventionRepositoryTest,app.personalsupervisor.data.PlanningRepositoryTest app.personalsupervisor.test/androidx.test.runner.AndroidJUnitRunner. Each emulator passed 14 tests, including six intervention repository tests, populated schema 6-to-7 migration and concurrent calls against separate Room handles. Both requested AOSP environments were available. Physical device verification was outside this run. Galaxy A33 5G remains deferred.
+
+## Order 007D.2c.2
+
+The offline Gradle run of :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug succeeded. JVM 91 passed. Both APKs assembled. Lint reported 0 errors and 22 warnings.
+
+Installed both APKs with adb install -r and ran AndroidJUnitRunner restricted to InterventionRepositoryTest and PlanningRepositoryTest. API 31 emulator-5582 and API 36 emulator-5580 each passed 18 tests, including populated 7-to-8 migration, history deletion and reopen, and competing proposals through independent Room handles. The initial API 31 run rejected HAVING without GROUP BY in the migration backfill. The final passing implementation uses ORDER BY and LIMIT. Galaxy A33 5G stays deferred.

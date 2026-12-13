@@ -100,3 +100,7 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 ## Order 007D.2c.1
 
 Keep schema 7. SQLite writer serialization protects repository check-and-insert across database handles, including the time-dependent expiry checks. Retain the primary key for record identity and use the existing equivalence-key index for lookup.
+
+## Order 007D.2c.2
+
+Use an additive schema 8 migration to retain restriction metadata independently of intervention history. Scope the cooldown across unsolicited proposals and base it on creation time. Equivalent retries retain the original timestamp.

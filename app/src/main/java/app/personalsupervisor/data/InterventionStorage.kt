@@ -34,8 +34,17 @@ internal data class InterventionRow(
     val resultingCommitmentId: String?,
 )
 
+@Entity(tableName = "intervention_restrictions")
+internal data class InterventionRestriction(@PrimaryKey val key: String, val recordedAt: Long)
+
 @Dao
 internal interface InterventionDao {
+    @androidx.room.Upsert
+    suspend fun saveRestriction(restriction: InterventionRestriction)
+
+    @Query("SELECT recordedAt FROM intervention_restrictions WHERE `key` = :key")
+    suspend fun restrictionTime(key: String): Long?
+
     @Insert
     suspend fun insert(row: InterventionRow)
 
@@ -74,14 +83,22 @@ internal interface InterventionDao {
     suspend fun deleteResolved(): Int
 }
 
+internal const val INTERVENTION_COOLDOWN_KEY = "cooldown"
+
 private const val UNRESOLVED_INTERVENTION_STATES = "('Proposed','Presented','Snoozed','Accepted','Modified')"
 
 internal class UnsolicitedAssignmentPending(val interventionId: String) :
     IllegalStateException("An unresolved unsolicited assignment already exists.")
 
+internal class DeclinedIntervention : IllegalStateException("An equivalent intervention was declined.")
+
+internal class InterventionCooldown(val until: Instant) :
+    IllegalStateException("The intervention cooldown is active.")
+
 internal class InterventionRepository(
     private val database: TaskDatabase,
     private val clock: Clock = Clock.systemUTC(),
+    private val policy: SupervisionPolicy = SupervisionPolicy(),
 ) {
     private val dao = database.interventions()
 
@@ -94,15 +111,28 @@ internal class InterventionRepository(
             dao.activeEquivalent(key, now)?.let { return@withTransaction it }
             val expiration = expires.toEpochMilli()
             require(expiration > now) { "A new intervention must expire in the future." }
+            val unsolicited = identity.trigger != SupervisionTrigger.ExplicitRequest
+            if (unsolicited) {
+                if (dao.restrictionTime(key) != null) throw DeclinedIntervention()
+                val last = dao.restrictionTime(INTERVENTION_COOLDOWN_KEY)
+                if (last != null && policy.cooldownMinutes > 0) {
+                    val until = Instant.ofEpochMilli(last).plusSeconds(policy.cooldownMinutes * 60)
+                    if (Instant.ofEpochMilli(now) < until) throw InterventionCooldown(until)
+                }
+            }
             val isAssignment = identity.type == InterventionType.InitialAssignment ||
                 identity.type == InterventionType.NextAssignment
-            if (isAssignment && identity.trigger != SupervisionTrigger.ExplicitRequest) {
+            if (isAssignment && unsolicited) {
                 dao.activeUnsolicitedAssignmentId(now)?.let { throw UnsolicitedAssignmentPending(it) }
             }
             val row = InterventionRow(id, identity.type.name, identity.trigger?.name, identity.taskId,
                 identity.commitmentId, identity.planRevisionId, proposal, key, identity.policyVersion, now,
                 expiration, InterventionStatus.Proposed.name, null, null, null)
             dao.insert(row)
+            if (unsolicited) {
+                val last = dao.restrictionTime(INTERVENTION_COOLDOWN_KEY)
+                dao.saveRestriction(InterventionRestriction(INTERVENTION_COOLDOWN_KEY, maxOf(now, last ?: now)))
+            }
             row
         }
     }
@@ -129,7 +159,12 @@ internal class InterventionRepository(
             val result = row.copy(status = updated.status.name,
                 snoozedUntil = updated.snoozedUntil?.toEpochMilli(), resolved = updated.resolved?.toEpochMilli(),
                 resultingCommitmentId = resultingCommitmentId ?: row.resultingCommitmentId)
-            if (result != row) dao.update(result)
+            if (result != row) {
+                dao.update(result)
+                if (next == InterventionStatus.Declined && row.trigger != SupervisionTrigger.ExplicitRequest.name) {
+                    dao.saveRestriction(InterventionRestriction(row.equivalenceKey, now.toEpochMilli()))
+                }
+            }
             result
         }
 }

@@ -56,11 +56,12 @@ internal interface TaskDao {
     entities = [TaskRow::class, ActivityRow::class, CategoryRow::class, PlanningSettingsRow::class,
         TaskPlanningRow::class, PlanRevision::class, RecoveryHistoryRow::class,
         CommitmentRow::class, ProgressCheckpointRow::class, ProgressReportRow::class,
-        AccountabilityPolicyRow::class, ReminderRow::class, InterventionRow::class],
-    version = 7,
+        AccountabilityPolicyRow::class, ReminderRow::class, InterventionRow::class, InterventionRestriction::class],
+    version = 8,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3),
-        AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+        AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8, spec = InterventionRestrictionMigration::class)],
 )
 internal abstract class TaskDatabase : RoomDatabase() {
     abstract fun tasks(): TaskDao
@@ -78,5 +79,23 @@ internal abstract class TaskDatabase : RoomDatabase() {
         fun open(context: Context, name: String = NAME): TaskDatabase =
             Room.databaseBuilder(context.applicationContext, TaskDatabase::class.java, name)
                 .build()
+    }
+}
+
+internal class InterventionRestrictionMigration : androidx.room.migration.AutoMigrationSpec {
+    override fun onPostMigrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("""
+            INSERT INTO intervention_restrictions
+            SELECT 'cooldown', created FROM interventions
+            WHERE trigger IS NULL OR trigger != 'ExplicitRequest'
+            ORDER BY created DESC LIMIT 1
+        """.trimIndent())
+        db.execSQL("""
+            INSERT INTO intervention_restrictions
+            SELECT equivalenceKey, MAX(COALESCE(resolved, created)) FROM interventions
+            WHERE status = 'Declined' AND (trigger IS NULL OR trigger != 'ExplicitRequest')
+              AND equivalenceKey != 'cooldown'
+            GROUP BY equivalenceKey
+        """.trimIndent())
     }
 }

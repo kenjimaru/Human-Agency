@@ -6,6 +6,7 @@ import app.personalsupervisor.domain.InterventionStatus
 import app.personalsupervisor.domain.InterventionIdentity
 import app.personalsupervisor.domain.InterventionType
 import app.personalsupervisor.domain.SupervisionTrigger
+import app.personalsupervisor.domain.SupervisionPolicy
 import java.time.Clock
 import java.time.ZoneOffset
 import java.time.Instant
@@ -40,7 +41,7 @@ class InterventionRepositoryTest {
 
     @Test fun persistenceTransitionsHistoryAndReopen() = runBlocking {
         var database = open()
-        var repo = InterventionRepository(database, clock)
+        var repo = InterventionRepository(database, clock, SupervisionPolicy(cooldownMinutes = 0))
         val unrelated = RoomTaskRepository(database).create(app.personalsupervisor.domain.TaskDetails("Fixture"))
         val initial = repo.add("open")
         assertEquals(initial, repo.find("open"))
@@ -66,7 +67,7 @@ class InterventionRepositoryTest {
         database.close()
         db = null
         database = open()
-        repo = InterventionRepository(database, clock)
+        repo = InterventionRepository(database, clock, SupervisionPolicy(cooldownMinutes = 0))
         for (status in InterventionStatus.entries) {
             assertEquals(status.name, repo.find("state-${status.name}")?.status)
         }
@@ -86,7 +87,7 @@ class InterventionRepositoryTest {
         val tasks = RoomTaskRepository(database)
         tasks.create(app.personalsupervisor.domain.TaskDetails("Unrelated fixture"))
         val before = tasks.observeTasks().first()
-        val repo = InterventionRepository(database, clock)
+        val repo = InterventionRepository(database, clock, SupervisionPolicy(cooldownMinutes = 0))
         val original = repo.add("original")
         val keyInputs = identity("original")
         assertEquals(original, repo.insert("retry", keyInputs, null, now.plusSeconds(60)))
@@ -95,17 +96,17 @@ class InterventionRepositoryTest {
 
         val reopened = open()
         val laterClock = Clock.fixed(now.plusSeconds(10), ZoneOffset.UTC)
-        val reopenedRepo = InterventionRepository(reopened, laterClock)
+        val reopenedRepo = InterventionRepository(reopened, laterClock, SupervisionPolicy(cooldownMinutes = 0))
         assertEquals(original, reopenedRepo.insert("after-reopen", keyInputs, null, now.plusSeconds(60)))
         assertEquals(listOf(original), reopenedRepo.unresolved())
         assertEquals(before, RoomTaskRepository(reopened).observeTasks().first())
     }
 
     @Test fun concurrentEquivalentInsertsAcrossDatabaseHandlesReturnOneRecord() = runBlocking {
-        val first = InterventionRepository(open(), clock)
+        val first = InterventionRepository(open(), clock, SupervisionPolicy(cooldownMinutes = 0))
         val other = TaskDatabase.open(context, name)
         try {
-            val second = InterventionRepository(other, clock)
+            val second = InterventionRepository(other, clock, SupervisionPolicy(cooldownMinutes = 0))
             val keyInputs = unsolicited("same")
             val results = race(first, second) { repo, id ->
                 repo.insert(id, keyInputs, null, now.plusSeconds(600))
@@ -118,10 +119,10 @@ class InterventionRepositoryTest {
     }
 
     @Test fun concurrentDifferentUnsolicitedAssignmentsShareOneSlot() = runBlocking {
-        val first = InterventionRepository(open(), clock)
+        val first = InterventionRepository(open(), clock, SupervisionPolicy(cooldownMinutes = 0))
         val other = TaskDatabase.open(context, name)
         try {
-            val results = race(first, InterventionRepository(other, clock)) { repo, id ->
+            val results = race(first, InterventionRepository(other, clock, SupervisionPolicy(cooldownMinutes = 0))) { repo, id ->
                 runCatching { repo.insert(id, unsolicited(id), null, now.plusSeconds(600)) }
             }
             val winner = results.single { it.isSuccess }.getOrThrow()
@@ -134,7 +135,7 @@ class InterventionRepositoryTest {
     }
 
     @Test fun explicitAndMateriallyDifferentRequestsRemainDistinct() = runBlocking {
-        val repo = InterventionRepository(open(), clock)
+        val repo = InterventionRepository(open(), clock, SupervisionPolicy(cooldownMinutes = 0))
         val unsolicited = repo.insert("auto", unsolicited("same"), null, now.plusSeconds(600))
         val explicit = repo.insert("owner", identity("same"), null, now.plusSeconds(600))
         val changed = repo.insert("changed", identity("different"), null, now.plusSeconds(600))
@@ -146,18 +147,18 @@ class InterventionRepositoryTest {
 
     @Test fun terminalAndExpiredRowsReleaseBothCreationChecks() = runBlocking {
         val database = open()
-        val repo = InterventionRepository(database, clock)
+        val repo = InterventionRepository(database, clock, SupervisionPolicy(cooldownMinutes = 0))
         val inputs = unsolicited("same")
         val expires = now.plusSeconds(600)
         repo.insert("old", inputs, null, expires)
-        repo.transition("old", InterventionStatus.Declined, now)
+        repo.transition("old", InterventionStatus.Dismissed, now)
         val pending = repo.insert("pending", inputs, null, expires)
         assertEquals("pending", pending.id)
-        val atExpiration = InterventionRepository(database, Clock.fixed(expires, ZoneOffset.UTC))
+        val atExpiration = InterventionRepository(database, Clock.fixed(expires, ZoneOffset.UTC), SupervisionPolicy(cooldownMinutes = 0))
         val replacement = atExpiration.insert("replacement", inputs, null, expires.plusSeconds(60))
         assertEquals("replacement", replacement.id)
         assertEquals("Proposed", repo.find("pending")?.status)
-        assertEquals("Declined", repo.find("old")?.status)
+        assertEquals("Dismissed", repo.find("old")?.status)
     }
 
     private fun unsolicited(fingerprint: String) =
@@ -177,5 +178,69 @@ class InterventionRepositoryTest {
         ready.forEach { it.await() }
         start.complete(Unit)
         requests.awaitAll()
+    }
+
+    @Test fun declineSurvivesHistoryDeletionAndReopen() = runBlocking {
+        val database = open()
+        val repo = InterventionRepository(database, clock)
+        val inputs = unsolicited("declined")
+        val end = now.plusSeconds(600)
+        val tasks = RoomTaskRepository(database)
+        tasks.create(app.personalsupervisor.domain.TaskDetails("Unrelated"))
+        val before = tasks.observeTasks().first()
+        repo.insert("decline", inputs, null, end)
+        repo.transition("decline", InterventionStatus.Declined, now)
+        assertEquals(1, repo.deleteResolved())
+        assertNull(repo.find("decline"))
+        database.close()
+
+        val reopened = open()
+        val atBoundary = Clock.fixed(now.plusSeconds(120 * 60L), ZoneOffset.UTC)
+        val after = InterventionRepository(reopened, atBoundary)
+        val laterEnd = atBoundary.instant().plusSeconds(600)
+        assertTrue(runCatching { after.insert("retry", inputs, null, laterEnd) }
+            .exceptionOrNull() is DeclinedIntervention)
+        assertEquals("owner", after.insert("owner", inputs.copy(trigger = SupervisionTrigger.ExplicitRequest),
+            null, laterEnd).id)
+        assertEquals("changed", after.insert("changed", unsolicited("new context"), null, laterEnd).id)
+        assertEquals(before, RoomTaskRepository(reopened).observeTasks().first())
+    }
+
+    @Test fun dismissalRetainsOnlyCooldownAndAllowsRetryAtBoundary() = runBlocking {
+        val database = open()
+        val inputs = unsolicited("dismissed")
+        val options = SupervisionPolicy(cooldownMinutes = 5)
+        val repo = InterventionRepository(database, clock, options)
+        val expiry = now.plusSeconds(600)
+        repo.insert("dismiss", inputs, null, expiry)
+        repo.transition("dismiss", InterventionStatus.Dismissed, now)
+        repo.deleteResolved()
+        database.close()
+
+        val reopened = open()
+        val before = InterventionRepository(reopened, Clock.fixed(now.plusSeconds(299), ZoneOffset.UTC), options)
+        for (request in listOf(inputs, unsolicited("changed"))) {
+            val failure = runCatching { before.insert("early", request, null, expiry) }.exceptionOrNull()
+            assertEquals(now.plusSeconds(300), (failure as InterventionCooldown).until)
+        }
+        before.insert("explicit", inputs.copy(trigger = SupervisionTrigger.ExplicitRequest), null, expiry)
+        val at = InterventionRepository(reopened, Clock.fixed(now.plusSeconds(300), ZoneOffset.UTC), options)
+        assertEquals("retry", at.insert("retry", inputs, null, expiry).id)
+    }
+
+    @Test fun concurrentUnsolicitedReviewsCannotBypassCooldown() = runBlocking {
+        val first = InterventionRepository(open(), clock)
+        val other = TaskDatabase.open(context, name)
+        try {
+            val results = race(first, InterventionRepository(other, clock)) { repo, id ->
+                val inputs = unsolicited(id).copy(type = InterventionType.PriorityReview)
+                runCatching { repo.insert(id, inputs, null, now.plusSeconds(600)) }
+            }
+            assertEquals(1, results.count { it.isSuccess })
+            assertTrue(results.single { it.isFailure }.exceptionOrNull() is InterventionCooldown)
+            assertEquals(1, first.unresolved().size)
+        } finally {
+            other.close()
+        }
     }
 }

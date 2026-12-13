@@ -182,6 +182,21 @@ class PlanningRepositoryTest {
         assertTrue(history.observe.first().isEmpty())
     }
 
+    @Test
+    fun migratesVersionSevenAndBackfillsRestrictions() = runBlocking {
+        seedPopulatedSchema(7)
+        val database = open()
+        val dao = database.interventions()
+        assertEquals("Declined", dao.find("old-decline")?.status)
+        assertEquals(1200L, dao.restrictionTime("prior-key"))
+        assertEquals(1000L, dao.restrictionTime(INTERVENTION_COOLDOWN_KEY))
+        assertEquals("legacy", RoomTaskRepository(database).observeTasks().first().single().id)
+        assertEquals("reminder", database.reminders().visible().first().single().id)
+        assertEquals(1, InterventionRepository(database).deleteResolved())
+        assertNull(dao.find("old-decline"))
+        assertEquals(1200L, dao.restrictionTime("prior-key"))
+    }
+
     private fun seedPopulatedSchema(version: Int) {
         val schema = instrumentation.context.assets.open("app.personalsupervisor.data.TaskDatabase/$version.json")
             .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
@@ -228,6 +243,12 @@ class PlanningRepositoryTest {
                 sql.execSQL("INSERT INTO accountability_policy (id,assistanceEnabled,level,preferredCheckpointFrequencyMinutes," +
                     "responseWindowMinutes,maximumReminderFrequencyMinutes,permittedStartHour,permittedEndHour," +
                     "quietStartHour,quietEndHour,preferredDirectness) VALUES (1,1,'Level2Structured',60,30,120,7,22,22,7,2)")
+            }
+            if (version >= 7) {
+                sql.execSQL("INSERT INTO interventions (id,type,trigger,equivalenceKey,policyVersion,created,expires,status,resolved) " +
+                    "VALUES ('old-decline','PriorityReview','ApproachingDeadline','prior-key',1,1000,9000,'Declined',1200)")
+                sql.execSQL("INSERT INTO interventions (id,type,trigger,equivalenceKey,policyVersion,created,expires,status) " +
+                    "VALUES ('owner','PriorityReview','ExplicitRequest','explicit-key',1,2000,9000,'Proposed')")
             }
             sql.version = version
         }

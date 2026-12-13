@@ -45,3 +45,7 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 ## Order 007D.2c.1
 
 Proposal identity and transactional deduplication verified. Durable decline and cooldown enforcement and transactional commitment acceptance remain subsequent assignments. See [proactive supervision](PROACTIVE_SUPERVISION.md).
+
+## Order 007D.2c.2
+
+Persistent decline, cooldown and history deletion safeguards are implemented and verified. Transactional acceptance remains 007D.2c.3. Add legacy opaque-key cases to 007D.2e reconciliation testing.

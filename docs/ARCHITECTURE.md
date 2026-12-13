@@ -114,3 +114,7 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 ## Order 007D.2c.1
 
 Intervention creation uses typed identity inputs and a Room write transaction for equivalent-record lookup, unsolicited assignment slot enforcement and insert. See [proactive supervision](PROACTIVE_SUPERVISION.md).
+
+## Order 007D.2c.2
+
+Room schema 8 stores decline keys and the unsolicited cooldown timestamp separately from deletable intervention history. Proposal insertion reads those restrictions within its existing write transaction.
