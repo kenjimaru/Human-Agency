@@ -146,3 +146,7 @@ Qualification hardened event-driven Room-to-WorkManager coalescing (500 ms debou
 ## Order 007E
 
 Offline deterministic accountability analytics (`domain/AccountabilityAnalytics.kt`) compute commitment, progress reporting, supervision outcome, planning/execution and period-comparison summaries from authoritative Room schema-8 date-range queries (`data/AnalyticsRepository.kt`) on `Dispatchers.IO`. `ui/AnalyticsScreen.kt` presents compact, medium and expanded Material 3 views with accessible progress indicators, explicit denominators, privacy mode redaction and saved period state. See [Accountability analytics](ACCOUNTABILITY_ANALYTICS.md).
+
+## Order 007F
+
+Completed final Milestone 007 qualification under Room schema 8, hardening analytics history-completeness tracking (`supervision:history-deleted`), per-task overlap-free activity attribution across commitments, partial/future period notices, and `espresso-core:3.6.1` in `androidTestImplementation`. Documented Milestone 008 boundaries in [AI integration readiness](AI_INTEGRATION_READINESS.md).

@@ -116,3 +116,10 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Added offline deterministic accountability analytics (`domain/AccountabilityAnalytics.kt`, `data/AnalyticsRepository.kt`) covering commitments, progress reporting, supervision outcomes (unsolicited vs owner-requested), planning/execution accuracy with overlap-free timing confidence, and equivalent-period comparisons under Room schema 8.
 - Added adaptive Material 3 `AnalyticsScreen` (compact, medium and expanded layouts) with period selector (Today, Last 7 days, Last 30 days, Current week, Previous week, Custom range), accessible progress indicators, metric definitions, deleted-history and rolling-notification caveats, privacy mode redaction, and saved state restoration.
 - Added JVM (`AccountabilityAnalyticsTest`), Room (`AnalyticsRepositoryTest`) and Compose UI (`AnalyticsUiTest`) tests, synthetic screenshots (`007e-empty.png`, `007e-compact-populated.png`, `007e-expanded-populated.png`), and `docs/ACCOUNTABILITY_ANALYTICS.md`.
+
+## Order 007F
+
+- Completed final Milestone 007 accountability qualification under Room schema 8.
+- Hardened analytics history-completeness detection (`supervision:history-deleted` marker on `deleteResolved`), per-task overlap-free activity attribution across multiple commitments, and UI notices for non-failure outcomes, partial/future period comparisons, inferred duration attribution and current-status historical semantics.
+- Added `androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")` to address Android 14–16 `InputManager.getInstance()` test-framework reflection compatibility.
+- Added end-to-end 10-step workflow tests, deleted-dismissed-history tests and 20/100/300-record scaled performance benchmarks (`AccountabilityEndToEndQualificationTest`), verified real API 31 emulator reboot recovery, and documented Milestone 008 boundaries in `docs/AI_INTEGRATION_READINESS.md`.

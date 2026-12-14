@@ -115,6 +115,7 @@ internal const val INTERVENTION_COOLDOWN_KEY = "cooldown"
 internal const val SUPERVISION_PAUSED_KEY = "supervision:paused"
 internal const val SUPERVISION_RESUMED_KEY = "supervision:resumed"
 internal const val SUPERVISION_LAST_NOTIFIED_KEY = "supervision:last-notified"
+internal const val SUPERVISION_HISTORY_DELETED_KEY = "supervision:history-deleted"
 
 private fun notifiedRestrictionKey(id: String) = "supervision:notified:$id"
 private fun dismissedRestrictionKey(id: String) = "supervision:dismissed:$id"
@@ -388,6 +389,9 @@ internal class InterventionRepository(
     suspend fun resolved() = dao.resolved()
     suspend fun deleteResolved(): Int = database.withTransaction {
         val deleted = dao.deleteResolved()
+        if (deleted > 0) {
+            dao.saveRestriction(InterventionRestriction(SUPERVISION_HISTORY_DELETED_KEY, clock.millis()))
+        }
         dao.pruneNotificationMetadata(clock.instant().minusSeconds(7200).toEpochMilli())
         deleted
     }

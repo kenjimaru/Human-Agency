@@ -132,3 +132,7 @@ Retain Room schema 8. Coalesce rapid Room emissions (500 ms) before enqueuing ev
 ## Order 007E
 
 Retain Room schema 8 and compute accountability analytics on demand via date-range Room queries on `Dispatchers.IO` rather than duplicating operational records into a separate analytics table. Exclude open commitments, cancelled/not-yet-due checkpoints and open proposals from finalized rate denominators. Never compute psychological assessments or a universal productivity score, and never allow analytics to mutate policies or schedules.
+
+## Order 007F
+
+Retain Room schema 8. Persist a minimal `supervision:history-deleted` timestamp in `intervention_restrictions` when resolved intervention history is deleted so analytics warn accurately even without declined rows. Enforce a per-task overlap-free attribution cursor across completed commitments referencing the same task. Pin `androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")` to resolve Android 14–16 `InputManager.getInstance()` test-framework reflection incompatibility without modifying production dependencies or device OS settings.

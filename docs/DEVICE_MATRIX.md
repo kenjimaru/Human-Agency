@@ -155,3 +155,13 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | Acer Iconia P10-11, API 35 | Installed via `adb install -r` preserving personal app data. Repository and analytics suite (`app.personalsupervisor.data`) passed: 66 cases (63 passed, 3 opt-in fixtures skipped, 0 failures). Two-period `AnalyticsRepository.comparison(Last7Days)` completed in 80 ms. Screen remained locked, so interactive tablet UI verification remains pending owner unlock. |
 | OPPO Reno2 F, API 36 | Unavailable over ADB during this run. |
 | Galaxy A33 5G | Deferred by owner instruction; untouched. |
+
+## Order 007F
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`emulator-5582`) | Full instrumentation suite passed: 85 cases (80 passed, 5 opt-in fixtures skipped, 0 failures), including 10-step end-to-end workflow and scaled performance benchmark (20/100/300 records: analytics 44/20/35 ms, context 50/34/41 ms, reconcile 1/1/0 ms). Real `adb reboot` confirmed WorkManager `SystemJobService` jobs (`u0a108/3138`, `u0a108/3178`) recovered without reopening the app. |
+| API 36 AOSP (`emulator-5580`) | Full instrumentation suite passed: 85 cases (80 passed, 5 opt-in fixtures skipped, 0 failures), including 10-step end-to-end workflow and scaled performance benchmark (20/100/300 records: analytics 65/26/79 ms, context 42/32/53 ms, reconcile 2/1/1 ms). |
+| Acer Iconia P10-11, API 35 | Installed via `adb install -r` preserving personal data. Data, E2E and performance suite (`app.personalsupervisor.data`) passed: 69 cases (66 passed, 3 opt-in fixtures skipped, 0 failures; 20/100/300 records: analytics 90/191/353 ms, context 118/178/245 ms, reconcile 3/6/5 ms). Device remained locked, so unlocked UI/notification tap checks remain pending owner unlock. |
+| OPPO Reno2 F, API 36 | Unavailable over ADB during this run. Narrowly scoped `androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")` applied to address Android 14–16 `InputManager.getInstance()` test-framework incompatibility; physical verification pending device attachment. |
+| Galaxy A33 5G | Deferred by owner instruction; untouched. |

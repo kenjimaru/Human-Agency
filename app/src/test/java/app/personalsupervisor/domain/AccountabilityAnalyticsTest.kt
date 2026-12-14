@@ -306,4 +306,89 @@ class AccountabilityAnalyticsTest {
         assertNull(report.supervision.all.acceptanceRate.percentage)
         assertNull(report.planning.planVsRecordedDeltaMinutes)
     }
+
+    @Test
+    fun multipleCommitmentsSameTaskDoNotDoubleCountAndCrossMidnightClipsCleanly() {
+        val t1 = Instant.parse("2026-03-28T09:00:00Z")
+        val t2 = Instant.parse("2026-03-28T10:00:00Z")
+        // Two completed commitments referencing the SAME task with overlapping windows [09:00,11:00] and [10:00,12:00].
+        val c1 = commitment("c1", CommitmentStatus.Completed, t1, t1.plusSeconds(7200), t1.plusSeconds(7200), taskId = "shared-task", expectedMinutes = 60)
+        val c2 = commitment("c2", CommitmentStatus.Completed, t2, t2.plusSeconds(7200), t2.plusSeconds(7200), taskId = "shared-task", expectedMinutes = 60)
+        // Third completed commitment with NO matching recorded activity -> must NOT enter comparableCount!
+        val c3 = commitment("c3", CommitmentStatus.Completed, t1, t1.plusSeconds(3600), t1.plusSeconds(3600), taskId = "no-activity-task", expectedMinutes = 30)
+
+        // Single 60-minute activity running 10:00-11:00 (inside BOTH c1 and c2 windows!)
+        val sharedActivity = ActivityRecord(
+            id = "a-shared",
+            details = ActivityDetails("Shared work", "Education", "shared-task", 60, null, Intention.Planned, null, null),
+            start = t2.toEpochMilli(),
+            end = t2.plusSeconds(3600).toEpochMilli(),
+            actual = 60 * 60_000L,
+            method = Recording.Timer,
+            confidence = Confidence.Measured,
+            active = false,
+            deviceId = "d1",
+            created = t2.toEpochMilli(),
+            updated = t2.plusSeconds(3600).toEpochMilli(),
+        )
+        // Cross-midnight activity: 2026-03-29 23:30 UTC to 2026-03-30 00:30 UTC (60 min total, only 30 min inside March 29 if evaluated at 23:59)
+        val lateEval = Instant.parse("2026-03-30T01:00:00Z")
+        val midnightRange = AnalyticsDateRange(LocalDate.of(2026, 3, 29), LocalDate.of(2026, 3, 29), utc, lateEval)
+        val crossMidnight = ActivityRecord(
+            id = "a-midnight",
+            details = ActivityDetails("Late study", "Education", null, 60, null, Intention.Planned, null, null),
+            start = Instant.parse("2026-03-29T23:30:00Z").toEpochMilli(),
+            end = Instant.parse("2026-03-30T00:30:00Z").toEpochMilli(),
+            actual = 60 * 60_000L,
+            method = Recording.Manual,
+            confidence = Confidence.Estimated,
+            active = false,
+            deviceId = "d1",
+            created = Instant.parse("2026-03-29T23:30:00Z").toEpochMilli(),
+            updated = Instant.parse("2026-03-30T00:30:00Z").toEpochMilli(),
+        )
+
+        val report = AccountabilityAnalyticsEngine.compute(
+            range,
+            AnalyticsDataset(commitments = listOf(c1, c2, c3), activities = listOf(sharedActivity)),
+        )
+        // Only c1 claims the 60-min shared activity; c2 gets 0 (no double-counting!), c3 has no activity -> comparableCount == 1, totalActual == 60!
+        assertEquals(1, report.commitments.plannedVsActual.comparableCount)
+        assertEquals(60L, report.commitments.plannedVsActual.totalActualMinutes)
+
+        val midnightReport = AccountabilityAnalyticsEngine.compute(
+            midnightRange,
+            AnalyticsDataset(activities = listOf(crossMidnight)),
+        )
+        // Only the 30 min before 2026-03-30T00:00:00Z belong to March 29!
+        assertEquals(30L, midnightReport.planning.recordedTotalMinutes)
+        assertEquals(30L, midnightReport.planning.recordedEstimatedMinutes)
+    }
+
+    @Test
+    fun deletedNonDeclinedHistoryFlagsIncompletenessAndFutureRangeIsMarked() {
+        // History deleted at 2026-03-28T12:00Z with ZERO decline restrictions -> still flagged incomplete!
+        val deletedOnlyDismissed = AccountabilityAnalyticsEngine.compute(
+            range,
+            AnalyticsDataset(
+                interventions = emptyList(),
+                retainedDeclineRestrictionCount = 0,
+                interventionHistoryDeletedAt = Instant.parse("2026-03-28T12:00:00Z"),
+            ),
+        )
+        assertTrue(deletedOnlyDismissed.supervision.historyMayBeIncomplete)
+
+        // Future custom range is marked isFuture = true and isIncomplete = true, with 0 unrecorded elapsed time.
+        val futureRange = resolveAnalyticsRange(
+            AnalyticsPeriodKind.Custom,
+            utc,
+            evaluatedAt,
+            customStart = LocalDate.of(2026, 4, 1),
+            customEnd = LocalDate.of(2026, 4, 7),
+        )
+        assertTrue(futureRange.isFuture)
+        assertTrue(futureRange.isIncomplete)
+        val futureReport = AccountabilityAnalyticsEngine.compute(futureRange, AnalyticsDataset())
+        assertEquals(0L, futureReport.planning.unrecordedElapsedMinutes)
+    }
 }

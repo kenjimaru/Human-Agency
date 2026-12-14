@@ -33,6 +33,7 @@ internal data class AnalyticsDateRange(
     val elapsedEndInstant: Instant get() = minOf(evaluatedAt, endExclusiveInstant)
     val dayCount: Long get() = ChronoUnit.DAYS.between(startDate, endDate) + 1L
     val isIncomplete: Boolean get() = evaluatedAt.isBefore(endExclusiveInstant)
+    val isFuture: Boolean get() = evaluatedAt.isBefore(startInstant)
 
     fun contains(instant: Instant): Boolean =
         !instant.isBefore(startInstant) && instant.isBefore(endExclusiveInstant)
@@ -278,6 +279,7 @@ internal data class AnalyticsDataset(
     val retainedSupervisionNotificationCount: Int = 0,
     val retainedReminderPostedCount: Int = 0,
     val retainedDeclineRestrictionCount: Int = 0,
+    val interventionHistoryDeletedAt: Instant? = null,
 )
 
 internal object AccountabilityAnalyticsEngine {
@@ -354,16 +356,24 @@ internal object AccountabilityAnalyticsEngine {
         var totalActual = 0L
         val deltas = mutableListOf<Long>()
         var uncertainSamples = 0
-        for (c in completed) {
+        val usedUntilByTask = mutableMapOf<String, Long>()
+        val orderedCompleted = completed.sortedWith(
+            compareBy<OperationalCommitment> { (it.acceptedStart ?: it.accepted ?: it.created).toEpochMilli() }
+                .thenBy { (it.completed ?: range.elapsedEndInstant).toEpochMilli() }
+                .thenBy { it.id },
+        )
+        for (c in orderedCompleted) {
             val planned = c.expectedDurationMinutes?.toLong() ?: continue
             val taskId = c.taskId ?: continue
-            val from = (c.acceptedStart ?: c.accepted ?: c.created).toEpochMilli()
+            val rawFrom = (c.acceptedStart ?: c.accepted ?: c.created).toEpochMilli()
             val to = (c.completed ?: range.elapsedEndInstant).toEpochMilli()
+            val from = maxOf(rawFrom, usedUntilByTask[taskId] ?: Long.MIN_VALUE)
             if (to <= from) continue
             val matching = materializeActivities(data.activities.filter { it.details.taskId == taskId }, data.activeReading)
             val allocated = allocateByRecord(matching, from, to)
             val actualMillis = allocated.values.sum()
             if (actualMillis <= 0L) continue
+            usedUntilByTask[taskId] = maxOf(usedUntilByTask[taskId] ?: Long.MIN_VALUE, to)
             val actualMinutes = (actualMillis / 60_000.0).roundToLong()
             comparableCount++
             totalPlanned += planned
@@ -517,7 +527,10 @@ internal object AccountabilityAnalyticsEngine {
         val all = breakdown(inRange)
         val unsolicited = breakdown(inRange.filter { !it.isOwnerRequested })
         val ownerRequested = breakdown(inRange.filter { it.isOwnerRequested })
-        val historyIncomplete = data.retainedDeclineRestrictionCount > 0 && inRange.none { it.status == InterventionStatus.Declined }
+        val deletedWithinOrAfterRange = data.interventionHistoryDeletedAt != null &&
+            !data.interventionHistoryDeletedAt.isBefore(range.startInstant)
+        val historyIncomplete = deletedWithinOrAfterRange ||
+            (data.retainedDeclineRestrictionCount > 0 && inRange.none { it.status == InterventionStatus.Declined })
 
         return SupervisionAnalytics(
             all = all,

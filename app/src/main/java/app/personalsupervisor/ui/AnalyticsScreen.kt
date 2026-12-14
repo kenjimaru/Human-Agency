@@ -169,9 +169,17 @@ internal fun AnalyticsScreen(
                 }
                 ui.comparison?.let { comp ->
                     val r = comp.current.range
+                    val periodLabel = when {
+                        r.isFuture -> " · Future period (no elapsed time yet)"
+                        r.isIncomplete -> " · In-progress period"
+                        else -> " · Complete period"
+                    }
                     Text(
-                        "${r.startDate} to ${r.endDate} (${r.dayCount} day${if (r.dayCount == 1L) "" else "s"}, ${r.zone.id})" +
-                            if (r.isIncomplete) " · In-progress period" else " · Complete period",
+                        "${r.startDate} to ${r.endDate} (${r.dayCount} day${if (r.dayCount == 1L) "" else "s"}, ${r.zone.id})$periodLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Outcomes reflect current recorded status for items attributed to this period, not reconstructed historical state.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -269,6 +277,10 @@ private fun CommitmentAnalyticsCard(c: CommitmentAnalytics) {
             SectionHeading("Commitments")
             Text("Accepted: ${c.acceptedCount} · Completed: ${c.completedCount} · Open: ${c.outstandingCount} (Overdue: ${c.overdueCount})")
             Text("Cancelled: ${c.cancelledCount} · Superseded: ${c.supersededCount} · Deferred: ${c.deferredCount}")
+            Text(
+                "Non-completed outcomes (cancelled, deferred, superseded) are not necessarily failures; open commitments are excluded from completion rate.",
+                style = MaterialTheme.typography.bodySmall,
+            )
             RateVisualRow("Completion rate", c.completionRate)
             RateVisualRow("On-time completion", c.onTimeCompletionRate)
             Text(
@@ -282,10 +294,10 @@ private fun CommitmentAnalyticsCard(c: CommitmentAnalytics) {
                 ),
             )
             Text(
-                if (c.plannedVsActual.comparableCount == 0) "Planned vs actual duration: no comparable completed commitments"
+                if (c.plannedVsActual.comparableCount == 0) "Planned vs actual duration (inferred from matching task activities): no comparable completed commitments"
                 else String.format(
                     Locale.US,
-                    "Planned %d min vs actual %d min (avg delta %+.1f min across %d; %d uncertain)",
+                    "Planned %d min vs inferred actual %d min (avg delta %+.1f min across %d; %d uncertain)",
                     c.plannedVsActual.totalPlannedMinutes,
                     c.plannedVsActual.totalActualMinutes,
                     c.plannedVsActual.averageDeltaMinutes ?: 0.0,
@@ -337,7 +349,7 @@ private fun SupervisionAnalyticsCard(s: SupervisionAnalytics) {
             SectionHeading("Supervision outcomes")
             if (s.historyMayBeIncomplete) {
                 Text(
-                    "Note: retained decline restrictions exist without matching history rows; deleted history may reduce counts.",
+                    "Coverage warning: prior intervention history deletion or retained decline restrictions indicate this period's history may be incomplete.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -393,7 +405,11 @@ private fun ComparisonCard(comparison: AnalyticsComparison) {
             SectionHeading("Period comparison")
             Text(
                 "Compared against ${prev.range.startDate} to ${prev.range.endDate}" +
-                    if (cur.range.isIncomplete) " (current period is still in progress)" else "",
+                    when {
+                        cur.range.isFuture -> " (current range is in the future)"
+                        cur.range.isIncomplete -> " (partial period: current period has less elapsed time than the full prior period)"
+                        else -> ""
+                    },
                 style = MaterialTheme.typography.bodySmall,
             )
             if (!prev.hasAnyObservation) {

@@ -73,3 +73,9 @@ Synthetic emulator captures (API 31 AOSP):
 - [Empty / insufficient-data state](screenshots/007e-empty.png)
 - [Compact populated layout](screenshots/007e-compact-populated.png)
 - [Expanded populated layout](screenshots/007e-expanded-populated.png)
+
+## Order 007F qualification corrections
+
+- **Complete history-deletion detection:** `InterventionRepository.deleteResolved()` now records a privacy-preserving deletion timestamp (`supervision:history-deleted`) in `intervention_restrictions` whenever `deleted > 0`. `historyMayBeIncomplete` warns when either a deletion occurred at or after `range.startInstant` (even when no declined interventions existed) or retained decline restrictions lack matching history rows.
+- **No duplicate activity attribution across commitments:** Completed commitments referencing the same `taskId` now advance a per-task overlap-free cursor (`usedUntilByTask`) sorted by `(start, end, id)`, preventing an activity spanning overlapping commitment windows from being attributed twice. Planned-vs-actual duration is explicitly labeled as inferred from matching task activities, not confirmed commitment execution.
+- **Explicit non-failure, partial-period and historical-state caveats:** The UI explicitly states that non-completed outcomes (cancelled, deferred, superseded) are not necessarily failures, labels future and in-progress periods as partial comparisons with unequal elapsed coverage, and clarifies that outcomes reflect current recorded status for items attributed to the period rather than reconstructed historical snapshots.
