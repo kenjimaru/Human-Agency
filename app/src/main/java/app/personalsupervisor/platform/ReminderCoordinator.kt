@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import app.personalsupervisor.data.AccountabilityRepository
 import app.personalsupervisor.data.PlanningRepository
 import app.personalsupervisor.data.ReminderRow
+import app.personalsupervisor.data.SUPERVISION_CLAIM_TTL_MILLIS
 import app.personalsupervisor.data.TaskDatabase
 import app.personalsupervisor.domain.*
 import java.security.MessageDigest
@@ -164,6 +165,7 @@ internal class ReminderCoordinator(
         if (clock.millis() < initial.due) return@withLock true
         // Commit the attempt first. A retry can recover a notification already registered with Android.
         initial.record(DeliveryState.Eligible)
+        NotificationDeliveryLock.mutex.withLock {
         db.withTransaction {
             val row = dao.find(id) ?: return@withTransaction false
             val now = clock.instant()
@@ -191,8 +193,10 @@ internal class ReminderCoordinator(
             val parent = posts.firstOrNull { !it.followUp && it.matches(slot) }
             val followUpAllowed = !row.followUp || options.limits.followUps > 0 &&
                 parent?.state() == DeliveryState.Posted
-            val supervisionPosts = db.interventions().recentNotificationTimes(now.minusSeconds(lookbackSeconds).toEpochMilli())
-                .map { "supervision" to Instant.ofEpochMilli(it) }
+            val supervisionPosts = (
+                db.interventions().recentNotificationTimes(now.minusSeconds(lookbackSeconds).toEpochMilli()) +
+                    db.interventions().activeClaimTimes(now.toEpochMilli() - SUPERVISION_CLAIM_TTL_MILLIS)
+                ).map { "supervision" to Instant.ofEpochMilli(it) }
             val reason = reminderRestriction(slot, now, clock, zone(), planning.settings.first(), policy,
                 options.enabled && slot.channel in options.channels && restrictions == null && followUpAllowed,
                 options.limits, posts.mapNotNull { item ->
@@ -206,6 +210,7 @@ internal class ReminderCoordinator(
             if (!delivery.isActive(id)) delivery.post(id, slot.purpose, slot.expires)
             row.record(DeliveryState.Posted, posted = now.toEpochMilli())
             false
+        }
         }
     }
 

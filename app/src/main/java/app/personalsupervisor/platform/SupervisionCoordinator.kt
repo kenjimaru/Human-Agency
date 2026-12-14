@@ -49,6 +49,15 @@ internal fun supervisionNotificationTag(interventionId: String): String {
     return "supervision-$digest"
 }
 
+/**
+ * Process-wide lock serializing shared notification-budget checks and claim reservations
+ * across ReminderCoordinator and SupervisionCoordinator without holding a lock across OS IPC.
+ * Lock order: coordinator.lock -> NotificationDeliveryLock.mutex -> Room transaction.
+ */
+internal object NotificationDeliveryLock {
+    val mutex = Mutex()
+}
+
 internal class SupervisionCoordinator(
     private val db: TaskDatabase,
     private val repository: InterventionRepository,
@@ -185,13 +194,17 @@ internal class SupervisionCoordinator(
             if (!withinFrequencyLimits(now, options.limits, freshPolicy)) continue
 
             val urgency = interventionUrgency(type)
-            val claimToken = repository.tryClaimNotificationDelivery(candidate.id, now) ?: continue
-            if (delivery.isActive(tag)) {
-                repository.completeNotificationDelivery(candidate.id, claimToken, now)
-                continue
-            }
-            if (delivery.restriction(channel) != null || !withinFrequencyLimits(now, options.limits, freshPolicy)) {
-                repository.releaseNotificationDeliveryClaim(candidate.id, claimToken)
+            val claimToken = NotificationDeliveryLock.mutex.withLock {
+                if (delivery.isActive(tag)) {
+                    repository.recordNotificationPosted(candidate.id, now)
+                    return@withLock null
+                }
+                if (delivery.restriction(channel) != null || !withinFrequencyLimits(now, options.limits, freshPolicy)) {
+                    return@withLock null
+                }
+                repository.tryClaimNotificationDelivery(candidate.id, now)
+            } ?: continue
+            if (!repository.holdsNotificationClaim(candidate.id, claimToken)) {
                 continue
             }
             try {
@@ -202,8 +215,8 @@ internal class SupervisionCoordinator(
                 repository.releaseNotificationDeliveryClaim(candidate.id, claimToken)
                 return null
             }
-            repository.completeNotificationDelivery(candidate.id, claimToken, now)
-            return candidate.id
+            val finalized = repository.completeNotificationDelivery(candidate.id, claimToken, now)
+            return if (finalized) candidate.id else null
         }
         return null
     }
@@ -217,7 +230,8 @@ internal class SupervisionCoordinator(
         val lookbackSeconds = maxOf(7200L, unsolicitedIntervalSeconds)
         val lastSupervision = repository.lastNotificationTime()
         if (lastSupervision != null && lastSupervision.isAfter(now.minusSeconds(unsolicitedIntervalSeconds))) return false
-        val supervisionPosts = repository.recentNotificationTimes(now.minusSeconds(lookbackSeconds))
+        val supervisionPosts = repository.recentNotificationTimes(now.minusSeconds(lookbackSeconds)) +
+            repository.activeClaimTimes(now)
         val reminderPosts = db.reminders().current(now.minusSeconds(lookbackSeconds).toEpochMilli())
             .mapNotNull { it.posted?.let(Instant::ofEpochMilli) }
         val allRecent = (reminderPosts + supervisionPosts + listOfNotNull(lastSupervision)).distinct()

@@ -902,6 +902,162 @@ class ProactiveSupervisionIntegrationTest {
         }
     }
 
+    @Test
+    fun n01_staleCompletionCannotOverwriteNewerEvidenceAndTokensAreMonotonic() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val repo = InterventionRepository(db, clock)
+            val id = "n01-fencing-check"
+
+            // Release + re-claim at the exact same instant must never reuse a token (anti-ABA).
+            val token1 = checkNotNull(repo.tryClaimNotificationDelivery(id, startInstant))
+            assertTrue(repo.releaseNotificationDeliveryClaim(id, token1))
+            val token2 = checkNotNull(repo.tryClaimNotificationDelivery(id, startInstant))
+            assertTrue(token2 > token1)
+
+            // Lease expires and newer claimant acquires token3.
+            val t1 = startInstant.plusMillis(SUPERVISION_CLAIM_TTL_MILLIS + 1_000L)
+            val token3 = checkNotNull(repo.tryClaimNotificationDelivery(id, t1))
+            assertTrue(token3 > token2)
+
+            // Stale completion with token2 must be rejected without touching notified or token3.
+            assertFalse(repo.completeNotificationDelivery(id, token2, startInstant))
+            assertFalse(repo.isNotified(id))
+            assertTrue(repo.holdsNotificationClaim(id, token3))
+            assertEquals(
+                0,
+                db.interventions().supervisionNotificationCountInRange(
+                    startInstant.minusSeconds(60).toEpochMilli(),
+                    t1.plusSeconds(60).toEpochMilli(),
+                ),
+            )
+
+            // Current owner finalizes cleanly with t1.
+            assertTrue(repo.completeNotificationDelivery(id, token3, t1))
+            assertTrue(repo.isNotified(id))
+            assertFalse(repo.holdsNotificationClaim(id, token3))
+            assertEquals(t1, repo.lastNotificationTime())
+
+            // Repeated completion cannot overwrite existing evidence.
+            assertFalse(repo.completeNotificationDelivery(id, token3, startInstant))
+            assertEquals(t1, repo.lastNotificationTime())
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun n02_sharedBudgetSerializesConcurrentSupervisionAndReminderWithOneSlotRemaining() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val enteredPost = CompletableDeferred<Unit>()
+            val allowFinishPost = CompletableDeferred<Unit>()
+            val supervisionDelivery = FakeSupervisionDelivery().apply {
+                onPostEnter = {
+                    enteredPost.complete(Unit)
+                    runBlocking { allowFinishPost.await() }
+                }
+            }
+            val oneSlotPrefs = MutableStateFlow(
+                ReminderPreferences(
+                    enabled = true,
+                    limits = ReminderLimits(followUps = 0, gapMinutes = 15, hourly = 1),
+                ),
+            )
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic shared-budget task", estimatedMinutes = 30))
+
+            val accountability = AccountabilityRepository(db, clock)
+            val reminderPosts = mutableListOf<String>()
+            val reminderDelivery = object : ReminderDelivery {
+                override fun restriction(channel: ReminderChannel): String? = null
+                override fun isActive(id: String): Boolean = id in reminderPosts
+                override fun post(id: String, purpose: CheckpointPurpose, expires: Instant) {
+                    reminderPosts += id
+                }
+                override fun cancel(id: String) {}
+            }
+            val reminderJobs = mutableMapOf<String, Instant>()
+            val reminderQueue = object : ReminderQueue {
+                override fun schedule(id: String, due: Instant) { reminderJobs[id] = due }
+                override fun cancel(id: String) { reminderJobs.remove(id) }
+            }
+            val reminderCoord = ReminderCoordinator(
+                activityClock = ActivityClock { Reading(clock.millis(), 10_000L, 1) },
+                db = db,
+                preferences = oneSlotPrefs,
+                queue = reminderQueue,
+                delivery = reminderDelivery,
+                clock = clock,
+                zone = { utc },
+            )
+            val (repo, supervisionCoord) = coordinator(
+                db, clock, queue, supervisionDelivery, oneSlotPrefs, policy = SupervisionPolicy(cooldownMinutes = 0),
+            )
+
+            // Direction 1: Supervision claims the 1 budget slot and pauses mid-post;
+            // concurrent Reminder must see the in-flight claim and not bypass the 1-slot hourly cap.
+            val supRun = async(Dispatchers.IO) { supervisionCoord.evaluateAndNotify() }
+            kotlinx.coroutines.withTimeout(10_000) { enteredPost.await() }
+
+            val due = startInstant
+            val c1 = OperationalCommitment(
+                id = "c-n02-1", taskId = "other-task-1", planRevisionId = null,
+                objective = "Agreed reminder objective", successCriteria = "Done",
+                proposedStart = startInstant, acceptedStart = null, expectedDurationMinutes = 45,
+                targetCompletion = null, status = CommitmentStatus.Proposed, origin = CommitmentOrigin.Manual,
+                created = startInstant, accepted = null, updated = startInstant, completed = null,
+            )
+            accountability.propose(c1)
+            accountability.accept(c1.id, CommitmentTerms(startInstant, 45, null, null, listOf(due)), utc, daytimeSettings)
+            reminderCoord.reconcile()
+            val reminderId = reminderJobs.entries.first { it.value.toEpochMilli() == due.toEpochMilli() }.key
+            reminderCoord.deliver(reminderId)
+
+            allowFinishPost.complete(Unit)
+            val supResult = supRun.await()
+
+            val postedSupId = checkNotNull(supResult.notifiedId)
+            assertEquals(1, supervisionDelivery.posts.size)
+            assertEquals(0, reminderPosts.size)
+            assertEquals(1, supervisionDelivery.posts.size + reminderPosts.size)
+            assertTrue(repo.isNotified(postedSupId))
+            assertEquals(DeliveryState.Suppressed.name, db.reminders().find(reminderId)?.state)
+
+            // Direction 2 (fresh clock +3h): Agreed initial Reminder posts first; Supervision must respect 1-slot cap.
+            accountability.transition(c1.id, CommitmentStatus.Completed)
+            repo.transition(postedSupId, InterventionStatus.Dismissed, clock.value)
+
+            val later = startInstant.plusSeconds(10_800)
+            clock.value = later
+            val c2 = c1.copy(
+                id = "c-n02-2",
+                taskId = "other-task-2",
+                proposedStart = later,
+                created = later,
+                updated = later,
+            )
+            accountability.propose(c2)
+            accountability.accept(c2.id, CommitmentTerms(later, 45, null, null, listOf(later)), utc, daytimeSettings)
+            reminderCoord.reconcile()
+            val reminder2Id = reminderJobs.entries.first { it.value.toEpochMilli() == later.toEpochMilli() }.key
+            supervisionDelivery.onPostEnter = null
+            reminderCoord.deliver(reminder2Id)
+            assertEquals(1, reminderPosts.size)
+
+            accountability.transition(c2.id, CommitmentStatus.Completed)
+            val supResult2 = supervisionCoord.evaluateAndNotify()
+            assertNull(supResult2.notifiedId)
+            assertEquals(1, supervisionDelivery.posts.size)
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
     private class AdjustableClock(var value: Instant) : Clock() {
         override fun instant(): Instant = value
         override fun getZone(): ZoneId = ZoneOffset.UTC
