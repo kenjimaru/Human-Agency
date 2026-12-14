@@ -69,7 +69,8 @@ private enum class AppDestination(val label: String) {
 
 @Composable
 internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel,
-    planning: PlanningViewModel, accountability: AccountabilityViewModel, supervision: SupervisionViewModel) {
+    planning: PlanningViewModel, accountability: AccountabilityViewModel, supervision: SupervisionViewModel,
+    analytics: AnalyticsViewModel) {
     val planningRoute by planning.route.collectAsStateWithLifecycle()
     val records by activity.records.collectAsStateWithLifecycle()
     val aliases by activity.aliases.collectAsStateWithLifecycle()
@@ -152,6 +153,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         planningRoute == "notification-settings" -> ReminderSettings(content,
                             close = { planning.route.value = null },
                             editPolicy = { planning.route.value = "accountability-policy" })
+                        planningRoute == "analytics" -> AnalyticsScreen(content, analytics, layout, zone,
+                            readDashboardPreferences(androidx.compose.ui.platform.LocalContext.current).simplifyPrivacy,
+                            close = { planning.route.value = null })
                         planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
                             zone, checkNotNull(planningRoute), categories, accountability)
                         editing != null && loaded != null -> {
@@ -175,7 +179,8 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         destination == AppDestination.Settings ->
                             SettingsContent(content, themeMode,
                                 onAccountability = { planning.route.value = "accountability-policy" },
-                                onNotifications = { planning.route.value = "notification-settings" })
+                                onNotifications = { planning.route.value = "notification-settings" },
+                                onAnalytics = { planning.route.value = "analytics" })
                         else -> AdaptiveCommandCenter(content, layout, loaded, records, now, zone, busy,
                             viewModel, activity, planning, accountability, supervision,
                             onDedicatedChange = { dedicatedMode = it })
@@ -351,6 +356,7 @@ private fun SettingsContent(
     themeMode: androidx.compose.runtime.MutableState<ThemeMode>,
     onAccountability: () -> Unit,
     onNotifications: () -> Unit,
+    onAnalytics: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = readDashboardPreferences(context)
@@ -364,6 +370,7 @@ private fun SettingsContent(
         Heading("Settings")
         TextButton(onClick = onAccountability) { Text("Accountability policy") }
         TextButton(onClick = onNotifications) { Text("Accountability notifications") }
+        TextButton(onClick = onAnalytics) { Text("Accountability analytics") }
         Text("Appearance", style = MaterialTheme.typography.titleMedium)
         ThemeMode.entries.forEach { mode ->
             Row(

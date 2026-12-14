@@ -24,7 +24,7 @@ private fun Enum<*>.words() = name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
 @Composable
 internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, now: Instant,
     simplified: Boolean, dedicated: Boolean = false,
-    records: List<ActivityRecord> = emptyList(), open: (() -> Unit)? = null) {
+    records: List<ActivityRecord> = emptyList(), openAnalytics: (() -> Unit)? = null, open: (() -> Unit)? = null) {
     if (simplified) {
         Card(Modifier.fillMaxWidth()) {
             Text("Accountability details hidden in simplified mode", Modifier.padding(12.dp))
@@ -66,10 +66,17 @@ internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, no
                     else -> "Review the commitment or report progress"
                 })
             }
-            if (open != null) TextButton(onClick = {
-                vm.selection.value = current?.id
-                open()
-            }) { Text("Open accountability") }
+            if (open != null || openAnalytics != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (open != null) TextButton(onClick = {
+                        vm.selection.value = current?.id
+                        open()
+                    }) { Text("Open accountability") }
+                    if (openAnalytics != null && !dedicated) TextButton(onClick = openAnalytics) {
+                        Text("Accountability analytics")
+                    }
+                }
+            }
         }
     }
 }

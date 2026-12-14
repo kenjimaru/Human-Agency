@@ -75,7 +75,8 @@ internal fun AdaptiveCommandCenter(
             accountability.selection.value = id
             planning.route.value = "accountability"
         }
-        AccountabilitySummary(accountability, zone, now, dashboardPreferences.simplifyPrivacy, records = records) {
+        AccountabilitySummary(accountability, zone, now, dashboardPreferences.simplifyPrivacy, records = records,
+            openAnalytics = { planning.route.value = "analytics" }) {
             planning.route.value = "accountability"
         }
     }

@@ -142,3 +142,7 @@ Automatic trigger derivation (`domain/SupervisionTriggers.kt`) remains pure Kotl
 ## Order 007D.5
 
 Qualification hardened event-driven Room-to-WorkManager coalescing (500 ms debounce), suspension-aware next-boundary scheduling, bidirectional shared hourly/1-minute notification frequency guards across `ReminderCoordinator` and `SupervisionCoordinator`, bounded `CommitmentCompleted` recency (30 minutes), unused-cooldown release on delayed insufficient-review-window supersession, and 2-hour pruning of expired notification metadata in Room schema 8.
+
+## Order 007E
+
+Offline deterministic accountability analytics (`domain/AccountabilityAnalytics.kt`) compute commitment, progress reporting, supervision outcome, planning/execution and period-comparison summaries from authoritative Room schema-8 date-range queries (`data/AnalyticsRepository.kt`) on `Dispatchers.IO`. `ui/AnalyticsScreen.kt` presents compact, medium and expanded Material 3 views with accessible progress indicators, explicit denominators, privacy mode redaction and saved period state. See [Accountability analytics](ACCOUNTABILITY_ANALYTICS.md).

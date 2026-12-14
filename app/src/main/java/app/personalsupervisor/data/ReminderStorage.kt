@@ -51,4 +51,7 @@ internal interface ReminderDao {
 
     @Query("DELETE FROM reminder_delivery WHERE commitmentId NOT IN (SELECT id FROM commitments)")
     suspend fun deleteOrphans()
+
+    @Query("SELECT COUNT(*) FROM reminder_delivery WHERE hidden = 0 AND posted IS NOT NULL AND posted >= :from AND posted < :to")
+    suspend fun postedCountInRange(from: Long, to: Long): Int
 }

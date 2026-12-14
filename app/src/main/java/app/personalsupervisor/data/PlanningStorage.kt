@@ -72,6 +72,9 @@ internal interface PlanningDao {
 
     @Insert
     suspend fun insert(revision: PlanRevision)
+
+    @Query("SELECT * FROM plan_revisions WHERE date >= :fromDate AND date <= :toDate ORDER BY date, evaluated, id")
+    suspend fun revisionsInDateRange(fromDate: String, toDate: String): List<PlanRevision>
 }
 
 internal class PlanningRepository(

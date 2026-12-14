@@ -128,3 +128,7 @@ Retain Room schema 8 by storing opaque notification-delivery and pause/resume op
 ## Order 007D.5
 
 Retain Room schema 8. Coalesce rapid Room emissions (500 ms) before enqueuing event-driven supervision work. Share rolling hourly and 1-minute notification spacing limits bidirectionally between `ReminderCoordinator` and `SupervisionCoordinator`. Bound `CommitmentCompleted` recency to 30 minutes without subsequent started activities. Release cooldown recorded solely by a delayed, never-notified `Proposed` row when superseded for `< 5` minutes remaining review time. Prune expired `supervision:notified:*` and `supervision:dismissed:*` keys older than 2 hours for non-unresolved interventions while retaining decline, cooldown and pause/resume metadata.
+
+## Order 007E
+
+Retain Room schema 8 and compute accountability analytics on demand via date-range Room queries on `Dispatchers.IO` rather than duplicating operational records into a separate analytics table. Exclude open commitments, cancelled/not-yet-due checkpoints and open proposals from finalized rate denominators. Never compute psychological assessments or a universal productivity score, and never allow analytics to mutate policies or schedules.

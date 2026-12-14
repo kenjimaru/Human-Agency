@@ -50,6 +50,9 @@ internal interface TaskDao {
 
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: String): Int
+
+    @Query("SELECT * FROM tasks WHERE status = 'Completed' AND completedAt IS NOT NULL AND completedAt >= :from AND completedAt < :to")
+    suspend fun completedInRange(from: Long, to: Long): List<TaskRow>
 }
 
 @Database(

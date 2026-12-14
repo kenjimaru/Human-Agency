@@ -110,3 +110,9 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Fixed six defects: Room-to-WorkManager event coalescing (500 ms), suspension-aware next-boundary scheduling, bidirectional shared hourly/1-minute frequency limits across accountability reminders and supervision notifications, unused-cooldown release on delayed insufficient-review-window supersession, 30-minute `CommitmentCompleted` recency bound, and 2-hour pruning of expired notification metadata.
 - Added qualification tests (101 JVM tests, 78 Android instrumentation tests) and verified live OS notification delivery, cancellation, Command Center navigation, and WorkManager process-kill survival on API 31 and API 36 AOSP emulators, plus repository/proactive qualification on Acer Iconia P10-11 (API 35).
 - Traced OPPO Reno2 F's previously reported `InputManager.getInstance` Espresso exception to transitive `androidx.test.espresso:espresso-core:3.5.0` rather than application behavior.
+
+## Order 007E
+
+- Added offline deterministic accountability analytics (`domain/AccountabilityAnalytics.kt`, `data/AnalyticsRepository.kt`) covering commitments, progress reporting, supervision outcomes (unsolicited vs owner-requested), planning/execution accuracy with overlap-free timing confidence, and equivalent-period comparisons under Room schema 8.
+- Added adaptive Material 3 `AnalyticsScreen` (compact, medium and expanded layouts) with period selector (Today, Last 7 days, Last 30 days, Current week, Previous week, Custom range), accessible progress indicators, metric definitions, deleted-history and rolling-notification caveats, privacy mode redaction, and saved state restoration.
+- Added JVM (`AccountabilityAnalyticsTest`), Room (`AnalyticsRepositoryTest`) and Compose UI (`AnalyticsUiTest`) tests, synthetic screenshots (`007e-empty.png`, `007e-compact-populated.png`, `007e-expanded-populated.png`), and `docs/ACCOUNTABILITY_ANALYTICS.md`.

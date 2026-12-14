@@ -64,6 +64,15 @@ internal interface InterventionDao {
     @Query("SELECT COUNT(*) FROM intervention_restrictions")
     suspend fun restrictionCount(): Int
 
+    @Query("SELECT * FROM interventions WHERE created >= :from AND created < :to ORDER BY created, id")
+    suspend fun interventionsInRange(from: Long, to: Long): List<InterventionRow>
+
+    @Query("SELECT COUNT(*) FROM intervention_restrictions WHERE `key` LIKE 'supervision:notified:%' AND recordedAt >= :from AND recordedAt < :to")
+    suspend fun supervisionNotificationCountInRange(from: Long, to: Long): Int
+
+    @Query("SELECT COUNT(*) FROM intervention_restrictions WHERE length(`key`) = 64 AND `key` NOT LIKE '%:%'")
+    suspend fun declineRestrictionCount(): Int
+
     @Insert
     suspend fun insert(row: InterventionRow)
 

@@ -12,6 +12,7 @@ import app.personalsupervisor.ui.DashboardViewModel
 import app.personalsupervisor.ui.SupervisorApp
 import app.personalsupervisor.ui.PlanningViewModel
 import app.personalsupervisor.ui.AccountabilityViewModel
+import app.personalsupervisor.ui.AnalyticsViewModel
 import app.personalsupervisor.ui.SupervisionViewModel
 
 class MainActivity : ComponentActivity() {
@@ -39,10 +40,13 @@ class MainActivity : ComponentActivity() {
         val supervisionFactory = viewModelFactory {
             initializer { SupervisionViewModel(supervisor.interventions, supervisor.accountability) }
         }
+        val analyticsFactory = viewModelFactory {
+            initializer { AnalyticsViewModel(supervisor.analytics) }
+        }
         setContent {
             SupervisorApp(viewModel(factory = factory), viewModel(factory = activityFactory),
                 viewModel(factory = planningFactory), viewModel(factory = accountabilityFactory),
-                viewModel(factory = supervisionFactory))
+                viewModel(factory = supervisionFactory), viewModel(factory = analyticsFactory))
         }
     }
 }

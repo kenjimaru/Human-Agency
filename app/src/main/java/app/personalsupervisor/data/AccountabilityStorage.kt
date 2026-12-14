@@ -134,6 +134,18 @@ internal interface AccountabilityDao {
 
     @Query("DELETE FROM commitments")
     suspend fun deleteCommitments()
+
+    @Query("SELECT * FROM commitments WHERE COALESCE(acceptedStart, accepted, proposedStart, created) >= :from AND COALESCE(acceptedStart, accepted, proposedStart, created) < :to")
+    suspend fun commitmentsInRange(from: Long, to: Long): List<CommitmentRow>
+
+    @Query("SELECT * FROM progress_checkpoints WHERE scheduled >= :from AND scheduled < :to")
+    suspend fun checkpointsInRange(from: Long, to: Long): List<ProgressCheckpointRow>
+
+    @Query("SELECT * FROM progress_reports WHERE timestamp >= :from AND timestamp < :to")
+    suspend fun reportsInRange(from: Long, to: Long): List<ProgressReportRow>
+
+    @Query("SELECT * FROM progress_reports WHERE id IN (:ids)")
+    suspend fun reportsByIds(ids: List<String>): List<ProgressReportRow>
 }
 
 internal class AccountabilityRepository(
@@ -372,7 +384,7 @@ internal class AccountabilityRepository(
     }
 }
 
-private fun CommitmentRow.domain() = OperationalCommitment(
+internal fun CommitmentRow.domain() = OperationalCommitment(
     id, taskId, planRevisionId, objective, successCriteria,
     proposedStart?.let(Instant::ofEpochMilli),
     acceptedStart?.let(Instant::ofEpochMilli),
@@ -394,7 +406,7 @@ private fun OperationalCommitment.row() = CommitmentRow(
     updated.toEpochMilli(), completed?.toEpochMilli(),
 )
 
-private fun ProgressCheckpointRow.domain() = ProgressCheckpoint(
+internal fun ProgressCheckpointRow.domain() = ProgressCheckpoint(
     id, commitmentId, Instant.ofEpochMilli(scheduled),
     CheckpointPurpose.valueOf(purpose),
     ProgressExecutionStatus.valueOf(expectedReportType),
@@ -408,7 +420,7 @@ private fun ProgressCheckpoint.row() = ProgressCheckpointRow(
     created.toEpochMilli(), resolved?.toEpochMilli(), reportId,
 )
 
-private fun ProgressReportRow.domain() = ProgressReport(
+internal fun ProgressReportRow.domain() = ProgressReport(
     id, commitmentId, checkpointId, Instant.ofEpochMilli(timestamp),
     ProgressExecutionStatus.valueOf(executionStatus),
     progressPercent, remainingMinutes,

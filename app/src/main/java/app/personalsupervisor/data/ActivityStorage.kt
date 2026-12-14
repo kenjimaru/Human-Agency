@@ -48,6 +48,9 @@ internal interface ActivityDao {
     @Query("SELECT * FROM activities WHERE (activeSlot = 1) OR (end IS NOT NULL AND end > :from AND start < :to) OR (end IS NULL AND activeSlot IS NULL AND start < :to)")
     fun observeRange(from: Long, to: Long): Flow<List<ActivityRow>>
 
+    @Query("SELECT * FROM activities WHERE (activeSlot = 1) OR (end IS NOT NULL AND end > :from AND start < :to) OR (end IS NULL AND activeSlot IS NULL AND start < :to)")
+    suspend fun inRange(from: Long, to: Long): List<ActivityRow>
+
     @Query("SELECT * FROM activities WHERE end > :from AND start < :to AND actual > 0")
     suspend fun forPlanningDay(from: Long, to: Long): List<ActivityRow>
 

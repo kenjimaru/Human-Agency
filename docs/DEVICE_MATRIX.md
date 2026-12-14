@@ -145,3 +145,13 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | Acer Iconia P10-11, API 35 | Installed via `adb install -r` preserving personal app data. Repository and proactive qualification suite (`app.personalsupervisor.data`) passed: 65 cases (62 passed, 3 opt-in fixtures skipped, 0 failures). WorkManager `SystemJobService` job observed in `jobscheduler`. Screen remained locked (`mDreamingLockscreen=true`), so unlocked interactive UI, expanded layout, privacy-mode UI and screen-off notification tap tests remain pending owner unlock. |
 | OPPO Reno2 F, API 36 | Not attached over ADB during this run. Root-cause investigation of `NoSuchMethodException: android.hardware.input.InputManager.getInstance` confirmed the failure originates in transitive `androidx.test.espresso:espresso-core:3.5.0` (pulled by `ui-test-junit4:1.8.3`), which predates Android 14–16's removal of hidden `InputManager.getInstance()` reflection — a test-framework issue rather than an application defect. |
 | Galaxy A33 5G | Deferred by owner instruction; untouched. |
+
+## Order 007E
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`emulator-5582`) | Full instrumentation suite passed: 82 cases (77 passed, 5 opt-in fixtures skipped, 0 failures). Synthetic captures recorded for empty state (`007e-empty.png`), compact populated layout (`007e-compact-populated.png`) and expanded populated layout (`007e-expanded-populated.png`). |
+| API 36 AOSP (`emulator-5580`) | Full instrumentation suite passed: 82 cases (77 passed, 5 opt-in fixtures skipped, 0 failures). Two-period `AnalyticsRepository.comparison(Last7Days)` completed in 38 ms on `Dispatchers.IO`. |
+| Acer Iconia P10-11, API 35 | Installed via `adb install -r` preserving personal app data. Repository and analytics suite (`app.personalsupervisor.data`) passed: 66 cases (63 passed, 3 opt-in fixtures skipped, 0 failures). Two-period `AnalyticsRepository.comparison(Last7Days)` completed in 80 ms. Screen remained locked, so interactive tablet UI verification remains pending owner unlock. |
+| OPPO Reno2 F, API 36 | Unavailable over ADB during this run. |
+| Galaxy A33 5G | Deferred by owner instruction; untouched. |
