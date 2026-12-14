@@ -185,14 +185,24 @@ internal class SupervisionCoordinator(
             if (!withinFrequencyLimits(now, options.limits, freshPolicy)) continue
 
             val urgency = interventionUrgency(type)
+            val claimToken = repository.tryClaimNotificationDelivery(candidate.id, now) ?: continue
+            if (delivery.isActive(tag)) {
+                repository.completeNotificationDelivery(candidate.id, claimToken, now)
+                continue
+            }
+            if (delivery.restriction(channel) != null || !withinFrequencyLimits(now, options.limits, freshPolicy)) {
+                repository.releaseNotificationDeliveryClaim(candidate.id, claimToken)
+                continue
+            }
             try {
                 delivery.post(tag, candidate.id, type, urgency, expires)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                repository.releaseNotificationDeliveryClaim(candidate.id, claimToken)
                 return null
             }
-            repository.recordNotificationPosted(candidate.id, now)
+            repository.completeNotificationDelivery(candidate.id, claimToken, now)
             return candidate.id
         }
         return null

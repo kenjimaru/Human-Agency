@@ -150,3 +150,11 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Updated Command Center, Adaptive Command Center, Dedicated Dashboard, SupervisionPanel, and AccountabilityScreen so active timers never hide owner-endorsed plans and unaccepted proposals are clearly labeled as suggestions with explicit provenance.
 - Clarified `"Checkpoint response rate"` and neutral acceptance interpretation in `AnalyticsScreen` without altering any CP-007F-R analytics formulas or markers (A09).
 - Hardened `NavigationUiTest.dashboardPreferencesAreAvailable` with semantic switch selection and always-active JUnit assertions, and verified 118 JVM tests + 90 instrumentation cases (85 passed, 5 opt-in skipped, 0 failed) on API 31 and API 36.
+
+
+## Order 008A.1 & 008A.2 — Bounded closure and concurrent notification delivery correction
+
+- Completed direct SHA-256-verified reconciliation against `02_Product_Requirements_v0.1.docx` and `03_Software_Technical_Specification_v0.1.docx` in `docs/CP_007E_RECONCILIATION.md`.
+- Excluded `personal_command_center.xml` from both `<cloud-backup>` and `<device-transfer>` in `res/xml/data_extraction_rules.xml` and verified all 8 exclusions in `TaskRepositoryTest`.
+- Corrected defect **D-008A-03** (concurrent duplicate supervisory notification-post calls across independent coordinator instances) using atomic schema-8 delivery claims (`supervision:claiming:<id>`, 60s TTL, token-guarded cleanup) in `InterventionStorage.kt` and `SupervisionCoordinator.kt`, without holding DB transactions during `NotificationManager.notify(...)` or inflating notification analytics counts.
+- Added deterministic concurrency, pre-delivery failure/retry, and stale-token cleanup tests in `ProactiveSupervisionIntegrationTest.kt`; verified 118 JVM tests, 5/5 repeated concurrency runs on API 31 & 36, and full 92-test sequential instrumentation suites (87 passed, 5 opt-in skipped, 0 failures) on both emulators.

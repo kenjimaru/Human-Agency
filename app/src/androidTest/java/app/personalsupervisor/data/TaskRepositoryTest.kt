@@ -140,22 +140,32 @@ class TaskRepositoryTest {
         assertEquals(PackageManager.PERMISSION_DENIED,
             context.checkSelfPermission(Manifest.permission.INTERNET))
         assertFalse(context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
-        val exclusions = mutableSetOf<Pair<String, String>>()
+        val exclusions = mutableSetOf<Triple<String, String, String>>()
         context.resources.getXml(R.xml.data_extraction_rules).use { rules ->
             var mode = ""
             while (rules.next() != XmlPullParser.END_DOCUMENT) {
                 if (rules.eventType != XmlPullParser.START_TAG) continue
                 when (rules.name) {
                     "cloud-backup", "device-transfer" -> mode = rules.name
-                    "exclude" -> if (rules.getAttributeValue(null, "path") == ".") {
-                        exclusions += mode to rules.getAttributeValue(null, "domain")
+                    "exclude" -> {
+                        val domain = rules.getAttributeValue(null, "domain") ?: ""
+                        val path = rules.getAttributeValue(null, "path") ?: ""
+                        exclusions += Triple(mode, domain, path)
                     }
                 }
             }
         }
         assertEquals(
-            setOf("cloud-backup" to "database", "cloud-backup" to "device_database",
-                "device-transfer" to "database", "device-transfer" to "device_database"),
+            setOf(
+                Triple("cloud-backup", "database", "."),
+                Triple("cloud-backup", "device_database", "."),
+                Triple("cloud-backup", "sharedpref", "notification-consent.xml"),
+                Triple("cloud-backup", "sharedpref", "personal_command_center.xml"),
+                Triple("device-transfer", "database", "."),
+                Triple("device-transfer", "device_database", "."),
+                Triple("device-transfer", "sharedpref", "notification-consent.xml"),
+                Triple("device-transfer", "sharedpref", "personal_command_center.xml"),
+            ),
             exclusions,
         )
     }

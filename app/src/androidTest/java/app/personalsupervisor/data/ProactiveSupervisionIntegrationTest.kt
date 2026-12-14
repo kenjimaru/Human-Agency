@@ -789,6 +789,119 @@ class ProactiveSupervisionIntegrationTest {
         }
     }
 
+    @Test
+    fun deterministicConcurrentDeliveryClaimPreventsDuplicatePostAndCleansUpOwnership() = runBlocking {
+        val (name, db) = openDb()
+        val otherDb = TaskDatabase.open(context, name)
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val enteredPost = CompletableDeferred<Unit>()
+            val allowFinishPost = CompletableDeferred<Unit>()
+            val delivery = FakeSupervisionDelivery().apply {
+                onPostEnter = {
+                    enteredPost.complete(Unit)
+                    runBlocking { allowFinishPost.await() }
+                }
+            }
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic concurrency task", estimatedMinutes = 30))
+
+            val (repo1, coord1) = coordinator(db, clock, queue, delivery)
+            val (_, coord2) = coordinator(otherDb, clock, queue, delivery)
+
+            val firstRun = async(Dispatchers.IO) { coord1.evaluateAndNotify() }
+            enteredPost.await()
+
+            val interventionId = repo1.unresolved().single().id
+            assertTrue(repo1.hasActiveNotificationClaim(interventionId, startInstant))
+            assertFalse(repo1.isNotified(interventionId))
+            assertEquals(
+                0,
+                db.interventions().supervisionNotificationCountInRange(
+                    startInstant.minusSeconds(60).toEpochMilli(),
+                    startInstant.plusSeconds(60).toEpochMilli(),
+                ),
+            )
+
+            // Second independent coordinator on a second Room handle runs while first is mid-post.
+            val secondResult = coord2.evaluateAndNotify()
+            assertNull(secondResult.notifiedId)
+
+            allowFinishPost.complete(Unit)
+            val firstResult = firstRun.await()
+
+            assertEquals(interventionId, firstResult.notifiedId)
+            assertEquals(1, repo1.unresolved().size)
+            assertEquals(1, delivery.posts.size)
+            assertTrue(repo1.isNotified(interventionId))
+            assertFalse(repo1.hasActiveNotificationClaim(interventionId, startInstant))
+            assertEquals(
+                1,
+                db.interventions().supervisionNotificationCountInRange(
+                    startInstant.minusSeconds(60).toEpochMilli(),
+                    startInstant.plusSeconds(60).toEpochMilli(),
+                ),
+            )
+        } finally {
+            otherDb.close()
+            closeDb(name, db)
+        }
+    }
+
+    @Test
+    fun deliveryFailureReleasesClaimForSafeRetryAndStaleReleaseCannotClearNewerClaim() = runBlocking {
+        val (name, db) = openDb()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val queue = FakeSupervisionQueue()
+            val delivery = FakeSupervisionDelivery().apply { throwOnPost = true }
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic retry task", estimatedMinutes = 30))
+
+            val (repo, coord) = coordinator(db, clock, queue, delivery)
+
+            // Confirmed pre-delivery failure releases claim and does not count as notified.
+            val failed = coord.evaluateAndNotify()
+            assertNull(failed.notifiedId)
+            val id = repo.unresolved().single().id
+            assertFalse(repo.hasActiveNotificationClaim(id, startInstant))
+            assertFalse(repo.isNotified(id))
+            assertEquals(0, delivery.posts.size)
+
+            // Permission/channel denial before post also leaves no claim or posted record.
+            delivery.throwOnPost = false
+            delivery.blocked = true
+            assertNull(coord.evaluateAndNotify().notifiedId)
+            assertFalse(repo.hasActiveNotificationClaim(id, startInstant))
+            assertFalse(repo.isNotified(id))
+
+            // Eligible retry succeeds once delivery is available again.
+            delivery.blocked = false
+            val succeeded = coord.evaluateAndNotify()
+            assertEquals(id, succeeded.notifiedId)
+            assertEquals(1, delivery.posts.size)
+            assertTrue(repo.isNotified(id))
+            assertFalse(repo.hasActiveNotificationClaim(id, startInstant))
+
+            // Stale claim token cannot release a newer claim acquired after TTL expiry.
+            val syntheticId = "claim-token-check"
+            val token1 = checkNotNull(repo.tryClaimNotificationDelivery(syntheticId, startInstant))
+            assertNull(repo.tryClaimNotificationDelivery(syntheticId, startInstant.plusSeconds(10)))
+            val afterTtl = startInstant.plusMillis(SUPERVISION_CLAIM_TTL_MILLIS + 1_000L)
+            val token2 = checkNotNull(repo.tryClaimNotificationDelivery(syntheticId, afterTtl))
+            assertTrue(token2 > token1)
+            assertFalse(repo.releaseNotificationDeliveryClaim(syntheticId, token1))
+            assertTrue(repo.hasActiveNotificationClaim(syntheticId, afterTtl))
+            assertTrue(repo.releaseNotificationDeliveryClaim(syntheticId, token2))
+            assertFalse(repo.hasActiveNotificationClaim(syntheticId, afterTtl))
+        } finally {
+            closeDb(name, db)
+        }
+    }
+
     private class AdjustableClock(var value: Instant) : Clock() {
         override fun instant(): Instant = value
         override fun getZone(): ZoneId = ZoneOffset.UTC
@@ -816,6 +929,7 @@ class ProactiveSupervisionIntegrationTest {
     private class FakeSupervisionDelivery : SupervisionDelivery {
         var blocked = false
         var throwOnPost = false
+        var onPostEnter: (() -> Unit)? = null
         val posts = mutableListOf<PostedNotification>()
         val active = mutableSetOf<String>()
         override fun restriction(channel: ReminderChannel): String? =
@@ -829,6 +943,7 @@ class ProactiveSupervisionIntegrationTest {
             urgency: SupervisionUrgency,
             expires: Instant,
         ) {
+            onPostEnter?.invoke()
             if (throwOnPost) throw SecurityException("Simulated Android notification failure")
             posts += PostedNotification(tag, interventionId, type, urgency, expires)
             active += tag

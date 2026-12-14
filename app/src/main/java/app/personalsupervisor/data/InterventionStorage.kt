@@ -49,6 +49,9 @@ internal interface InterventionDao {
     @Query("DELETE FROM intervention_restrictions WHERE `key` = :key")
     suspend fun deleteRestriction(key: String): Int
 
+    @Query("DELETE FROM intervention_restrictions WHERE `key` = :key AND recordedAt = :recordedAt")
+    suspend fun deleteRestrictionIfTimestamp(key: String, recordedAt: Long): Int
+
     @Query("SELECT recordedAt FROM intervention_restrictions WHERE `key` LIKE 'supervision:notified:%' AND recordedAt > :since")
     suspend fun recentNotificationTimes(since: Long): List<Long>
 
@@ -57,6 +60,7 @@ internal interface InterventionDao {
         WHERE (
             (`key` LIKE 'supervision:notified:%' AND substr(`key`, 22) NOT IN (SELECT id FROM interventions WHERE status IN $UNRESOLVED_INTERVENTION_STATES))
             OR (`key` LIKE 'supervision:dismissed:%' AND substr(`key`, 23) NOT IN (SELECT id FROM interventions WHERE status IN $UNRESOLVED_INTERVENTION_STATES))
+            OR `key` LIKE 'supervision:claiming:%'
         ) AND recordedAt < :cutoff
     """)
     suspend fun pruneNotificationMetadata(cutoff: Long): Int
@@ -118,8 +122,11 @@ internal const val SUPERVISION_LAST_NOTIFIED_KEY = "supervision:last-notified"
 internal const val SUPERVISION_HISTORY_DELETED_KEY = "supervision:history-deleted"
 internal const val ACCOUNTABILITY_HISTORY_DELETED_KEY = "accountability:history-deleted"
 
+internal const val SUPERVISION_CLAIM_TTL_MILLIS = 60_000L
+
 private fun notifiedRestrictionKey(id: String) = "supervision:notified:$id"
 private fun dismissedRestrictionKey(id: String) = "supervision:dismissed:$id"
+private fun claimingRestrictionKey(id: String) = "supervision:claiming:$id"
 
 private const val UNRESOLVED_INTERVENTION_STATES = "('Proposed','Presented','Snoozed','Accepted','Modified')"
 
@@ -263,6 +270,48 @@ internal class InterventionRepository(
             val last = dao.restrictionTime(SUPERVISION_LAST_NOTIFIED_KEY)
             dao.saveRestriction(InterventionRestriction(SUPERVISION_LAST_NOTIFIED_KEY, maxOf(epoch, last ?: epoch)))
         }
+
+    suspend fun tryClaimNotificationDelivery(
+        interventionId: String,
+        at: Instant = clock.instant(),
+        ttlMillis: Long = SUPERVISION_CLAIM_TTL_MILLIS,
+    ): Long? = database.withTransaction {
+        if (dao.restrictionTime(notifiedRestrictionKey(interventionId)) != null) return@withTransaction null
+        if (dao.restrictionTime(dismissedRestrictionKey(interventionId)) != null) return@withTransaction null
+        val claimKey = claimingRestrictionKey(interventionId)
+        val existing = dao.restrictionTime(claimKey)
+        val nowMillis = at.toEpochMilli()
+        if (existing != null && nowMillis - existing < ttlMillis) return@withTransaction null
+        val token = maxOf(nowMillis, (existing ?: Long.MIN_VALUE) + 1L)
+        dao.saveRestriction(InterventionRestriction(claimKey, token))
+        token
+    }
+
+    suspend fun completeNotificationDelivery(
+        interventionId: String,
+        claimToken: Long,
+        at: Instant = clock.instant(),
+    ) = database.withTransaction {
+        val epoch = at.toEpochMilli()
+        dao.saveRestriction(InterventionRestriction(notifiedRestrictionKey(interventionId), epoch))
+        val last = dao.restrictionTime(SUPERVISION_LAST_NOTIFIED_KEY)
+        dao.saveRestriction(InterventionRestriction(SUPERVISION_LAST_NOTIFIED_KEY, maxOf(epoch, last ?: epoch)))
+        dao.deleteRestrictionIfTimestamp(claimingRestrictionKey(interventionId), claimToken)
+    }
+
+    suspend fun releaseNotificationDeliveryClaim(interventionId: String, claimToken: Long): Boolean =
+        database.withTransaction {
+            dao.deleteRestrictionIfTimestamp(claimingRestrictionKey(interventionId), claimToken) > 0
+        }
+
+    suspend fun hasActiveNotificationClaim(
+        interventionId: String,
+        at: Instant = clock.instant(),
+        ttlMillis: Long = SUPERVISION_CLAIM_TTL_MILLIS,
+    ): Boolean {
+        val recorded = dao.restrictionTime(claimingRestrictionKey(interventionId)) ?: return false
+        return at.toEpochMilli() - recorded < ttlMillis
+    }
 
     suspend fun lastNotificationTime(): Instant? =
         dao.restrictionTime(SUPERVISION_LAST_NOTIFIED_KEY)?.let(Instant::ofEpochMilli)

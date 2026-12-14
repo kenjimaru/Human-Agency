@@ -2,11 +2,13 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="notification-consent.xml" />
+        <exclude domain="sharedpref" path="personal_command_center.xml" />
         <exclude domain="database" path="." />
         <exclude domain="device_database" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="notification-consent.xml" />
+        <exclude domain="sharedpref" path="personal_command_center.xml" />
         <exclude domain="database" path="." />
         <exclude domain="device_database" path="." />
     </device-transfer>

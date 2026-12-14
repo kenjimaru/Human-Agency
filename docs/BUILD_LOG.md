@@ -516,3 +516,13 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
 - Offline Gradle suite `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --offline`: JVM **118 passed, 0 failed, 0 skipped** (18 suites); `app-debug.apk` (33,438,489 B, SHA-256 `23de56841b646e58a92c6d27666b5af77f612c723b1f8226baf5f34e0a9dc808`); `app-debug-androidTest.apk` (3,425,145 B, SHA-256 `da3415d86fcf73d31f41851c89103856abe3992f8f062ed5bf6b2dfabf4f7887`); lint **0 errors, 20 offline warnings** (identical warning categories to CP-007F-R).
 - Full Android instrumentation suites passed on both API 31 (`AXIS_V_API31`, `118.669s`) and API 36 (`AXIS_T0_API36`, `302.09s`): **90 total — 85 passed, 5 opt-in skipped (`seed007b`, `seed007c`, `seed007d4`, `capture007e`, `captureExpanded007d3`), 0 failures** each.
 - Room schema 8, `app.personalsupervisor`, version `0.5.0` (5), production dependencies, and 5 merged manifest permissions remain unchanged.
+
+
+## Order 008A.1 & 008A.2
+
+- Starting HEAD: `d0d9a9ab33ab68b25a7253ccfae222a35e76b739` (preserved all 008A and 008A.1 changes; Room schema 8, `app.personalsupervisor`, version `0.5.0` (5), production dependencies, 5 merged permissions, and CP-007F-R analytics engine unchanged).
+- Closed A12 with SHA-256-verified reconciliation of `02_Product_Requirements_v0.1.docx` and `03_Software_Technical_Specification_v0.1.docx`, excluded `personal_command_center.xml` in `res/xml/data_extraction_rules.xml` (verified by `TaskRepositoryTest`), and corrected **D-008A-03** (cross-handle concurrent duplicate supervisory notification-post calls) via atomic `supervision:claiming:<id>` ownership in `InterventionStorage.kt` and `SupervisionCoordinator.kt`.
+- Offline Gradle suite `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --offline`: JVM **118 passed, 0 failed, 0 skipped** (18 suites, including 10/10 `AccountabilityAnalyticsTest` A09 parity cases); `app-debug.apk` (`33,438,489` B, SHA-256 `314b4a23ac493bf00230bd8695dfd45cbf4e44009f696ea43a31207e05831866`); `app-debug-androidTest.apk` (`3,455,897` B, SHA-256 `f71ee451c819e0e9ec590bc620169a6f5d879d4c00144cba8f961b2b26261423`); lint **0 errors, 20 offline warnings**.
+- Sequential emulator qualification:
+  - API 31 (`AXIS_V_API31`, `127.0.0.1:5583`): **5/5** concurrency iterations (`3/3` tests each) passed; full suite **92 total — 87 passed, 5 opt-in skipped, 0 failures** (`123.959s`).
+  - API 36 (`AXIS_T0_API36`, `127.0.0.1:5581`): **5/5** concurrency iterations (`3/3` tests each) passed; full suite **92 total — 87 passed, 5 opt-in skipped, 0 failures** (`452.356s`).
