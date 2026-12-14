@@ -174,6 +174,21 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         planningRoute == "analytics" -> AnalyticsScreen(content, analytics, layout, zone,
                             readDashboardPreferences(androidx.compose.ui.platform.LocalContext.current).simplifyPrivacy,
                             close = { planning.route.value = null })
+                        planningRoute == "decision-support" -> DecisionSupportScreen(
+                            modifier = content,
+                            tasks = loaded.orEmpty(),
+                            records = records,
+                            planning = planning,
+                            accountability = accountability,
+                            activity = activity,
+                            now = now,
+                            zone = zone,
+                            layout = layout,
+                            simplifyPrivacy = readDashboardPreferences(
+                                androidx.compose.ui.platform.LocalContext.current,
+                            ).simplifyPrivacy,
+                            close = { planning.route.value = null },
+                        )
                         planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
                             zone, checkNotNull(planningRoute), categories, accountability)
                         editing != null && loaded != null -> {

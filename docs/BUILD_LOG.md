@@ -534,3 +534,12 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
 - Added pure-Kotlin `domain/BehavioralObservation.kt`, collapsible read-only `"Behavioral evidence"` view in `ui/ActivityScreens.kt` (`ActivityHistory`, wired in `SupervisorApp.kt`), `docs/BEHAVIORAL_OBSERVATION_CONTRACT.md`, walkthrough in `docs/AGENCY_BASELINE_PROTOCOL.md`, 5 JVM tests (`BehavioralObservationTest`), and 1 Compose UI test (`BehavioralObservationUiTest`).
 - Offline Gradle suite: JVM **123 passed, 0 failed, 0 skipped** (19 suites); `app-debug.apk` (`33,438,489` B, SHA-256 `e002afbd89cc23f54ea8d47c8611ddea6aa1984dd6e4f40aa8a3617d1a34216e`); `app-debug-androidTest.apk` (`3,455,897` B, SHA-256 `16e232e07575eed95dc649172484d59e11c37da52e56e7e3d2abc069bd6a8a0c`); lint **0 errors, 20 offline warnings** (unchanged categories).
 - Sequential emulator qualification: API 31 (`AXIS_V_API31`, `52.444s`) and API 36 (`AXIS_T0_API36`, `214.077s`) each passed **93 discovered — 88 passed, 5 opt-in skipped, 0 failures**.
+
+
+## Order 008C
+
+- Starting CP-008B baseline: `f46dcf5a674a166bcaaf12e19e92b5f31b314aec` (fresh pre-mutation JVM baseline: 123/123 passed). Room schema 8, `app.personalsupervisor`, version `0.5.0` (5), dependencies, 5 merged permissions, backup exclusions, and CP-007F-R analytics engine unchanged.
+- **C0 commit (`7a6ad3df5a0c16ef11f970633896850d8128125e`):** N-01 fenced `completeNotificationDelivery` + per-ID monotonic tokens; N-02 `NotificationDeliveryLock.mutex` + `activeClaimTimes` shared-budget serialization; verified 3/3 × 5 targeted tests on both API 31 and API 36.
+- **C1:** Added `docs/STRATEGIC_DECISION_CONTRACT.md`, `domain/StrategicDecisionSupport.kt`, `ui/DecisionSupportScreen.kt` (wired in `SupervisorApp.kt` & `CommandCenter.kt`), `StrategicDecisionSupportTest` (6 JVM), and `DecisionSupportUiTest` (instrumentation).
+- Offline Gradle suite: JVM **129 passed, 0 failed, 0 skipped** (20 suites); `app-debug.apk` (`33,438,489` B, SHA-256 `66fed4a2728f38b9356009d849787b4d8524f77c8263f82c342c8793c86c57cd`); `app-debug-androidTest.apk` (`3,496,625` B, SHA-256 `513eb2833f596f334fbed0165745bf59dc5004be3090c10bd838f90c9c0620bf`); lint **0 errors, 12 offline warnings** (`UseKtx`: 4, `NewerVersionAvailable`: 3, `GradleDependency`: 3, `AndroidGradlePluginVersion`: 1, `MissingApplicationIcon`: 1).
+- Sequential emulator qualification: API 31 (`67.694s`) and API 36 (`134.606s`) each passed **96 discovered — 91 passed, 5 opt-in skipped, 0 failures**.

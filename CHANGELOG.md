@@ -166,3 +166,10 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Added pure-Kotlin read-only `domain/BehavioralObservation.kt` projection linking commitments and activities strictly by `taskId` with signed early/late initiation differences, explicit ambiguity handling, DST accuracy, neutral non-completed outcomes, and explicit `Unknown` cue semantics.
 - Added opt-in collapsible `"Behavioral evidence"` panel in `ActivityHistory` (`ActivityScreens.kt` / `SupervisorApp.kt`) supporting compact and expanded layouts, privacy-mode redaction, and zero database writes under Room schema 8.
 - Added `BehavioralObservationTest` (5 JVM tests) and `BehavioralObservationUiTest` (instrumentation); verified 123 JVM tests, 0 lint errors (20 offline warnings), and 93 instrumentation cases (88 passed, 5 opt-in skipped, 0 failures) sequentially on both API 31 and API 36.
+
+
+## Order 008C — Notification integrity (C0) and strategic decision support (C1)
+
+- **C0:** Hardened notification delivery ownership (`completeNotificationDelivery` token fencing + per-ID monotonic tokens) and cross-pathway shared budget enforcement (`NotificationDeliveryLock.mutex` + `activeClaimTimes` across `SupervisionCoordinator` and `ReminderCoordinator`) under Room schema 8.
+- **C1:** Added `docs/STRATEGIC_DECISION_CONTRACT.md`, pure read-only `domain/StrategicDecisionSupport.kt` (`DECISION_SUPPORT_VERSION = 1`, 0–3 distinct feasible options, conditional clarification separation, excluded-task explanations, greedy competing-deadline warning, DST accuracy), and `ui/DecisionSupportScreen.kt` (reachable from Command Center `"Decision options"`, separating `"Choose for review"` from explicit `"Propose commitment"` / `"Start activity"`, with privacy redaction and an honestly labeled session-only mission draft).
+- Verified 129 JVM tests, 0 lint errors (12 offline warnings), 3/3 × 5 C0 targeted runs on API 31 & 36, and full 96-test sequential instrumentation suites (91 passed, 5 opt-in skipped, 0 failures) on both emulators.

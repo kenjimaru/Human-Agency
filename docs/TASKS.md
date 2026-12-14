@@ -108,3 +108,9 @@ Closed A12 with direct SHA-256-verified mapping of `02_Product_Requirements_v0.1
 ## Order 008B — Minimal behavioral observation and evidence
 
 Implemented read-only `domain/BehavioralObservation.kt` and collapsible `"Behavioral evidence"` view in `ActivityHistory`, authored `docs/BEHAVIORAL_OBSERVATION_CONTRACT.md` (field/source map, metadata control contracts, no-migration decision, focused B09 notification risk review), updated `docs/AGENCY_BASELINE_PROTOCOL.md` with owner walkthrough, and added `BehavioralObservationTest` (5 JVM) + `BehavioralObservationUiTest` (instrumentation). Verified 123 JVM tests, 0 lint errors (20 offline warnings), and 93 instrumentation cases (88 passed, 5 opt-in skipped, 0 failures) sequentially on both API 31 and API 36 under Room schema 8. Order 008C is not started.
+
+
+## Order 008C — Strategic direction and decision support
+
+- **C0 (`7a6ad3d`):** Closed N-01 (fenced `completeNotificationDelivery` + per-ID monotonic anti-ABA tokens) and N-02 (process-wide `NotificationDeliveryLock.mutex` + `activeClaimTimes` shared-budget serialization across `SupervisionCoordinator` and `ReminderCoordinator`), verified 3/3 × 5 tests on both API 31 and API 36.
+- **C1:** Authored `docs/STRATEGIC_DECISION_CONTRACT.md`, implemented pure `domain/StrategicDecisionSupport.kt` (`DECISION_SUPPORT_VERSION = 1`) and `ui/DecisionSupportScreen.kt` (0–3 feasible options, conditional clarification, excluded explanations, competing-deadline warning, session-only mission draft, privacy redaction), and added `StrategicDecisionSupportTest` (6 JVM) + `DecisionSupportUiTest` (instrumentation). Verified 129 JVM tests, 0 lint errors (12 offline warnings), and 96 instrumentation cases (91 passed, 5 opt-in skipped, 0 failures) sequentially on both API 31 and API 36 under Room schema 8. C01 is explicitly dispositioned **partial** pending separate owner approval of schema-9 independent mission persistence. Order 008D is not started.

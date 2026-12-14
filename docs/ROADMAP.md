@@ -55,3 +55,8 @@ Order 008A establishes the verified CP-007F-R core audit, read-only decision-aut
 ## Order 008B — Minimal behavioral observation and evidence
 
 Order 008B delivers a zero-migration, zero-write read-only behavioral evidence view inside `ActivityHistory`, strict `taskId`-only linking with ambiguity/early-start/DST honesty, private manual-note baseline walkthrough, metadata control contracts, and focused inherited notification risk review under Room schema 8. Proposed next bounded order (awaiting owner authorization): **008C — Strategic Direction and Decision Support** (minimal daily mission, up to three feasible options with rationale/uncertainty, and explicit choose/modify/defer without AI).
+
+
+## Order 008C — Strategic direction and decision support
+
+Order 008C closes inherited notification risks N-01/N-02 (Work Package C0) and delivers a deterministic, owner-invoked 0–3 option strategic decision workflow (`domain/StrategicDecisionSupport.kt`, `ui/DecisionSupportScreen.kt`, `docs/STRATEGIC_DECISION_CONTRACT.md`) under Room schema 8 (Work Package C1; C01 partial pending separate approval of independent durable mission/objective storage). Proposed next step: owner review of CP-008C and disposition of optional schema-9 mission/objective persistence before authorizing **Order 008D — Action, Maintenance and Recovery**.

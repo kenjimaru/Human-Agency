@@ -432,6 +432,7 @@ private fun QuickActionsCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { activity.manual() }) { Text("Log activity") }
                 TextButton(onClick = { planning.route.value = "plan" }) { Text("Daily plan") }
+                TextButton(onClick = { planning.route.value = "decision-support" }) { Text("Decision options") }
             }
             TextButton(onClick = { planning.generate(tasks, zone, day = today) }) {
                 Text("Recalculate recommendations")
