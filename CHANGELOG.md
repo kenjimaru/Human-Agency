@@ -130,3 +130,8 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Refined per-task activity attribution cursor in `AccountabilityAnalyticsEngine` to advance by `lastAllocatedEnd` rather than `commitment.to`, preventing double-counting on nested/overlapping windows without starving distinct subsequent activities.
 - Enforced stricter owner-configured assistance intervals (`limits.gap(policy)`) across both reminder and supervision pathways for unsolicited notifications and automatic follow-ups while keeping explicitly agreed obligation reminders unblocked.
 - Reconciled governance documentation to Development Program 008 — Human Agency (Directive 002), marking `docs/AI_INTEGRATION_READINESS.md` deferred to conditional Order 008H.
+
+## Order 007F-R Phase V
+
+- Restored official API 31 (`AXIS_V_API31`) and API 36 (`AXIS_T0_API36`) AOSP emulator environments and qualified `a7967942da5b07c145d42f1312cf73b001f8a7ed` without modifying application source code.
+- Verified 112 JVM tests, API 36 full instrumentation (82 passed, 5 opt-in skipped), API 31 instrumentation (81 passed, 5 opt-in skipped, 1 reproduced phone-viewport scroll defect in `SettingsContent`), live OS notification/tap/`am kill`/reboot recovery, and reminder provenance.

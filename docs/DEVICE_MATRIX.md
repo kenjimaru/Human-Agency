@@ -136,6 +136,14 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | OPPO Reno2 F, API 36 | Unavailable over ADB during this run (not attached). Known Espresso input-injection incompatibility remains a separate qualification issue. |
 | Galaxy A33 5G | Deferred by owner instruction; untouched. |
 
+## Order 007F-R Phase V
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Installed `system-images;android-31;default;x86_64` (rev 5) and created dedicated AVD `AXIS_V_API31` (`pixel_5`). Suite reported 87 cases: **81 passed, 5 opt-in skipped, 1 failed** (`NavigationUiTest.dashboardPreferencesAreAvailable` at `NavigationUiTest.kt:78` because `SettingsContent` in `SupervisorApp.kt` is a non-scrollable `Column` and `"Simplify task titles and sensitive details"` falls off-screen on a Pixel 5 phone viewport). Live OS checks verified `NotificationRecord` `id=701`, shade tap -> `MainActivity` + cancel, `am kill` WorkManager job survival, real `adb reboot` WorkManager recovery (`JOB #u0a105/13`, `#u0a105/67`), and Battery Saver toggle/restore (`1 -> 0`). Doze `force-idle` reported `Unable to go deep idle; not enabled` on the AOSP image. |
+| API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Restored `system-images;android-36;default;x86_64` (rev 2) reusing `AXIS_T0_API36`. Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)**. Live OS checks verified `NotificationRecord` `id=701`, `am kill` job survival (`u0a152/13`), Battery Saver toggle/restore (`1 -> 0`), and Doze `Unable to go deep idle; not enabled`. |
+| Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized Phase V scope; untouched. |
+
 ## Order 007D.5
 
 | Environment | Result |
@@ -145,6 +153,14 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | Acer Iconia P10-11, API 35 | Installed via `adb install -r` preserving personal app data. Repository and proactive qualification suite (`app.personalsupervisor.data`) passed: 65 cases (62 passed, 3 opt-in fixtures skipped, 0 failures). WorkManager `SystemJobService` job observed in `jobscheduler`. Screen remained locked (`mDreamingLockscreen=true`), so unlocked interactive UI, expanded layout, privacy-mode UI and screen-off notification tap tests remain pending owner unlock. |
 | OPPO Reno2 F, API 36 | Not attached over ADB during this run. Root-cause investigation of `NoSuchMethodException: android.hardware.input.InputManager.getInstance` confirmed the failure originates in transitive `androidx.test.espresso:espresso-core:3.5.0` (pulled by `ui-test-junit4:1.8.3`), which predates Android 14–16's removal of hidden `InputManager.getInstance()` reflection — a test-framework issue rather than an application defect. |
 | Galaxy A33 5G | Deferred by owner instruction; untouched. |
+
+## Order 007F-R Phase V
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Installed `system-images;android-31;default;x86_64` (rev 5) and created dedicated AVD `AXIS_V_API31` (`pixel_5`). Suite reported 87 cases: **81 passed, 5 opt-in skipped, 1 failed** (`NavigationUiTest.dashboardPreferencesAreAvailable` at `NavigationUiTest.kt:78` because `SettingsContent` in `SupervisorApp.kt` is a non-scrollable `Column` and `"Simplify task titles and sensitive details"` falls off-screen on a Pixel 5 phone viewport). Live OS checks verified `NotificationRecord` `id=701`, shade tap -> `MainActivity` + cancel, `am kill` WorkManager job survival, real `adb reboot` WorkManager recovery (`JOB #u0a105/13`, `#u0a105/67`), and Battery Saver toggle/restore (`1 -> 0`). Doze `force-idle` reported `Unable to go deep idle; not enabled` on the AOSP image. |
+| API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Restored `system-images;android-36;default;x86_64` (rev 2) reusing `AXIS_T0_API36`. Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)**. Live OS checks verified `NotificationRecord` `id=701`, `am kill` job survival (`u0a152/13`), Battery Saver toggle/restore (`1 -> 0`), and Doze `Unable to go deep idle; not enabled`. |
+| Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized Phase V scope; untouched. |
 
 ## Order 007E
 
@@ -156,6 +172,14 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | OPPO Reno2 F, API 36 | Unavailable over ADB during this run. |
 | Galaxy A33 5G | Deferred by owner instruction; untouched. |
 
+## Order 007F-R Phase V
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Installed `system-images;android-31;default;x86_64` (rev 5) and created dedicated AVD `AXIS_V_API31` (`pixel_5`). Suite reported 87 cases: **81 passed, 5 opt-in skipped, 1 failed** (`NavigationUiTest.dashboardPreferencesAreAvailable` at `NavigationUiTest.kt:78` because `SettingsContent` in `SupervisorApp.kt` is a non-scrollable `Column` and `"Simplify task titles and sensitive details"` falls off-screen on a Pixel 5 phone viewport). Live OS checks verified `NotificationRecord` `id=701`, shade tap -> `MainActivity` + cancel, `am kill` WorkManager job survival, real `adb reboot` WorkManager recovery (`JOB #u0a105/13`, `#u0a105/67`), and Battery Saver toggle/restore (`1 -> 0`). Doze `force-idle` reported `Unable to go deep idle; not enabled` on the AOSP image. |
+| API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Restored `system-images;android-36;default;x86_64` (rev 2) reusing `AXIS_T0_API36`. Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)**. Live OS checks verified `NotificationRecord` `id=701`, `am kill` job survival (`u0a152/13`), Battery Saver toggle/restore (`1 -> 0`), and Doze `Unable to go deep idle; not enabled`. |
+| Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized Phase V scope; untouched. |
+
 ## Order 007F
 
 | Environment | Result |
@@ -166,6 +190,14 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | OPPO Reno2 F, API 36 | Unavailable over ADB during this run. Narrowly scoped `androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")` applied to address Android 14–16 `InputManager.getInstance()` test-framework incompatibility; physical verification pending device attachment. |
 | Galaxy A33 5G | Deferred by owner instruction; untouched. |
 
+## Order 007F-R Phase V
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Installed `system-images;android-31;default;x86_64` (rev 5) and created dedicated AVD `AXIS_V_API31` (`pixel_5`). Suite reported 87 cases: **81 passed, 5 opt-in skipped, 1 failed** (`NavigationUiTest.dashboardPreferencesAreAvailable` at `NavigationUiTest.kt:78` because `SettingsContent` in `SupervisorApp.kt` is a non-scrollable `Column` and `"Simplify task titles and sensitive details"` falls off-screen on a Pixel 5 phone viewport). Live OS checks verified `NotificationRecord` `id=701`, shade tap -> `MainActivity` + cancel, `am kill` WorkManager job survival, real `adb reboot` WorkManager recovery (`JOB #u0a105/13`, `#u0a105/67`), and Battery Saver toggle/restore (`1 -> 0`). Doze `force-idle` reported `Unable to go deep idle; not enabled` on the AOSP image. |
+| API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Restored `system-images;android-36;default;x86_64` (rev 2) reusing `AXIS_T0_API36`. Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)**. Live OS checks verified `NotificationRecord` `id=701`, `am kill` job survival (`u0a152/13`), Battery Saver toggle/restore (`1 -> 0`), and Doze `Unable to go deep idle; not enabled`. |
+| Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized Phase V scope; untouched. |
+
 ## Order 007F-R Phase Q
 
 | Environment | Result |
@@ -175,3 +207,11 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | Acer Iconia P10-11, API 35 | Explicitly deferred by Phase Q instruction (no APK deployed to physical hardware). |
 | OPPO Reno2 F, API 36 | Explicitly deferred by Phase Q instruction and unattached over ADB. |
 | Galaxy A33 5G | Deferred by owner instruction; untouched. |
+
+## Order 007F-R Phase V
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Installed `system-images;android-31;default;x86_64` (rev 5) and created dedicated AVD `AXIS_V_API31` (`pixel_5`). Suite reported 87 cases: **81 passed, 5 opt-in skipped, 1 failed** (`NavigationUiTest.dashboardPreferencesAreAvailable` at `NavigationUiTest.kt:78` because `SettingsContent` in `SupervisorApp.kt` is a non-scrollable `Column` and `"Simplify task titles and sensitive details"` falls off-screen on a Pixel 5 phone viewport). Live OS checks verified `NotificationRecord` `id=701`, shade tap -> `MainActivity` + cancel, `am kill` WorkManager job survival, real `adb reboot` WorkManager recovery (`JOB #u0a105/13`, `#u0a105/67`), and Battery Saver toggle/restore (`1 -> 0`). Doze `force-idle` reported `Unable to go deep idle; not enabled` on the AOSP image. |
+| API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Restored `system-images;android-36;default;x86_64` (rev 2) reusing `AXIS_T0_API36`. Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)**. Live OS checks verified `NotificationRecord` `id=701`, `am kill` job survival (`u0a152/13`), Battery Saver toggle/restore (`1 -> 0`), and Doze `Unable to go deep idle; not enabled`. |
+| Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized Phase V scope; untouched. |
