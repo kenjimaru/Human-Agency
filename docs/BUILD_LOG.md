@@ -526,3 +526,11 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
 - Sequential emulator qualification:
   - API 31 (`AXIS_V_API31`, `127.0.0.1:5583`): **5/5** concurrency iterations (`3/3` tests each) passed; full suite **92 total — 87 passed, 5 opt-in skipped, 0 failures** (`123.959s`).
   - API 36 (`AXIS_T0_API36`, `127.0.0.1:5581`): **5/5** concurrency iterations (`3/3` tests each) passed; full suite **92 total — 87 passed, 5 opt-in skipped, 0 failures** (`452.356s`).
+
+
+## Order 008B
+
+- Starting CP-008A baseline: `c550285ba49be6f1c568e9ac6876f1e12820ea44` (ancestors CP-007F-R `2b9c5ac8` and CP-007E `80233585` verified). Room schema 8, `app.personalsupervisor`, version `0.5.0` (5), dependencies, 5 merged permissions, backup exclusions, and CP-007F-R analytics engine unchanged.
+- Added pure-Kotlin `domain/BehavioralObservation.kt`, collapsible read-only `"Behavioral evidence"` view in `ui/ActivityScreens.kt` (`ActivityHistory`, wired in `SupervisorApp.kt`), `docs/BEHAVIORAL_OBSERVATION_CONTRACT.md`, walkthrough in `docs/AGENCY_BASELINE_PROTOCOL.md`, 5 JVM tests (`BehavioralObservationTest`), and 1 Compose UI test (`BehavioralObservationUiTest`).
+- Offline Gradle suite: JVM **123 passed, 0 failed, 0 skipped** (19 suites); `app-debug.apk` (`33,438,489` B, SHA-256 `e002afbd89cc23f54ea8d47c8611ddea6aa1984dd6e4f40aa8a3617d1a34216e`); `app-debug-androidTest.apk` (`3,455,897` B, SHA-256 `16e232e07575eed95dc649172484d59e11c37da52e56e7e3d2abc069bd6a8a0c`); lint **0 errors, 20 offline warnings** (unchanged categories).
+- Sequential emulator qualification: API 31 (`AXIS_V_API31`, `52.444s`) and API 36 (`AXIS_T0_API36`, `214.077s`) each passed **93 discovered — 88 passed, 5 opt-in skipped, 0 failures**.

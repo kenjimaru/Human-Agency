@@ -81,12 +81,16 @@ internal fun ActivityHistory(
     tasks: List<Task>,
     categories: List<String>,
     zone: ZoneId,
+    commitments: List<OperationalCommitment> = emptyList(),
+    simplifyPrivacy: Boolean = false,
+    layout: AdaptiveLayout = AdaptiveLayout.Compact,
 ) {
     val now by vm.reading.collectAsStateWithLifecycle()
     val today = Instant.ofEpochMilli(now.wall).atZone(zone).toLocalDate()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val date = selected?.let(LocalDate::parse) ?: today
     var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var showEvidence by rememberSaveable { mutableStateOf(false) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var rename by rememberSaveable { mutableStateOf<String?>(null) }
     var newName by rememberSaveable { mutableStateOf("") }
@@ -97,11 +101,19 @@ internal fun ActivityHistory(
         !it.active && (category == null || it.details.category == category) &&
             it.start < dayEnd && ((it.end ?: it.start) > dayStart || it.start >= dayStart)
     }
+    val observationSummary = remember(showEvidence, date, zone, commitments, records, tasks) {
+        if (showEvidence) deriveDailyBehavioralObservations(date, zone, commitments, records, tasks) else null
+    }
     BackHandler { vm.history.value = false }
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Heading("Activity history")
-            TextButton(onClick = { vm.history.value = false }) { Text("Dashboard") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { vm.history.value = false }) { Text("Dashboard") }
+                OutlinedButton(onClick = { showEvidence = !showEvidence }) {
+                    Text(if (showEvidence) "Hide behavioral evidence" else "Behavioral evidence")
+                }
+            }
             TextButton(onClick = {
                 DatePickerDialog(context, { _, year, month, day ->
                     selected = LocalDate.of(year, month + 1, day).toString()
@@ -113,6 +125,11 @@ internal fun ActivityHistory(
                 TextButton(onClick = { rename = current; newName = current }) { Text("Rename category") }
             }
             if (visible.isEmpty()) Text("No activities for this date and category.")
+        }
+        if (observationSummary != null) {
+            item {
+                BehavioralObservationSection(observationSummary, simplifyPrivacy, layout)
+            }
         }
         items(visible, key = { it.id }) { record ->
             Card(Modifier.fillMaxWidth()) {
@@ -264,6 +281,88 @@ private fun minutes(input: String): Int? {
     if (input.isBlank()) return null
     return input.trim().toIntOrNull()?.takeIf { it >= 0 }
         ?: throw IllegalArgumentException("Enter a nonnegative whole number of minutes.")
+}
+
+@Composable
+private fun BehavioralObservationSection(
+    summary: DailyObservationSummary,
+    simplifyPrivacy: Boolean,
+    layout: AdaptiveLayout,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeading("Behavioral evidence · ${summary.date} (${summary.zone.id})")
+            Text(
+                "Read-only summary derived from existing local commitments and activities. Inspecting this view never writes records or changes policies. Optional cue, functional intent, and subjective ratings remain private in your manual note.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (simplifyPrivacy) {
+                Text(
+                    "Privacy mode active: action and activity titles are redacted.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (!summary.hasAnyObservation) {
+                EmptyState(
+                    "No behavioral observations for ${summary.date}",
+                    "No owner-endorsed commitments or recorded activities were found for this date.",
+                )
+            } else if (layout == AdaptiveLayout.Expanded && summary.items.size > 1) {
+                summary.items.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pair.forEach { item ->
+                            Box(Modifier.weight(1f)) {
+                                BehavioralObservationItemCard(item, summary.zone, simplifyPrivacy)
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            } else {
+                summary.items.forEach { item ->
+                    BehavioralObservationItemCard(item, summary.zone, simplifyPrivacy)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BehavioralObservationItemCard(
+    item: BehavioralObservationItem,
+    zone: ZoneId,
+    simplifyPrivacy: Boolean,
+) {
+    val intendedLabel = when {
+        item.intendedActionTitle == null -> "None / unknown"
+        simplifyPrivacy -> "Private commitment"
+        else -> item.intendedActionTitle
+    }
+    val actualLabel = when {
+        item.actualActivityTitle == null -> "None recorded"
+        simplifyPrivacy -> "Private activity"
+        else -> item.actualActivityTitle
+    }
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(item.linkState.label, style = MaterialTheme.typography.labelLarge)
+            Text("Intended action: $intendedLabel (${item.intendedActionSource.label})")
+            Text(
+                "Intended start: " + (item.intendedStart?.let { localActivityTime(it.toEpochMilli(), zone) }
+                    ?: "Unknown (not set)"),
+            )
+            Text("Actual activity: $actualLabel (${item.actualStartSource.label})")
+            Text(
+                "Actual start: " + (item.actualStart?.let {
+                    val conf = item.timingConfidence?.name ?: "Unknown"
+                    "${localActivityTime(it.toEpochMilli(), zone)} · $conf"
+                } ?: "Unknown (no recorded start)"),
+            )
+            Text("Initiation difference: ${item.initiationDifferenceLabel}")
+            Text("Cue: ${item.cueLabel}")
+            Text("Outcome: ${item.outcomeLabel}")
+        }
+    }
 }
 
 private fun localActivityTime(epoch: Long, zone: ZoneId): String =

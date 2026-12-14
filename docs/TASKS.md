@@ -103,3 +103,8 @@ Completed exhaustive source-level audit (`docs/CP_007E_RECONCILIATION.md`, `docs
 ## Order 008A.1 & 008A.2 — Bounded closure and concurrent notification delivery correction
 
 Closed A12 with direct SHA-256-verified mapping of `02_Product_Requirements_v0.1.docx` and `03_Software_Technical_Specification_v0.1.docx` in `docs/CP_007E_RECONCILIATION.md`; added explicit `<exclude domain="sharedpref" path="personal_command_center.xml" />` to `res/xml/data_extraction_rules.xml` with packaged-XML regression test in `TaskRepositoryTest`; and corrected defect **D-008A-03** via atomic schema-8 delivery ownership (`supervision:claiming:<id>`) in `InterventionStorage.kt` and `SupervisionCoordinator.kt`. Verified 118 JVM tests, 0 lint errors (20 offline warnings), 5/5 repeated concurrency iterations on both API 31 and API 36, and full sequential instrumentation suites (**92 discovered: 87 passed, 5 opt-in skipped, 0 failures**) on both emulators. Order 008B is not started.
+
+
+## Order 008B — Minimal behavioral observation and evidence
+
+Implemented read-only `domain/BehavioralObservation.kt` and collapsible `"Behavioral evidence"` view in `ActivityHistory`, authored `docs/BEHAVIORAL_OBSERVATION_CONTRACT.md` (field/source map, metadata control contracts, no-migration decision, focused B09 notification risk review), updated `docs/AGENCY_BASELINE_PROTOCOL.md` with owner walkthrough, and added `BehavioralObservationTest` (5 JVM) + `BehavioralObservationUiTest` (instrumentation). Verified 123 JVM tests, 0 lint errors (20 offline warnings), and 93 instrumentation cases (88 passed, 5 opt-in skipped, 0 failures) sequentially on both API 31 and API 36 under Room schema 8. Order 008C is not started.

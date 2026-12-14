@@ -152,8 +152,22 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         )
                         activityEditor != null -> ActivityForm(content, activity, checkNotNull(activityEditor),
                             loaded.orEmpty(), categories, zone)
-                        activityHistory ->
-                            ActivityHistory(content, activity, records, loaded.orEmpty(), categories, zone)
+                        activityHistory -> {
+                            val commitments by accountability.commitments.collectAsStateWithLifecycle()
+                            ActivityHistory(
+                                content,
+                                activity,
+                                records,
+                                loaded.orEmpty(),
+                                categories,
+                                zone,
+                                commitments = commitments,
+                                simplifyPrivacy = readDashboardPreferences(
+                                    androidx.compose.ui.platform.LocalContext.current,
+                                ).simplifyPrivacy,
+                                layout = layout,
+                            )
+                        }
                         planningRoute == "notification-settings" -> ReminderSettings(content,
                             close = { planning.route.value = null },
                             editPolicy = { planning.route.value = "accountability-policy" })

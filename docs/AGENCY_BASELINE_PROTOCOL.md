@@ -122,3 +122,21 @@ entries:
 recovery_context: ""
 confounders: ""
 ```
+
+
+---
+
+## 7. Minimal Owner Walkthrough (Order 008B Workflow)
+
+- **Normal manual workflow (0 additional required interactions):** Create/edit tasks, start/stop the activity timer, log manual activities, and use recovery/planning exactly as before. Every optional observation field can be skipped with zero prompts, streaks, or completion gates.
+- **Optional in-app evidence review (2 taps: `Activity History` → `Behavioral evidence`):**
+  1. Open **Activity History** and select any local date (defaults to today).
+  2. Tap **Behavioral evidence** to reveal the read-only daily observation panel (performs zero database writes; tap **Hide behavioral evidence** to return immediately).
+  3. Inspect each derived entry:
+     - **Linked pair (valid):** Shows owner-endorsed commitment, explicit `acceptedStart`, observed activity start + confidence (`Measured`/`Estimated`/`Uncertain`), signed initiation difference (`Early by N min` or `+N min`), recorded outcome status, and explicit `"Cue: Unknown (not stored in app; optional in private manual note)"`.
+     - **Ambiguous link:** When multiple endorsed commitments on the same date share the same `taskId`, the view explicitly labels `"Ambiguous link — multiple commitments share this task"` and does **not** guess an initiation difference.
+     - **Activity without commitment:** Shows observed app activity (`Observed app event` or `Explicit owner report`) with `"No linked owner-endorsed commitment"`.
+     - **Commitment without recorded start:** Shows owner-endorsed commitment with `"No recorded activity start"` and current outcome status (`Completed`, `Deferred`, `Cancelled`, `Superseded`, or `Open — no final outcome yet`).
+     - **Privacy mode (`simplifyPrivacy = true`):** Redacts all task/activity/commitment titles and notes in both visual text and accessibility semantics, showing only generic labels and non-sensitive evidence types/unknowns.
+- **Optional private note (outside the app & repository):** Copy Section 6's blank template into a private local note if you wish to record cue source, Directive 002 functional category/intent, observable outcome evidence, or optional 1–5 subjective ratings. Skipping any or all fields is valid.
+- *Note:* These synthetic interaction counts describe the technical workflow only and are **not** evidence of real-world burden or behavioral efficacy.

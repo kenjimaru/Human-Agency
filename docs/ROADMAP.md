@@ -50,3 +50,8 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 ## Order 008A — Human Agency foundation
 
 Order 008A establishes the verified CP-007F-R core audit, read-only decision-authority distinction (Suggestion vs Owner-endorsed vs Current recorded action vs Unknown), neutral analytics wording (A09 parity with CP-007F-R), and sanitized Phase 0 behavioral baseline protocol under Room schema 8 (`app.personalsupervisor` v0.5.0). Proposed next bounded order (awaiting owner authorization): **008B — Minimal Behavioral Observation & Evidence Hygiene** (backup XML hardening for `personal_command_center.xml`, deletion/metadata-reset clarity, and manual baseline friction review before any schema 9 proposal).
+
+
+## Order 008B — Minimal behavioral observation and evidence
+
+Order 008B delivers a zero-migration, zero-write read-only behavioral evidence view inside `ActivityHistory`, strict `taskId`-only linking with ambiguity/early-start/DST honesty, private manual-note baseline walkthrough, metadata control contracts, and focused inherited notification risk review under Room schema 8. Proposed next bounded order (awaiting owner authorization): **008C — Strategic Direction and Decision Support** (minimal daily mission, up to three feasible options with rationale/uncertainty, and explicit choose/modify/defer without AI).

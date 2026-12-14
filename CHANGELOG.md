@@ -158,3 +158,11 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Excluded `personal_command_center.xml` from both `<cloud-backup>` and `<device-transfer>` in `res/xml/data_extraction_rules.xml` and verified all 8 exclusions in `TaskRepositoryTest`.
 - Corrected defect **D-008A-03** (concurrent duplicate supervisory notification-post calls across independent coordinator instances) using atomic schema-8 delivery claims (`supervision:claiming:<id>`, 60s TTL, token-guarded cleanup) in `InterventionStorage.kt` and `SupervisionCoordinator.kt`, without holding DB transactions during `NotificationManager.notify(...)` or inflating notification analytics counts.
 - Added deterministic concurrency, pre-delivery failure/retry, and stale-token cleanup tests in `ProactiveSupervisionIntegrationTest.kt`; verified 118 JVM tests, 5/5 repeated concurrency runs on API 31 & 36, and full 92-test sequential instrumentation suites (87 passed, 5 opt-in skipped, 0 failures) on both emulators.
+
+
+## Order 008B — Minimal behavioral observation and evidence
+
+- Added `docs/BEHAVIORAL_OBSERVATION_CONTRACT.md` (source/field map, no-migration decision record, separate `intervention_restrictions` control contracts, and focused inherited notification risk review) and updated `docs/AGENCY_BASELINE_PROTOCOL.md` with the minimal owner walkthrough.
+- Added pure-Kotlin read-only `domain/BehavioralObservation.kt` projection linking commitments and activities strictly by `taskId` with signed early/late initiation differences, explicit ambiguity handling, DST accuracy, neutral non-completed outcomes, and explicit `Unknown` cue semantics.
+- Added opt-in collapsible `"Behavioral evidence"` panel in `ActivityHistory` (`ActivityScreens.kt` / `SupervisorApp.kt`) supporting compact and expanded layouts, privacy-mode redaction, and zero database writes under Room schema 8.
+- Added `BehavioralObservationTest` (5 JVM tests) and `BehavioralObservationUiTest` (instrumentation); verified 123 JVM tests, 0 lint errors (20 offline warnings), and 93 instrumentation cases (88 passed, 5 opt-in skipped, 0 failures) sequentially on both API 31 and API 36.
