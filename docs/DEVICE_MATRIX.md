@@ -223,3 +223,12 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)** in `111.953s` after fixing **D-V01** (`SettingsContent` `verticalScroll`). Targeted `NavigationUiTest#dashboardPreferencesAreAvailable` also passed under `font_scale=1.3` (`8.855s`) and expanded `1920x1200` / `240dpi` (`7.986s`), with display/font settings restored. |
 | API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)** in `356.062s`. |
 | Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized Phase V.1 scope; untouched. |
+
+
+## Order 008A
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Full instrumentation suite passed: **90 cases (85 passed, 5 opt-in skipped, 0 failures)** in `118.669s`, including 3 new `AuthorityUiTest` cases and hardened `NavigationUiTest.dashboardPreferencesAreAvailable` (semantic switch selector + JUnit assertions). |
+| API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Full instrumentation suite passed: **90 cases (85 passed, 5 opt-in skipped, 0 failures)** in `302.09s`. |
+| Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized 008A scope; deferred and untouched. |

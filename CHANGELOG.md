@@ -141,3 +141,12 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Corrected **D-V01** by adding `verticalScroll(rememberScrollState())` to `SettingsContent` in `SupervisorApp.kt` so all Settings controls and privacy toggles remain reachable on compact and font-scaled viewports.
 - Updated `NavigationUiTest.dashboardPreferencesAreAvailable` to scroll to all Settings controls and verify toggling `"Simplify task titles and sensitive details"`.
 - Verified 112 JVM tests, 0 lint errors (20 offline warnings), and full Android instrumentation suites on both API 31 and API 36 emulators (**82 passed, 5 opt-in skipped, 0 failures** each).
+
+
+## Order 008A — Human Agency checkpoint audit and authority foundation
+
+- Added source-backed reconciliation (`docs/CP_007E_RECONCILIATION.md`), exhaustive core/mutation-authority audit (`docs/HUMAN_AGENCY_CORE_AUDIT.md`), and sanitized 30-day Phase 0 protocol (`docs/AGENCY_BASELINE_PROTOCOL.md`).
+- Added pure-Kotlin read-only `domain/DecisionAuthority.kt` projection distinguishing Suggestion (with verified provenance), Owner-endorsed decision, Current recorded action (with linked/separate/unknown relationship), and Unknown state under Room schema 8.
+- Updated Command Center, Adaptive Command Center, Dedicated Dashboard, SupervisionPanel, and AccountabilityScreen so active timers never hide owner-endorsed plans and unaccepted proposals are clearly labeled as suggestions with explicit provenance.
+- Clarified `"Checkpoint response rate"` and neutral acceptance interpretation in `AnalyticsScreen` without altering any CP-007F-R analytics formulas or markers (A09).
+- Hardened `NavigationUiTest.dashboardPreferencesAreAvailable` with semantic switch selection and always-active JUnit assertions, and verified 118 JVM tests + 90 instrumentation cases (85 passed, 5 opt-in skipped, 0 failed) on API 31 and API 36.

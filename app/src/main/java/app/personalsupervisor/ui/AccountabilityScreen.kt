@@ -45,11 +45,18 @@ internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, no
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Accountability", style = MaterialTheme.typography.titleMedium)
             Text(current?.objective ?: "No current commitment")
-            current?.let { Text(it.status.words()) }
+            current?.let { Text("${resolveCommitmentRole(it.status).label} · ${it.status.words()}") }
             if (!dedicated) {
                 current?.successCriteria?.let { Text(it) }
-                if (current?.taskId != null && records.any { it.active && it.details.taskId == current.taskId })
-                    Text("Associated timer is running")
+                val live = records.firstOrNull { it.active }
+                if (live != null && current != null) {
+                    when (resolveActionRelationship(live.details.taskId, current.taskId, true)) {
+                        ActionRelationship.LinkedToEndorsed -> Text("Associated timer is running")
+                        ActionRelationship.UnrelatedToEndorsed -> Text("A separate activity timer is running")
+                        ActionRelationship.UnknownRelationship -> Text("An activity timer is running (relationship unknown)")
+                        ActionRelationship.None -> Unit
+                    }
+                }
                 reports.firstOrNull { it.commitmentId == current?.id }?.obstacle?.let {
                     Text("Reported obstacle · ${it.words()}")
                 }
@@ -152,8 +159,8 @@ internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task
     if (current == null) Text("No commitments yet.")
     if (current != null) {
         Text(current.objective, style = MaterialTheme.typography.titleLarge)
-        Text(current.status.words())
-        Text("Assignment source · ${current.origin.words()}")
+        Text("${resolveCommitmentRole(current.status).label} · ${current.status.words()}")
+        Text("Assignment source · ${current.origin.words()} (${resolveCommitmentProvenance(current.origin).label})")
         current.successCriteria?.let { Text("Success criteria · $it") }
         task?.let { Text("Task · ${it.details.title}") }
         val start = current.acceptedStart ?: current.proposedStart

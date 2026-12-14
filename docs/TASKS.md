@@ -93,3 +93,8 @@ Restored API 31 (`AXIS_V_API31`) and API 36 (`AXIS_T0_API36`) AOSP emulators and
 ## Order 007F-R — Phase V.1
 
 Corrected **D-V01** (`SettingsContent` `verticalScroll(rememberScrollState())` in `SupervisorApp.kt`) and updated `NavigationUiTest.dashboardPreferencesAreAvailable` to exercise scrolling and toggling of `"Simplify task titles and sensitive details"`. Verified JVM (112 passed), lint (0 errors, 20 offline warnings), targeted compact/font-scaled/expanded Settings tests on API 31, and full instrumentation suites on both API 31 and API 36 (**82 passed, 5 opt-in skipped, 0 failures** on each). Room schema 8 and all authority/privacy safeguards remain unchanged. Physical devices remain outside scope.
+
+
+## Order 008A — Human Agency checkpoint audit and authority foundation
+
+Completed exhaustive source-level audit (`docs/CP_007E_RECONCILIATION.md`, `docs/HUMAN_AGENCY_CORE_AUDIT.md`), sanitized 30-day Phase 0 protocol (`docs/AGENCY_BASELINE_PROTOCOL.md`), read-only `DecisionAuthority` projection (`domain/DecisionAuthority.kt`), UI authority/provenance labels across Command Center/Supervision/Accountability, neutral `"Checkpoint response rate"` label in Analytics (preserving CP-007F-R formulas), and Settings privacy-switch semantic hardening (`NavigationUiTest`). Verified 118 JVM tests, 0 lint errors (20 offline warnings), and 90 instrumentation cases (85 passed, 5 opt-in skipped, 0 failed) on both API 31 and API 36 emulators under Room schema 8. Original `02_Product_Requirements_v0.1.docx` and `03_Software_Technical_Specification_v0.1.docx` were unavailable on the workstation and remain explicitly marked not directly verified. Orders 008B–008H are not started.

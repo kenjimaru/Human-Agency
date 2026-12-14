@@ -3,12 +3,15 @@ package app.personalsupervisor.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -82,15 +85,19 @@ class NavigationUiTest {
         composeRule.onNodeWithText("Show daily metrics").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Clock:", substring = true).performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithText("Simplify task titles and sensitive details").performScrollTo()
-        val privacySwitch = composeRule.onAllNodes(isToggleable())[2]
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val privacySwitch = composeRule.onNode(
+            hasContentDescription("Simplify task titles and sensitive details") and isToggleable(),
+        )
         privacySwitch.performScrollTo()
         privacySwitch.assertIsOff()
+        assertFalse(readDashboardPreferences(targetContext).simplifyPrivacy)
         privacySwitch.performClick()
         privacySwitch.assertIsOn()
-        assert(readDashboardPreferences(InstrumentationRegistry.getInstrumentation().targetContext).simplifyPrivacy)
+        assertTrue(readDashboardPreferences(targetContext).simplifyPrivacy)
         privacySwitch.performClick()
         privacySwitch.assertIsOff()
+        assertFalse(readDashboardPreferences(targetContext).simplifyPrivacy)
     }
 
     @Test

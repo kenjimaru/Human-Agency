@@ -300,6 +300,8 @@ private fun AdvisoryDetails(row: InterventionRow, zone: ZoneId, policy: Accounta
     }
     val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(zone)
     val type = runCatching { InterventionType.valueOf(row.type) }.getOrDefault(InterventionType.NoIntervention)
+    val provenance = resolveInterventionProvenance(row.trigger)
+    Text("${DecisionRole.Suggestion.label} · ${provenance.label}")
     Text(supervisionMessage(type, policy.preferredDirectness))
     payload?.optString("explanation")?.takeIf { it.isNotBlank() }?.let { Text(it) }
     Text("Valid until · " + formatter.format(Instant.ofEpochMilli(row.expires)))
@@ -326,6 +328,8 @@ private fun AssignmentDetails(row: InterventionRow, zone: ZoneId, policy: Accoun
     var reasoning by rememberSaveable(row.id) { mutableStateOf(false) }
     var editing by rememberSaveable(row.id) { mutableStateOf(false) }
     var duration by rememberSaveable(row.id, row.proposal) { mutableStateOf(payload.optInt("durationMinutes").toString()) }
+    val provenance = resolveInterventionProvenance(row.trigger)
+    Text("${DecisionRole.Suggestion.label} · ${provenance.label}")
     Text(supervisionMessage(InterventionType.valueOf(row.type), policy.preferredDirectness))
     Text(payload.optString("objective", "Objective unavailable"))
     Text("${payload.optInt("durationMinutes")} min · ${date("start")} to ${date("stoppingPoint")}")

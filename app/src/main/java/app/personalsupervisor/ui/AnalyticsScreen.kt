@@ -231,8 +231,8 @@ internal fun AnalyticsScreen(
                 if (showDefinitions) {
                     Text("• Commitment completion rate: completed / finalized accepted commitments (completed + cancelled + superseded + deferred). Open commitments are never counted as failed.")
                     Text("• On-time completion rate: completed at or before target / completed commitments with a target.")
-                    Text("• Reporting compliance: responded / (responded + missed). Cancelled and not-yet-due checkpoints are excluded. Missing reports are not interpreted as avoidance.")
-                    Text("• Proposal acceptance rate: accepted assignments / finalized assignment proposals (open proposals excluded). Owner-requested and unsolicited interventions are shown separately.")
+                    Text("• Checkpoint response rate: responded / (responded + missed). Cancelled and not-yet-due checkpoints are excluded. Missing reports are unknown evidence, not avoidance or noncompliance.")
+                    Text("• Proposal acceptance rate: accepted assignments / finalized assignment proposals (open proposals excluded). Acceptance measures explicit agreement, not achievement. Owner-requested and unsolicited interventions are shown separately.")
                     Text("• Retained notification counts reflect rolling records (supervision markers are pruned 2 hours after resolution) and are not a complete historical delivery log.")
                     Text("• Recorded working time uses overlap-free allocation and preserves Measured, Estimated and Uncertain confidence. Unrecorded elapsed time is neutral and never labeled as inactivity.")
                 }
@@ -329,7 +329,7 @@ private fun ReportingAnalyticsCard(r: ProgressReportingAnalytics, simplifyPrivac
             Text("Scheduled checkpoints: ${r.scheduledCheckpointsCount} · Submitted reports: ${r.submittedReportsCount}")
             Text("Responded: ${r.respondedCount} (On-time: ${r.onTimeResponsesCount}, Late: ${r.lateResponsesCount}) · Missed: ${r.missedCount}")
             Text("Cancelled: ${r.cancelledCount} · Open or not yet due: ${r.openOrNotYetDueCount}")
-            RateVisualRow("Reporting compliance", r.complianceRate)
+            RateVisualRow("Checkpoint response rate", r.complianceRate)
             Text(
                 if (r.responseDelay.sampleCount == 0) "Response delay: no recorded checkpoint responses"
                 else String.format(
@@ -368,6 +368,10 @@ private fun SupervisionAnalyticsCard(s: SupervisionAnalytics) {
             Text("Generated: ${s.all.generatedCount} (Unsolicited: ${s.unsolicited.generatedCount}, Owner-requested: ${s.ownerRequested.generatedCount})")
             Text("Accepted: ${s.all.acceptedAssignmentsCount} · Declined: ${s.all.declinedCount} · Dismissed: ${s.all.dismissedCount}")
             Text("Snoozed (recorded): ${s.all.snoozedCount} · Expired: ${s.all.expiredCount} · Superseded: ${s.all.supersededCount} · Open: ${s.all.openCount}")
+            Text(
+                "Acceptance reflects explicit owner agreement with proposals, not achievement or personal worth.",
+                style = MaterialTheme.typography.bodySmall,
+            )
             RateVisualRow("Unsolicited acceptance", s.unsolicited.acceptanceRate)
             RateVisualRow("Owner-requested acceptance", s.ownerRequested.acceptanceRate)
             Text(
@@ -435,8 +439,8 @@ private fun ComparisonCard(comparison: AnalyticsComparison) {
                 )
                 Text(
                     comparison.reportingComplianceDelta?.let {
-                        String.format(Locale.US, "Reporting compliance change: %+.1f percentage points", it)
-                    } ?: "Reporting compliance change: insufficient evidence in one or both periods",
+                        String.format(Locale.US, "Checkpoint response rate change: %+.1f percentage points", it)
+                    } ?: "Checkpoint response rate change: insufficient evidence in one or both periods",
                 )
                 Text(String.format(Locale.US, "Recorded time: %d min vs %d min (%+d min)", cur.planning.recordedTotalMinutes, prev.planning.recordedTotalMinutes, comparison.recordedMinutesDelta))
             }

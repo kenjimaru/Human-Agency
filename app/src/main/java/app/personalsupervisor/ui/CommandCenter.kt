@@ -22,12 +22,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.personalsupervisor.data.PlanRevision
 import app.personalsupervisor.data.StoredPlan
 import app.personalsupervisor.data.plan
+import app.personalsupervisor.domain.ActionRelationship
 import app.personalsupervisor.domain.ActivityRecord
 import app.personalsupervisor.domain.BlockKind
 import app.personalsupervisor.domain.Confidence
+import app.personalsupervisor.domain.DecisionRole
 import app.personalsupervisor.domain.Task
 import app.personalsupervisor.domain.TaskSummary
 import app.personalsupervisor.domain.allocation
+import app.personalsupervisor.domain.resolveActionRelationship
 import app.personalsupervisor.domain.summarize
 import java.time.Instant
 import java.time.LocalDate
@@ -180,7 +183,9 @@ private fun CurrentObjectiveCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Current objective", style = MaterialTheme.typography.titleLarge)
+            val accepted = state.revision?.takeIf { it.state == "Accepted" }?.let { it.plan() }
             if (active != null) {
+                Text(DecisionRole.CurrentAction.label, style = MaterialTheme.typography.labelLarge)
                 val (elapsed, confidence) = active.timing(
                     app.personalsupervisor.domain.Reading(wall, elapsedRealtime, boot)
                 )
@@ -210,21 +215,32 @@ private fun CurrentObjectiveCard(
                         Text("Relevant deadline: ${it.localText(zone)}")
                     }
                 }
+                if (accepted != null) {
+                    val relation = resolveActionRelationship(active.details.taskId, accepted.next.taskId, true)
+                    Text(
+                        "Owner-endorsed plan: ${accepted.next.title}" +
+                            if (state.stale) " (stale)" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (relation != ActionRelationship.None) {
+                        Text(relation.label, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !busy, onClick = { activity.stop(active) }) { Text("Stop and save") }
                     OutlinedButton(enabled = !busy, onClick = { activity.manual(active) }) { Text("Edit/correct") }
                 }
             } else {
-                val accepted = state.revision?.takeIf { it.state == "Accepted" }?.let { it.plan() }
                 val stale = state.stale
                 if (accepted != null && !stale) {
+                    Text(DecisionRole.OwnerEndorsed.label, style = MaterialTheme.typography.labelLarge)
                     Text(accepted.next.title, style = MaterialTheme.typography.headlineSmall)
-                    Text("Accepted objective")
+                    Text("Owner-endorsed plan")
                     accepted.next.reason.let { Text(it) }
                     if (accepted.deadline != null) Text("Deadline: ${accepted.deadline.localText(zone)}")
                 } else if (stale) {
                     StatusIndicator(StatusKind.Stale)
-                    Text("Accepted objective is stale. Recalculate before relying on it.")
+                    Text("Owner-endorsed plan is stale. Recalculate before relying on it.")
                 } else {
                     Text("No objective is active", style = MaterialTheme.typography.headlineSmall)
                     Text("Start an activity only when you choose to begin.")
@@ -260,6 +276,11 @@ private fun NextRecommendationCard(
                 Text("Existing plans remain available. Resume planning in preferences when you choose.")
             } else if (revision != null && plan != null) {
                 StatusIndicator(if (revision.state == "Accepted") StatusKind.Accepted else StatusKind.Proposed)
+                Text(
+                    if (revision.state == "Accepted") DecisionRole.OwnerEndorsed.label
+                    else DecisionRole.Suggestion.label,
+                    style = MaterialTheme.typography.labelLarge,
+                )
                 Text(plan.next.title, style = MaterialTheme.typography.headlineSmall)
                 Text("${plan.next.window.minutes} minutes proposed")
                 Text("${plan.next.window.start.localText(zone)} – ${plan.next.window.end.localText(zone)}")

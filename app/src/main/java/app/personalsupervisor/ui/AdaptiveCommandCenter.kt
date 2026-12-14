@@ -34,9 +34,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.personalsupervisor.domain.ActionRelationship
+import app.personalsupervisor.domain.DecisionRole
 import app.personalsupervisor.domain.Task
 import app.personalsupervisor.domain.ActivityRecord
 import app.personalsupervisor.domain.Reading
+import app.personalsupervisor.domain.resolveActionRelationship
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -114,10 +117,9 @@ private fun ExpandedCommandCenter(
     val revisions by planning.revisions.collectAsStateWithLifecycle()
     val state = deriveCommandCenterState(tasks, records, revisions, settings?.paused == true,
         settings?.recreationMinutes ?: 45, now, zone)
-    val active = state.active
     Row(modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         LazyColumn(Modifier.weight(1.05f).fillMaxHeight()) {
-            item { TabletExecutionPanel(active, tasks, reading, zone, busy, activity, planning,
+            item { TabletExecutionPanel(state, tasks, reading, zone, busy, activity, planning,
                 enabled, onEnter) }
         }
         LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
@@ -152,7 +154,7 @@ private fun MediumCommandCenter(
         settings?.recreationMinutes ?: 45, now, zone)
     Row(modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
-            item { TabletExecutionPanel(state.active, tasks, reading, zone, busy, activity, planning,
+            item { TabletExecutionPanel(state, tasks, reading, zone, busy, activity, planning,
                 enabled, onEnter) }
         }
         LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
@@ -165,7 +167,7 @@ private fun MediumCommandCenter(
 
 @Composable
 private fun TabletExecutionPanel(
-    active: ActivityRecord?,
+    state: CommandCenterState,
     tasks: List<Task>,
     reading: Reading,
     zone: ZoneId,
@@ -175,6 +177,8 @@ private fun TabletExecutionPanel(
     dedicatedEnabled: Boolean,
     onEnterDedicated: () -> Unit,
 ) {
+    val active = state.active
+    val accepted = state.revision?.takeIf { it.state == "Accepted" }?.let { state.plan }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Execution", style = MaterialTheme.typography.titleLarge)
@@ -182,9 +186,15 @@ private fun TabletExecutionPanel(
                 OutlinedButton(onClick = onEnterDedicated) { Text("Enter dedicated dashboard") }
             }
             if (active == null) {
-                Text("No objective is active", style = MaterialTheme.typography.headlineSmall)
+                if (accepted != null && !state.stale) {
+                    Text(DecisionRole.OwnerEndorsed.label, style = MaterialTheme.typography.labelLarge)
+                    Text(accepted.next.title, style = MaterialTheme.typography.headlineSmall)
+                } else {
+                    Text("No objective is active", style = MaterialTheme.typography.headlineSmall)
+                }
                 OutlinedButton(onClick = { activity.start() }) { Text("Start an activity") }
             } else {
+                Text(DecisionRole.CurrentAction.label, style = MaterialTheme.typography.labelLarge)
                 val (elapsed, confidence) = active.timing(reading)
                 val taskTitle = active.details.taskId?.let { id ->
                     tasks.firstOrNull { it.id == id }?.details?.title
@@ -199,6 +209,11 @@ private fun TabletExecutionPanel(
                         else "Overtime ${durationText(-difference)}")
                 }
                 Text("Timing confidence: ${confidence.name}")
+                if (accepted != null) {
+                    val relation = resolveActionRelationship(active.details.taskId, accepted.next.taskId, true)
+                    Text("Owner-endorsed plan: ${accepted.next.title}" + if (state.stale) " (stale)" else "")
+                    if (relation != ActionRelationship.None) Text(relation.label, style = MaterialTheme.typography.bodySmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !busy, onClick = { activity.stop(active) }) { Text("Stop and save") }
                     OutlinedButton(enabled = !busy, onClick = { activity.manual(active) }) { Text("Edit/correct") }
@@ -222,6 +237,11 @@ private fun TabletSchedulePanel(
             val plan = state.plan
             if (revision != null && plan != null) {
                 StatusIndicator(if (revision.state == "Accepted") StatusKind.Accepted else StatusKind.Proposed)
+                Text(
+                    if (revision.state == "Accepted") DecisionRole.OwnerEndorsed.label
+                    else DecisionRole.Suggestion.label,
+                    style = MaterialTheme.typography.labelMedium,
+                )
                 Text(plan.next.title, style = MaterialTheme.typography.titleMedium)
                 Text("${plan.next.window.start.localText(zone)} – ${plan.next.window.end.localText(zone)}")
                 plan.deadline?.let { Text("Deadline: ${it.localText(zone)}") }
@@ -322,6 +342,13 @@ internal fun DedicatedDashboard(
                 SupervisionPanel(supervision, zone, preferences.simplifyPrivacy, dedicated = true)
             }
             item {
+                val roleLabel = when {
+                    active != null -> DecisionRole.CurrentAction.label
+                    state.revision?.state == "Accepted" -> DecisionRole.OwnerEndorsed.label
+                    state.revision?.state == "Proposed" -> DecisionRole.Suggestion.label
+                    else -> DecisionRole.Unknown.label
+                }
+                Text(roleLabel, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                 val title = dedicatedObjectiveTitle(
                     preferences.simplifyPrivacy,
                     active?.details?.title,

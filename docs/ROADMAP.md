@@ -45,3 +45,8 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 007F completed inherited Milestone 007 qualification and performance benchmarking under Room schema 8 (`e99fb30`).
 
 007F-R Phase Q reconciles inherited analytics integrity, unsolicited notification cadence authority, and governance transition to **Development Program 008 — Human Agency** (Directive 002). Prior conversational AI 008 planning is deferred to conditional Order 008H. Next bounded engineering order after Chief Constructor sign-off is Order 008A (checkpoint audit and authority foundation).
+
+
+## Order 008A — Human Agency foundation
+
+Order 008A establishes the verified CP-007F-R core audit, read-only decision-authority distinction (Suggestion vs Owner-endorsed vs Current recorded action vs Unknown), neutral analytics wording (A09 parity with CP-007F-R), and sanitized Phase 0 behavioral baseline protocol under Room schema 8 (`app.personalsupervisor` v0.5.0). Proposed next bounded order (awaiting owner authorization): **008B — Minimal Behavioral Observation & Evidence Hygiene** (backup XML hardening for `personal_command_center.xml`, deletion/metadata-reset clarity, and manual baseline friction review before any schema 9 proposal).
