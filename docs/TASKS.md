@@ -89,3 +89,7 @@ Revised inherited qualification resolved accountability history-deletion complet
 ## Order 007F-R — Phase V
 
 Restored API 31 (`AXIS_V_API31`) and API 36 (`AXIS_T0_API36`) AOSP emulators and completed runtime qualification against `a7967942da5b07c145d42f1312cf73b001f8a7ed` (no application source changes). JVM (112 passed), API 36 (82 passed, 5 opt-in skipped, 0 failures), live OS notification/tap/`am kill`/reboot recovery, and reminder provenance audit passed. API 31 (`pixel_5` phone viewport) passed 81, skipped 5 opt-in, and reproduced 1 UI layout defect in `NavigationUiTest.dashboardPreferencesAreAvailable` (`SettingsContent` in `SupervisorApp.kt` lacks `verticalScroll`). Physical devices remained outside scope.
+
+## Order 007F-R — Phase V.1
+
+Corrected **D-V01** (`SettingsContent` `verticalScroll(rememberScrollState())` in `SupervisorApp.kt`) and updated `NavigationUiTest.dashboardPreferencesAreAvailable` to exercise scrolling and toggling of `"Simplify task titles and sensitive details"`. Verified JVM (112 passed), lint (0 errors, 20 offline warnings), targeted compact/font-scaled/expanded Settings tests on API 31, and full instrumentation suites on both API 31 and API 36 (**82 passed, 5 opt-in skipped, 0 failures** on each). Room schema 8 and all authority/privacy safeguards remain unchanged. Physical devices remain outside scope.

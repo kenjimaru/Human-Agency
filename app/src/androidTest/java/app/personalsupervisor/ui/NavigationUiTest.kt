@@ -1,6 +1,9 @@
 package app.personalsupervisor.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -73,9 +76,21 @@ class NavigationUiTest {
     @Test
     fun dashboardPreferencesAreAvailable() {
         composeRule.onNodeWithText("Settings").performClick()
-        composeRule.onNodeWithText("Enable dedicated dashboard mode").assertIsDisplayed()
-        composeRule.onNodeWithText("Keep screen awake while dashboard is visible").assertIsDisplayed()
-        composeRule.onNodeWithText("Simplify task titles and sensitive details").assertIsDisplayed()
+        composeRule.onNodeWithText("Enable dedicated dashboard mode").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Keep screen awake while dashboard is visible").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Simplify task titles and sensitive details").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Show daily metrics").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Clock:", substring = true).performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithText("Simplify task titles and sensitive details").performScrollTo()
+        val privacySwitch = composeRule.onAllNodes(isToggleable())[2]
+        privacySwitch.performScrollTo()
+        privacySwitch.assertIsOff()
+        privacySwitch.performClick()
+        privacySwitch.assertIsOn()
+        assert(readDashboardPreferences(InstrumentationRegistry.getInstrumentation().targetContext).simplifyPrivacy)
+        privacySwitch.performClick()
+        privacySwitch.assertIsOff()
     }
 
     @Test

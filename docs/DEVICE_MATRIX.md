@@ -215,3 +215,11 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Installed `system-images;android-31;default;x86_64` (rev 5) and created dedicated AVD `AXIS_V_API31` (`pixel_5`). Suite reported 87 cases: **81 passed, 5 opt-in skipped, 1 failed** (`NavigationUiTest.dashboardPreferencesAreAvailable` at `NavigationUiTest.kt:78` because `SettingsContent` in `SupervisorApp.kt` is a non-scrollable `Column` and `"Simplify task titles and sensitive details"` falls off-screen on a Pixel 5 phone viewport). Live OS checks verified `NotificationRecord` `id=701`, shade tap -> `MainActivity` + cancel, `am kill` WorkManager job survival, real `adb reboot` WorkManager recovery (`JOB #u0a105/13`, `#u0a105/67`), and Battery Saver toggle/restore (`1 -> 0`). Doze `force-idle` reported `Unable to go deep idle; not enabled` on the AOSP image. |
 | API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Restored `system-images;android-36;default;x86_64` (rev 2) reusing `AXIS_T0_API36`. Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)**. Live OS checks verified `NotificationRecord` `id=701`, `am kill` job survival (`u0a152/13`), Battery Saver toggle/restore (`1 -> 0`), and Doze `Unable to go deep idle; not enabled`. |
 | Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized Phase V scope; untouched. |
+
+## Order 007F-R Phase V.1
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)** in `111.953s` after fixing **D-V01** (`SettingsContent` `verticalScroll`). Targeted `NavigationUiTest#dashboardPreferencesAreAvailable` also passed under `font_scale=1.3` (`8.855s`) and expanded `1920x1200` / `240dpi` (`7.986s`), with display/font settings restored. |
+| API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | Full instrumentation suite passed: **87 cases (82 passed, 5 opt-in skipped, 0 failures)** in `356.062s`. |
+| Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized Phase V.1 scope; untouched. |

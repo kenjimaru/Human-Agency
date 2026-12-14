@@ -135,3 +135,9 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 
 - Restored official API 31 (`AXIS_V_API31`) and API 36 (`AXIS_T0_API36`) AOSP emulator environments and qualified `a7967942da5b07c145d42f1312cf73b001f8a7ed` without modifying application source code.
 - Verified 112 JVM tests, API 36 full instrumentation (82 passed, 5 opt-in skipped), API 31 instrumentation (81 passed, 5 opt-in skipped, 1 reproduced phone-viewport scroll defect in `SettingsContent`), live OS notification/tap/`am kill`/reboot recovery, and reminder provenance.
+
+## Order 007F-R Phase V.1
+
+- Corrected **D-V01** by adding `verticalScroll(rememberScrollState())` to `SettingsContent` in `SupervisorApp.kt` so all Settings controls and privacy toggles remain reachable on compact and font-scaled viewports.
+- Updated `NavigationUiTest.dashboardPreferencesAreAvailable` to scroll to all Settings controls and verify toggling `"Simplify task titles and sensitive details"`.
+- Verified 112 JVM tests, 0 lint errors (20 offline warnings), and full Android instrumentation suites on both API 31 and API 36 emulators (**82 passed, 5 opt-in skipped, 0 failures** each).

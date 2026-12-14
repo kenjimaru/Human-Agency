@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -366,7 +368,10 @@ private fun SettingsContent(
     var metrics by rememberSaveable { mutableStateOf(preferences.showMetrics) }
     var density by rememberSaveable { mutableStateOf(preferences.density) }
     var clock by rememberSaveable { mutableStateOf(preferences.clock) }
-    Column(modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Heading("Settings")
         TextButton(onClick = onAccountability) { Text("Accountability policy") }
         TextButton(onClick = onNotifications) { Text("Accountability notifications") }
