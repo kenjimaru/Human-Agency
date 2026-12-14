@@ -72,6 +72,7 @@ internal fun reminderRestriction(
     limits: ReminderLimits,
     posts: List<Pair<String, Instant>>,
     subject: String,
+    followUp: Boolean = false,
 ): String? {
     if (!capable) return "Notification delivery disabled"
     if (settings.paused || !policy.permits(now, zone) || !policy.permits(slot.due, zone)) {
@@ -83,7 +84,8 @@ internal fun reminderRestriction(
     if (protected(now) || protected(slot.due)) return "Protected time"
     if (posts.count { it.second > now.minusSeconds(3600) } >= limits.hourly ||
         posts.any { it.second > now.minusSeconds(60) } ||
-        posts.any { it.first == subject && it.second > now.minusSeconds(limits.gap(policy)) }) {
+        posts.any { it.first == subject && it.second > now.minusSeconds(limits.gap(policy)) } ||
+        (followUp && posts.any { it.second > now.minusSeconds(limits.gap(policy)) })) {
         return "Reminder frequency limit"
     }
     return null

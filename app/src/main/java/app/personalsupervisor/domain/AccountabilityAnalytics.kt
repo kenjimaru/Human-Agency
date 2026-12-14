@@ -127,6 +127,7 @@ internal data class CommitmentAnalytics(
     val onTimeCompletionRate: RateMetric,
     val startDelay: DelaySummary,
     val plannedVsActual: DurationComparisonSummary,
+    val historyMayBeIncomplete: Boolean = false,
 )
 
 internal data class ProgressReportingAnalytics(
@@ -141,6 +142,7 @@ internal data class ProgressReportingAnalytics(
     val complianceRate: RateMetric,
     val responseDelay: DelaySummary,
     val obstacles: Map<ObstacleClassification, Int>,
+    val historyMayBeIncomplete: Boolean = false,
 )
 
 internal data class InterventionSnapshotRecord(
@@ -280,6 +282,7 @@ internal data class AnalyticsDataset(
     val retainedReminderPostedCount: Int = 0,
     val retainedDeclineRestrictionCount: Int = 0,
     val interventionHistoryDeletedAt: Instant? = null,
+    val accountabilityHistoryDeletedAt: Instant? = null,
 )
 
 internal object AccountabilityAnalyticsEngine {
@@ -370,10 +373,10 @@ internal object AccountabilityAnalyticsEngine {
             val from = maxOf(rawFrom, usedUntilByTask[taskId] ?: Long.MIN_VALUE)
             if (to <= from) continue
             val matching = materializeActivities(data.activities.filter { it.details.taskId == taskId }, data.activeReading)
-            val allocated = allocateByRecord(matching, from, to)
+            val (allocated, lastAllocatedEnd) = allocateByRecordWithEnd(matching, from, to)
             val actualMillis = allocated.values.sum()
             if (actualMillis <= 0L) continue
-            usedUntilByTask[taskId] = maxOf(usedUntilByTask[taskId] ?: Long.MIN_VALUE, to)
+            usedUntilByTask[taskId] = maxOf(usedUntilByTask[taskId] ?: Long.MIN_VALUE, lastAllocatedEnd)
             val actualMinutes = (actualMillis / 60_000.0).roundToLong()
             comparableCount++
             totalPlanned += planned
@@ -393,6 +396,9 @@ internal object AccountabilityAnalyticsEngine {
             uncertainSampleCount = uncertainSamples,
         )
 
+        val accountabilityIncomplete = data.accountabilityHistoryDeletedAt != null &&
+            !data.accountabilityHistoryDeletedAt.isBefore(range.startInstant)
+
         return CommitmentAnalytics(
             acceptedCount = accepted.size,
             completedCount = completed.size,
@@ -407,6 +413,7 @@ internal object AccountabilityAnalyticsEngine {
             onTimeCompletionRate = onTimeRate,
             startDelay = startDelaySummary,
             plannedVsActual = plannedVsActual,
+            historyMayBeIncomplete = accountabilityIncomplete,
         )
     }
 
@@ -456,6 +463,9 @@ internal object AccountabilityAnalyticsEngine {
             .groupingBy { it }
             .eachCount()
 
+        val accountabilityIncomplete = data.accountabilityHistoryDeletedAt != null &&
+            !data.accountabilityHistoryDeletedAt.isBefore(range.startInstant)
+
         return ProgressReportingAnalytics(
             scheduledCheckpointsCount = checkpoints.size,
             submittedReportsCount = reportsInRange.size,
@@ -472,6 +482,7 @@ internal object AccountabilityAnalyticsEngine {
                 maxMinutes = responseDelays.maxOrNull(),
             ),
             obstacles = obstacles,
+            historyMayBeIncomplete = accountabilityIncomplete,
         )
     }
 
@@ -664,7 +675,10 @@ internal object AccountabilityAnalyticsEngine {
         )
     }
 
-    private fun allocateByRecord(activities: List<ActivityRecord>, start: Long, end: Long): Map<String, Long> {
+    private fun allocateByRecord(activities: List<ActivityRecord>, start: Long, end: Long): Map<String, Long> =
+        allocateByRecordWithEnd(activities, start, end).first
+
+    private fun allocateByRecordWithEnd(activities: List<ActivityRecord>, start: Long, end: Long): Pair<Map<String, Long>, Long> {
         val totals = linkedMapOf<String, Long>()
         var usedUntil = start
         for (record in activities.sortedWith(compareBy<ActivityRecord> { it.start }.thenBy { it.id })) {
@@ -675,7 +689,7 @@ internal object AccountabilityAnalyticsEngine {
                 usedUntil = to
             }
         }
-        return totals
+        return totals to usedUntil
     }
 
     private fun materializeActivities(activities: List<ActivityRecord>, reading: Reading?): List<ActivityRecord> =

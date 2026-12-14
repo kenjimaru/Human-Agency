@@ -127,13 +127,13 @@ internal interface AccountabilityDao {
     suspend fun savePolicy(row: AccountabilityPolicyRow)
 
     @Query("DELETE FROM progress_reports")
-    suspend fun deleteReports()
+    suspend fun deleteReports(): Int
 
     @Query("DELETE FROM progress_checkpoints")
-    suspend fun deleteCheckpoints()
+    suspend fun deleteCheckpoints(): Int
 
     @Query("DELETE FROM commitments")
-    suspend fun deleteCommitments()
+    suspend fun deleteCommitments(): Int
 
     @Query("SELECT * FROM commitments WHERE COALESCE(acceptedStart, accepted, proposedStart, created) >= :from AND COALESCE(acceptedStart, accepted, proposedStart, created) < :to")
     suspend fun commitmentsInRange(from: Long, to: Long): List<CommitmentRow>
@@ -347,9 +347,12 @@ internal class AccountabilityRepository(
         dao.savePolicy(policy.row())
 
     suspend fun deleteHistory() = database.withTransaction {
-        dao.deleteReports()
-        dao.deleteCheckpoints()
-        dao.deleteCommitments()
+        val removed = dao.deleteReports() + dao.deleteCheckpoints() + dao.deleteCommitments()
+        if (removed > 0) {
+            database.interventions().saveRestriction(
+                InterventionRestriction(ACCOUNTABILITY_HISTORY_DELETED_KEY, clock.millis()),
+            )
+        }
     }
 
     suspend fun evaluate(

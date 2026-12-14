@@ -123,3 +123,10 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Hardened analytics history-completeness detection (`supervision:history-deleted` marker on `deleteResolved`), per-task overlap-free activity attribution across multiple commitments, and UI notices for non-failure outcomes, partial/future period comparisons, inferred duration attribution and current-status historical semantics.
 - Added `androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")` to address Android 14–16 `InputManager.getInstance()` test-framework reflection compatibility.
 - Added end-to-end 10-step workflow tests, deleted-dismissed-history tests and 20/100/300-record scaled performance benchmarks (`AccountabilityEndToEndQualificationTest`), verified real API 31 emulator reboot recovery, and documented Milestone 008 boundaries in `docs/AI_INTEGRATION_READINESS.md`.
+
+## Order 007F-R Phase Q
+
+- Added transactional `accountability:history-deleted` completeness metadata in `AccountabilityRepository.deleteHistory()` (Room schema 8 retained, zero personal data retained) and surfaced coverage warnings in commitment and reporting analytics.
+- Refined per-task activity attribution cursor in `AccountabilityAnalyticsEngine` to advance by `lastAllocatedEnd` rather than `commitment.to`, preventing double-counting on nested/overlapping windows without starving distinct subsequent activities.
+- Enforced stricter owner-configured assistance intervals (`limits.gap(policy)`) across both reminder and supervision pathways for unsolicited notifications and automatic follow-ups while keeping explicitly agreed obligation reminders unblocked.
+- Reconciled governance documentation to Development Program 008 — Human Agency (Directive 002), marking `docs/AI_INTEGRATION_READINESS.md` deferred to conditional Order 008H.

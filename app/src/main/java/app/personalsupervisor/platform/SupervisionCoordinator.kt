@@ -182,7 +182,7 @@ internal class SupervisionCoordinator(
             val type = runCatching { InterventionType.valueOf(candidate.type) }.getOrNull() ?: continue
             val channel = interventionChannel(type)
             if (channel !in options.channels || delivery.restriction(channel) != null) continue
-            if (!withinFrequencyLimits(now, options.limits)) continue
+            if (!withinFrequencyLimits(now, options.limits, freshPolicy)) continue
 
             val urgency = interventionUrgency(type)
             try {
@@ -198,14 +198,21 @@ internal class SupervisionCoordinator(
         return null
     }
 
-    private suspend fun withinFrequencyLimits(now: Instant, limits: ReminderLimits): Boolean {
+    private suspend fun withinFrequencyLimits(
+        now: Instant,
+        limits: ReminderLimits,
+        policy: AccountabilityPolicy,
+    ): Boolean {
+        val unsolicitedIntervalSeconds = maxOf(60L, limits.gap(policy))
+        val lookbackSeconds = maxOf(7200L, unsolicitedIntervalSeconds)
         val lastSupervision = repository.lastNotificationTime()
-        if (lastSupervision != null && lastSupervision.isAfter(now.minusSeconds(60))) return false
-        val supervisionPosts = repository.recentNotificationTimes(now.minusSeconds(3600))
-        val reminderPosts = db.reminders().current(now.minusSeconds(7200).toEpochMilli())
+        if (lastSupervision != null && lastSupervision.isAfter(now.minusSeconds(unsolicitedIntervalSeconds))) return false
+        val supervisionPosts = repository.recentNotificationTimes(now.minusSeconds(lookbackSeconds))
+        val reminderPosts = db.reminders().current(now.minusSeconds(lookbackSeconds).toEpochMilli())
             .mapNotNull { it.posted?.let(Instant::ofEpochMilli) }
         val allRecent = (reminderPosts + supervisionPosts + listOfNotNull(lastSupervision)).distinct()
         if (allRecent.any { it.isAfter(now.minusSeconds(60)) }) return false
+        if (allRecent.any { it.isAfter(now.minusSeconds(unsolicitedIntervalSeconds)) }) return false
         if (allRecent.count { it.isAfter(now.minusSeconds(3600)) } >= limits.hourly) return false
         return true
     }

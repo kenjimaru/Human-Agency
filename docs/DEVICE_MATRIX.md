@@ -165,3 +165,13 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | Acer Iconia P10-11, API 35 | Installed via `adb install -r` preserving personal data. Data, E2E and performance suite (`app.personalsupervisor.data`) passed: 69 cases (66 passed, 3 opt-in fixtures skipped, 0 failures; 20/100/300 records: analytics 90/191/353 ms, context 118/178/245 ms, reconcile 3/6/5 ms). Device remained locked, so unlocked UI/notification tap checks remain pending owner unlock. |
 | OPPO Reno2 F, API 36 | Unavailable over ADB during this run. Narrowly scoped `androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")` applied to address Android 14–16 `InputManager.getInstance()` test-framework incompatibility; physical verification pending device attachment. |
 | Galaxy A33 5G | Deferred by owner instruction; untouched. |
+
+## Order 007F-R Phase Q
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP emulator | **Blocked / unavailable in this workstation session:** no API 31 AVD present in `C:\Users\Isamu\.android\avd` and no emulator running in `adb devices`. Not run; not classified as passed. |
+| API 36 AOSP emulator (`AXIS_T0_API36`) | **Blocked / unavailable in this workstation session:** AVD failed to boot (`ERROR: This AVD's configuration is missing a kernel file!`; `system-images\android-36\default\x86_64` contains only `.installer`, missing `kernel-ranchu`). Live instrumentation, Doze, Battery Saver and reboot re-checks blocked until system images are restored. |
+| Acer Iconia P10-11, API 35 | Explicitly deferred by Phase Q instruction (no APK deployed to physical hardware). |
+| OPPO Reno2 F, API 36 | Explicitly deferred by Phase Q instruction and unattached over ADB. |
+| Galaxy A33 5G | Deferred by owner instruction; untouched. |

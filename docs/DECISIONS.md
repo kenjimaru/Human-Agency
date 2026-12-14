@@ -136,3 +136,7 @@ Retain Room schema 8 and compute accountability analytics on demand via date-ran
 ## Order 007F
 
 Retain Room schema 8. Persist a minimal `supervision:history-deleted` timestamp in `intervention_restrictions` when resolved intervention history is deleted so analytics warn accurately even without declined rows. Enforce a per-task overlap-free attribution cursor across completed commitments referencing the same task. Pin `androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")` to resolve Android 14–16 `InputManager.getInstance()` test-framework reflection incompatibility without modifying production dependencies or device OS settings.
+
+## Order 007F-R Phase Q
+
+Retain Room schema 8. Record `accountability:history-deleted` in `intervention_restrictions` inside `AccountabilityRepository.deleteHistory()` only when `removed > 0` (zero personal data retained). Advance the per-task activity attribution cursor to `lastAllocatedEnd` rather than `commitment.to` so overlapping windows never double-count and never starve distinct subsequent activities. Enforce `limits.gap(policy)` across both reminder and supervision pathways for unsolicited notifications and automatic follow-ups while preserving unblocked explicitly agreed obligation reminders. Defer owner-facing reset UI for persistent decline/deletion restrictions as a documented limitation. Defer conversational AI readiness (`docs/AI_INTEGRATION_READINESS.md`) to conditional Order 008H under Directive 002 — Human Agency.

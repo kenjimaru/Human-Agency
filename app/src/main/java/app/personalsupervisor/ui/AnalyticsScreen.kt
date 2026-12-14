@@ -275,6 +275,12 @@ private fun CommitmentAnalyticsCard(c: CommitmentAnalytics) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionHeading("Commitments")
+            if (c.historyMayBeIncomplete) {
+                Text(
+                    "Coverage warning: prior accountability history deletion indicates this period's commitment records may be incomplete.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Text("Accepted: ${c.acceptedCount} · Completed: ${c.completedCount} · Open: ${c.outstandingCount} (Overdue: ${c.overdueCount})")
             Text("Cancelled: ${c.cancelledCount} · Superseded: ${c.supersededCount} · Deferred: ${c.deferredCount}")
             Text(
@@ -314,6 +320,12 @@ private fun ReportingAnalyticsCard(r: ProgressReportingAnalytics, simplifyPrivac
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionHeading("Progress reporting")
+            if (r.historyMayBeIncomplete) {
+                Text(
+                    "Coverage warning: prior accountability history deletion indicates this period's checkpoint and report records may be incomplete.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Text("Scheduled checkpoints: ${r.scheduledCheckpointsCount} · Submitted reports: ${r.submittedReportsCount}")
             Text("Responded: ${r.respondedCount} (On-time: ${r.onTimeResponsesCount}, Late: ${r.lateResponsesCount}) · Missed: ${r.missedCount}")
             Text("Cancelled: ${r.cancelledCount} · Open or not yet due: ${r.openOrNotYetDueCount}")

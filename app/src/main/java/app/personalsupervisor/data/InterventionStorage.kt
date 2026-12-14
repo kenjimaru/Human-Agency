@@ -116,6 +116,7 @@ internal const val SUPERVISION_PAUSED_KEY = "supervision:paused"
 internal const val SUPERVISION_RESUMED_KEY = "supervision:resumed"
 internal const val SUPERVISION_LAST_NOTIFIED_KEY = "supervision:last-notified"
 internal const val SUPERVISION_HISTORY_DELETED_KEY = "supervision:history-deleted"
+internal const val ACCOUNTABILITY_HISTORY_DELETED_KEY = "accountability:history-deleted"
 
 private fun notifiedRestrictionKey(id: String) = "supervision:notified:$id"
 private fun dismissedRestrictionKey(id: String) = "supervision:dismissed:$id"

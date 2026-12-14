@@ -48,3 +48,11 @@ Notifications use generic privacy-preserving titles and text (`VISIBILITY_PRIVAT
 ## Order 007F verification
 
 Merged debug manifest permission audit re-confirmed only the five approved permissions (`POST_NOTIFICATIONS`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, and `app.personalsupervisor.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`) with no `INTERNET`, foreground-service, or exact-alarm permissions. Best-effort WorkManager scheduling recovery after real emulator reboot was verified on API 31 AOSP.
+
+## Order 007F-R Phase Q cadence authority
+
+Notification delivery distinguishes three provenance classes without adding settings, channels or permissions:
+
+1. **Agreed obligation reminders (`ReminderCoordinator`, `followUp = false`):** Enforce the shared rolling hourly cap (`1–3/hr`), 1-minute global anti-burst guard, and per-checkpoint `limits.gap(policy)`. Explicitly agreed time-sensitive reminders are **not** subject to a blanket 120-minute cross-pathway delay.
+2. **Owner-requested assistance (`ExplicitRequest` / manual test):** Handled synchronously in-app; never emitted as unsolicited background supervision notifications.
+3. **Unsolicited supervisory recommendations and automatic follow-ups (`SupervisionCoordinator` and `ReminderCoordinator` with `followUp = true`):** Enforce the stricter configured owner interval `limits.gap(policy)` (`maxOf(gapMinutes, policy.maximumReminderFrequencyMinutes)`) across recent deliveries from **both** reminder and supervision subsystems, in addition to the shared rolling hourly cap and 1-minute anti-burst guard.

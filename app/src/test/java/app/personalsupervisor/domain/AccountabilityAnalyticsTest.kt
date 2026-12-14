@@ -391,4 +391,62 @@ class AccountabilityAnalyticsTest {
         val futureReport = AccountabilityAnalyticsEngine.compute(futureRange, AnalyticsDataset())
         assertEquals(0L, futureReport.planning.unrecordedElapsedMinutes)
     }
+
+    @Test
+    fun nestedAndSeparateSameTaskActivitiesAttributeAccuratelyWithoutDoubleCounting() {
+        val t0 = Instant.parse("2026-03-28T09:00:00Z")
+        // Case A: Nested windows [09:00,12:00] and [10:00,11:00] with one shared 60m activity [10:00,11:00]
+        val outer = commitment("outer", CommitmentStatus.Completed, t0, t0.plusSeconds(10800), t0.plusSeconds(10800), taskId = "t-nested", expectedMinutes = 60)
+        val inner = commitment("inner", CommitmentStatus.Completed, t0.plusSeconds(3600), t0.plusSeconds(7200), t0.plusSeconds(7200), taskId = "t-nested", expectedMinutes = 60)
+        val nestedAct = ActivityRecord(
+            id = "a-nested",
+            details = ActivityDetails("Nested", "Education", "t-nested", 60, null, Intention.Planned, null, null),
+            start = t0.plusSeconds(3600).toEpochMilli(),
+            end = t0.plusSeconds(7200).toEpochMilli(),
+            actual = 60 * 60_000L,
+            method = Recording.Timer,
+            confidence = Confidence.Measured,
+            active = false,
+            deviceId = "d1",
+            created = t0.plusSeconds(3600).toEpochMilli(),
+            updated = t0.plusSeconds(7200).toEpochMilli(),
+        )
+        val nestedReport = AccountabilityAnalyticsEngine.compute(
+            range,
+            AnalyticsDataset(commitments = listOf(outer, inner), activities = listOf(nestedAct)),
+        )
+        assertEquals(1, nestedReport.commitments.plannedVsActual.comparableCount)
+        assertEquals(60L, nestedReport.commitments.plannedVsActual.totalActualMinutes)
+
+        // Case B: Overlapping windows [09:00,11:00] and [10:00,12:00] with two DISTINCT activities [09:00,09:30] and [11:00,11:45]
+        val first = commitment("first", CommitmentStatus.Completed, t0, t0.plusSeconds(7200), t0.plusSeconds(7200), taskId = "t-sep", expectedMinutes = 30)
+        val second = commitment("second", CommitmentStatus.Completed, t0.plusSeconds(3600), t0.plusSeconds(10800), t0.plusSeconds(10800), taskId = "t-sep", expectedMinutes = 45)
+        val act1 = nestedAct.copy(id = "a-sep-1", details = nestedAct.details.copy(taskId = "t-sep"),
+            start = t0.toEpochMilli(), end = t0.plusSeconds(1800).toEpochMilli(), actual = 30 * 60_000L)
+        val act2 = nestedAct.copy(id = "a-sep-2", details = nestedAct.details.copy(taskId = "t-sep"),
+            start = t0.plusSeconds(7200).toEpochMilli(), end = t0.plusSeconds(9900).toEpochMilli(), actual = 45 * 60_000L)
+        val sepReport = AccountabilityAnalyticsEngine.compute(
+            range,
+            AnalyticsDataset(commitments = listOf(first, second), activities = listOf(act1, act2)),
+        )
+        assertEquals(2, sepReport.commitments.plannedVsActual.comparableCount)
+        assertEquals(75L, sepReport.commitments.plannedVsActual.totalActualMinutes)
+    }
+
+    @Test
+    fun accountabilityHistoryDeletionFlagsCommitmentAndReportingIncompleteness() {
+        val deletedInRange = AccountabilityAnalyticsEngine.compute(
+            range,
+            AnalyticsDataset(accountabilityHistoryDeletedAt = Instant.parse("2026-03-28T12:00:00Z")),
+        )
+        assertTrue(deletedInRange.commitments.historyMayBeIncomplete)
+        assertTrue(deletedInRange.reporting.historyMayBeIncomplete)
+
+        val deletedBeforeRange = AccountabilityAnalyticsEngine.compute(
+            range,
+            AnalyticsDataset(accountabilityHistoryDeletedAt = Instant.parse("2026-03-20T12:00:00Z")),
+        )
+        assertFalse(deletedBeforeRange.commitments.historyMayBeIncomplete)
+        assertFalse(deletedBeforeRange.reporting.historyMayBeIncomplete)
+    }
 }

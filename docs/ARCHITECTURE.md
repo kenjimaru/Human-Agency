@@ -150,3 +150,7 @@ Offline deterministic accountability analytics (`domain/AccountabilityAnalytics.
 ## Order 007F
 
 Completed final Milestone 007 qualification under Room schema 8, hardening analytics history-completeness tracking (`supervision:history-deleted`), per-task overlap-free activity attribution across commitments, partial/future period notices, and `espresso-core:3.6.1` in `androidTestImplementation`. Documented Milestone 008 boundaries in [AI integration readiness](AI_INTEGRATION_READINESS.md).
+
+## Order 007F-R Phase Q
+
+Retained Room schema 8 (`app.personalsupervisor`, version `0.5.0`). Added transactional `accountability:history-deleted` completeness metadata in `AccountabilityRepository.deleteHistory()`, refined per-task activity attribution to advance by `lastAllocatedEnd`, enforced stricter owner-configured assistance intervals (`limits.gap(policy)`) across both reminder and supervision pathways for unsolicited notifications and automatic follow-ups while keeping agreed obligation reminders unblocked, and reconciled governance documentation to Development Program 008 — Human Agency (deferring `AI_INTEGRATION_READINESS.md` to conditional Order 008H).

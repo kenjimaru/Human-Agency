@@ -547,20 +547,43 @@ class ProactiveSupervisionIntegrationTest {
             assertEquals(DeliveryState.Suppressed.name, db.reminders().find(reminderId)?.state)
             assertTrue(reminderDelivery.posts.isEmpty())
 
-            // Complete commitment so supervision can generate again; advance 10 minutes, dismiss first, post #2 at 10:10.
-            accountability.transition("c-freq", CommitmentStatus.Completed)
-            repo.transition(firstId, InterventionStatus.Dismissed, clock.value)
-            clock.value = startInstant.plusSeconds(600)
-            val second = coord.evaluateAndNotify()
-            val secondId = checkNotNull(second.notifiedId)
-            assertEquals(2, delivery.posts.size)
+            // 2 minutes later (> 1-min global guard, < 15-min unsolicited interval):
+            // an explicitly agreed time-sensitive reminder MUST be allowed without blanket 15/120-min delay!
+            val agreedDue = startInstant.plusSeconds(120)
+            accountability.propose(OperationalCommitment("c-agreed", "other-task-2", null, "Agreed check", null,
+                startInstant, null, 45, null, CommitmentStatus.Proposed, CommitmentOrigin.Manual, startInstant, null, startInstant, null))
+            accountability.accept("c-agreed", CommitmentTerms(startInstant, 45, null, null, listOf(agreedDue)), utc, daytimeSettings)
+            reminders.reconcile()
+            val agreedId = reminderQueue.jobs.entries.single { it.value.toEpochMilli() == agreedDue.toEpochMilli() }.key
+            clock.value = agreedDue
+            reminders.deliver(agreedId)
+            assertEquals(DeliveryState.Posted.name, db.reminders().find(agreedId)?.state)
+            assertEquals(1, reminderDelivery.posts.size)
 
-            // Advance 10 more minutes (10:20): hourly limit is 2, so post #3 MUST be suppressed by shared hourly limit!
-            repo.transition(secondId, InterventionStatus.Dismissed, clock.value)
-            clock.value = startInstant.plusSeconds(1200)
-            val third = coord.evaluateAndNotify()
-            assertNotNull(third.generatedId)
-            assertNull(third.notifiedId)
+            // Complete commitments so supervision can generate again.
+            accountability.transition("c-freq", CommitmentStatus.Completed)
+            accountability.transition("c-agreed", CommitmentStatus.Completed)
+            repo.transition(firstId, InterventionStatus.Dismissed, clock.value)
+
+            // 10 minutes after agreed reminder (10:12 < 10:02 + 15 min stricter interval):
+            // unsolicited supervision notification MUST be suppressed by stricter configured interval!
+            clock.value = startInstant.plusSeconds(720)
+            val tooSoon = coord.evaluateAndNotify()
+            assertNotNull(tooSoon.generatedId)
+            assertNull(tooSoon.notifiedId)
+            assertEquals(1, delivery.posts.size)
+
+            // 15 minutes after agreed reminder (10:17 == 10:02 + 15 min):
+            // shared hourly limit is 2 (1 supervision + 1 agreed reminder already posted in rolling hour) -> still suppressed by hourly cap!
+            clock.value = startInstant.plusSeconds(1020)
+            val atHourlyCap = coord.evaluateAndNotify()
+            assertNull(atHourlyCap.notifiedId)
+            assertEquals(1, delivery.posts.size)
+
+            // Raise hourly cap to 3 at 10:17 -> now stricter 15-min interval AND hourly cap both allow delivery!
+            options.value = options.value.copy(limits = options.value.limits.copy(hourly = 3))
+            val allowed = coord.evaluateAndNotify()
+            assertNotNull(allowed.notifiedId)
             assertEquals(2, delivery.posts.size)
         } finally {
             closeDb(name, db)

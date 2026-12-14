@@ -299,4 +299,30 @@ class SupervisionTriggersTest {
         )
         assertEquals(InterventionType.ClarificationRequest, decision.type)
     }
+
+    @Test
+    fun agreedRemindersAreNotDelayedByUnsolicitedIntervalWhileFollowUpsRespectIt() {
+        val policy = AccountabilityPolicy(
+            permittedStartHour = 0,
+            permittedEndHour = 0,
+            quietStartHour = 0,
+            quietEndHour = 0,
+            maximumReminderFrequencyMinutes = 60,
+        )
+        val allDay = PlanningSettings(wake = LocalTime.MIDNIGHT, bedtime = LocalTime.MAX)
+        val limits = ReminderLimits(followUps = 1, gapMinutes = 15, hourly = 3)
+        val clock = java.time.Clock.fixed(now, zone)
+        val slot = ReminderSlot("c1", "cp1", CheckpointPurpose.IntermediateProgress, now, now.plusSeconds(1800))
+        val supervisionPosted2MinAgo = listOf("supervision" to now.minusSeconds(120))
+
+        // Explicitly agreed initial reminder (followUp = false) 2 minutes after supervision post is ALLOWED.
+        assertNull(reminderRestriction(slot, now, clock, zone, allDay, policy, true, limits, supervisionPosted2MinAgo, "subj-cp1", followUp = false))
+
+        // Unsolicited automatic follow-up (followUp = true) 2 minutes after supervision post is SUPPRESSED by stricter 60-min policy interval.
+        assertNotNull(reminderRestriction(slot, now, clock, zone, allDay, policy, true, limits, supervisionPosted2MinAgo, "subj-cp1", followUp = true))
+
+        // Unsolicited automatic follow-up at 60-minute boundary is ALLOWED.
+        val supervisionPosted60MinAgo = listOf("supervision" to now.minusSeconds(3600))
+        assertNull(reminderRestriction(slot, now, clock, zone, allDay, policy, true, limits, supervisionPosted60MinAgo, "subj-cp1", followUp = true))
+    }
 }

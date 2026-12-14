@@ -117,6 +117,8 @@ internal class AnalyticsRepository(
         val declineRestrictions = database.interventions().declineRestrictionCount()
         val historyDeletedAt = database.interventions().restrictionTime(SUPERVISION_HISTORY_DELETED_KEY)
             ?.let(Instant::ofEpochMilli)
+        val accountabilityHistoryDeletedAt = database.interventions().restrictionTime(ACCOUNTABILITY_HISTORY_DELETED_KEY)
+            ?.let(Instant::ofEpochMilli)
 
         return AnalyticsDataset(
             commitments = commitments,
@@ -131,6 +133,7 @@ internal class AnalyticsRepository(
             retainedReminderPostedCount = reminderPosts,
             retainedDeclineRestrictionCount = declineRestrictions,
             interventionHistoryDeletedAt = historyDeletedAt,
+            accountabilityHistoryDeletedAt = accountabilityHistoryDeletedAt,
         )
     }
 }

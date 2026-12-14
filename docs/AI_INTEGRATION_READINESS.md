@@ -1,6 +1,8 @@
-# AI integration readiness (Milestone 008 preparation)
+# AI integration readiness (Historical reference — deferred to Program 008H)
 
-This document audits the operational architecture completed through Milestone 007 (Room schema 8) and defines the authoritative interfaces, authorization boundaries, transaction guarantees, privacy classifications and remaining gaps for subsequent conversational AI integration. No AI provider, API client, language model, conversational interface, tool-calling framework or Internet permission is implemented in Milestone 007.
+> **Program 008 governance status:** Preserved as a historical reference from Order 007F. Under Directive 002 — Human Agency and Development Program 008, conversational AI integration is **deferred** to conditional expansion review (Order 008H) and is not authorized for implementation in Orders 008A–008G.
+
+This document audits the operational architecture completed through Milestone 007 (Room schema 8) and defines the authoritative interfaces, authorization boundaries, transaction guarantees, privacy classifications and remaining gaps for any future conditional conversational AI review. No AI provider, API client, language model, conversational interface, tool-calling framework or Internet permission is implemented.
 
 ## 1. Authoritative context providers
 

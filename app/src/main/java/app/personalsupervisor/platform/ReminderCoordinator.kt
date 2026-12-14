@@ -186,17 +186,18 @@ internal class ReminderCoordinator(
             val reading = activityClock.read()
             if (active != null && reading.elapsed - checkNotNull(active.elapsedAtStart) <=
                 checkNotNull(active.plannedMinutes) * 60_000L) return@withTransaction true
-            val posts = dao.current(now.minusSeconds(7200).toEpochMilli())
+            val lookbackSeconds = maxOf(7200L, options.limits.gap(policy))
+            val posts = dao.current(now.minusSeconds(lookbackSeconds).toEpochMilli())
             val parent = posts.firstOrNull { !it.followUp && it.matches(slot) }
             val followUpAllowed = !row.followUp || options.limits.followUps > 0 &&
                 parent?.state() == DeliveryState.Posted
-            val supervisionPosts = db.interventions().recentNotificationTimes(now.minusSeconds(3600).toEpochMilli())
+            val supervisionPosts = db.interventions().recentNotificationTimes(now.minusSeconds(lookbackSeconds).toEpochMilli())
                 .map { "supervision" to Instant.ofEpochMilli(it) }
             val reason = reminderRestriction(slot, now, clock, zone(), planning.settings.first(), policy,
                 options.enabled && slot.channel in options.channels && restrictions == null && followUpAllowed,
                 options.limits, posts.mapNotNull { item ->
                     item.posted?.let { item.subject to Instant.ofEpochMilli(it) }
-                } + supervisionPosts, row.subject)
+                } + supervisionPosts, row.subject, followUp = row.followUp)
             if (reason != null) {
                 delivery.cancel(id)
                 row.record(DeliveryState.Suppressed, restrictions ?: reason)

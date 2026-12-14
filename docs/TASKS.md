@@ -80,4 +80,8 @@ Offline deterministic accountability analytics (`domain/AccountabilityAnalytics.
 
 ## Order 007F
 
-Final Milestone 007 qualification is complete under Room schema 8. Analytics history-deletion detection, per-task overlap-free activity attribution, partial/future period and non-failure notices, end-to-end 10-step workflow tests, scaled performance benchmarks, live API 31 reboot recovery, permission audit, `espresso-core:3.6.1` test dependency update and `docs/AI_INTEGRATION_READINESS.md` are complete and verified. Milestone 007 is ready for final acceptance and Milestone 008 preparation.
+Final Milestone 007 qualification was executed at `e99fb306d3550787116e12e4d1e53c8e07df71cc` under Room schema 8. Under Program 008 governance, `CP-007E` (`80233585bf4408b944ef67ec1d0752229d36cf02`) remains the established historical checkpoint pending formal successor sign-off.
+
+## Order 007F-R — Phase Q
+
+Revised inherited qualification resolved accountability history-deletion completeness (`accountability:history-deleted`), refined per-task overlap-free activity attribution (`lastAllocatedEnd`), enforced stricter owner-configured assistance intervals (`limits.gap(policy)`) across reminder and supervision pathways for unsolicited notifications and automatic follow-ups without delaying explicitly agreed obligation reminders, and reconciled governance documentation to Program 008 — Human Agency (deferring `docs/AI_INTEGRATION_READINESS.md` to conditional Order 008H). Fresh offline JVM suite (112 passed), debug/test APKs and lint (0 errors, 20 offline warnings) passed. Live API 31/36 emulator instrumentation was blocked in this workstation session by missing `kernel-ranchu` in `system-images/android-36/default/x86_64` and absence of an API 31 AVD; physical Acer/OPPO/A33 deployment remained deferred/untouched. Order 008A is not started and awaits Chief Constructor authorization.
