@@ -243,6 +243,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 onAnalytics = { planning.route.value = "analytics" })
                         else -> AdaptiveCommandCenter(content, layout, loaded, records, now, zone, busy,
                             viewModel, activity, planning, accountability, supervision,
+                            strategic = strategic, operational = operational,
                             onDedicatedChange = { dedicatedMode = it })
                     }
                 }

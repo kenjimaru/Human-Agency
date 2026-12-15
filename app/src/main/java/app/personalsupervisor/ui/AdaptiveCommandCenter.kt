@@ -5,6 +5,8 @@ import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,11 +24,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
@@ -34,12 +39,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.personalsupervisor.domain.ActionRelationship
-import app.personalsupervisor.domain.DecisionRole
-import app.personalsupervisor.domain.Task
-import app.personalsupervisor.domain.ActivityRecord
-import app.personalsupervisor.domain.Reading
-import app.personalsupervisor.domain.resolveActionRelationship
+import app.personalsupervisor.data.plan
+import app.personalsupervisor.domain.*
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,6 +54,87 @@ internal fun dedicatedObjectiveTitle(
     activeTitle != null -> activeTitle
     plannedTitle != null -> plannedTitle
     else -> "No objective is active"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun IntegratedAgencyOverviewCard(
+    snapshot: IntegratedCommandCenterSnapshot,
+    simplifyPrivacy: Boolean,
+    onDecisionOptions: () -> Unit,
+    onAfterActionReview: () -> Unit,
+    onRecovery: () -> Unit,
+) {
+    val missionLabel = snapshot.whatMatters.todayMission?.let { m ->
+        if (simplifyPrivacy) "Private daily mission (${m.status.name})"
+        else "${m.intention} (${m.status.name})"
+    } ?: "No daily mission selected"
+    val nextLabel = snapshot.whatNext.feasibleOptions.firstOrNull()?.let { opt ->
+        if (simplifyPrivacy) "Private feasible option (${opt.estimatedMinutes} min)"
+        else "${opt.title} (${opt.estimatedMinutes} min)"
+    } ?: (snapshot.whatNext.neutralGuidance ?: "No guaranteed feasible option right now")
+
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = if (simplifyPrivacy) {
+                    "Command Center agency overview, privacy mode active"
+                } else {
+                    "Command Center agency overview"
+                }
+            },
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionHeading("Agency overview · ${snapshot.whereAmI.localDate}")
+            when (val ds = snapshot.dataState) {
+                CommandCenterDataState.Loading ->
+                    Text("Loading authoritative state…", style = MaterialTheme.typography.bodySmall)
+                is CommandCenterDataState.Error ->
+                    Text("State unavailable: ${ds.message}", style = MaterialTheme.typography.bodySmall)
+                CommandCenterDataState.Ready -> {
+                    Text("Mission: $missionLabel", style = MaterialTheme.typography.bodyMedium)
+                    snapshot.whatMatters.endorsedDecisionTitle?.let { title ->
+                        val endorsedText = if (simplifyPrivacy) "Private owner-endorsed plan" else title
+                        Text(
+                            "${snapshot.whatMatters.endorsedDecisionSource ?: DecisionRole.OwnerEndorsed.label}: $endorsedText" +
+                                if (snapshot.whatMatters.endorsedDecisionStale) " (stale)" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Text(
+                        "${DecisionRole.Suggestion.label}: $nextLabel" +
+                            if (snapshot.whatNext.feasibleOptions.size > 1) " (+${snapshot.whatNext.feasibleOptions.size - 1} more)" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Resources: ${snapshot.resources.availableMinutes} min available · Capacity: " +
+                            (snapshot.resources.knownCapacity?.let { "$it/10" } ?: "Unknown") +
+                            " · Recreation: ${snapshot.resources.recreationRecordedMinutes}/${snapshot.resources.recreationBudgetMinutes} min",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Today's outcomes (separate domains): ${snapshot.whatChanged.affirmativeOccurrenceOutcomes} maintenance, " +
+                            "${snapshot.whatChanged.affirmativeCommitmentOutcomes} commitment · " +
+                            "Due maintenance: ${snapshot.protectAndMaintain.openDueOccurrenceCount} · " +
+                            "Protected recovery: ${snapshot.protectAndMaintain.protectedRecoveryCount}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (snapshot.whereAmI.insideProtectedPeriod) {
+                        Text("Protected recovery or fixed commitment active.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (snapshot.whatChanged.hasDeletedHistory) {
+                        Text("Historical deletion recorded; coverage is partial.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onDecisionOptions) { Text("Mission & options") }
+                OutlinedButton(onClick = onAfterActionReview) { Text("After-action review") }
+                TextButton(onClick = onRecovery) { Text("Recovery") }
+            }
+        }
+    }
 }
 
 @Composable
@@ -69,11 +151,59 @@ internal fun AdaptiveCommandCenter(
     planning: PlanningViewModel,
     accountability: AccountabilityViewModel,
     supervision: SupervisionViewModel,
+    strategic: StrategicMissionViewModel? = null,
+    operational: OperationalViewModel? = null,
     onDedicatedChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val dashboardPreferences = readDashboardPreferences(context)
+    val settings by planning.settings.collectAsStateWithLifecycle()
+    val revisions by planning.revisions.collectAsStateWithLifecycle()
+    val staleIds by planning.staleIds.collectAsStateWithLifecycle()
+    val commitments by accountability.commitments.collectAsStateWithLifecycle()
+    val objectives = strategic?.objectives?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val missions = strategic?.missions?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val occurrences = operational?.occurrences?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val activityContexts = operational?.activityContexts?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val active = records.firstOrNull { it.active }
+    val today = now.atZone(zone).toLocalDate()
+    val acceptedRev = revisions.firstOrNull { it.date == today.toString() && it.state == "Accepted" }
+    val proposedRev = revisions.firstOrNull { it.date == today.toString() && it.state == "Proposed" }
+    val acceptedPlan = remember(acceptedRev) { acceptedRev?.plan() }
+    val proposedPlan = remember(proposedRev) { proposedRev?.plan() }
+
+    val integratedSnapshot = remember(
+        now, zone, tasks, settings, records, active, acceptedPlan, acceptedRev, staleIds,
+        proposedPlan, commitments, objectives, missions, occurrences, activityContexts,
+    ) {
+        deriveIntegratedCommandCenterSnapshot(
+            now = now,
+            zone = zone,
+            tasks = tasks,
+            metadata = emptyMap(),
+            settings = settings ?: PlanningSettings(),
+            records = records,
+            active = active,
+            acceptedPlanTitle = acceptedPlan?.next?.title,
+            acceptedPlanTaskId = acceptedPlan?.next?.taskId,
+            acceptedPlanStale = acceptedRev?.id in staleIds,
+            proposedPlanTitle = proposedPlan?.next?.title,
+            commitments = commitments,
+            objectives = objectives,
+            missions = missions,
+            occurrences = occurrences,
+            activityContexts = activityContexts,
+        )
+    }
+
     val accountabilityPanel: @Composable () -> Unit = {
+        IntegratedAgencyOverviewCard(
+            snapshot = integratedSnapshot,
+            simplifyPrivacy = dashboardPreferences.simplifyPrivacy,
+            onDecisionOptions = { planning.route.value = "decision-support" },
+            onAfterActionReview = { planning.route.value = "after-action-review" },
+            onRecovery = { planning.route.value = "recovery" },
+        )
         SupervisionPanel(supervision, zone, dashboardPreferences.simplifyPrivacy) { id ->
             accountability.selection.value = id
             planning.route.value = "accountability"

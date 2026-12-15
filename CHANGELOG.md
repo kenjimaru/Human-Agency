@@ -209,3 +209,11 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Added owner-invoked `ui/AfterActionReviewScreen.kt` (discoverable via `"After-action review"` in `AnalyticsScreen`) with daily/weekly views, session-only optional reflection drafts, explicit `"Skip review"` / `"No change needed"` controls, zero DB writes, and full `simplifyPrivacy` redaction.
 - Extended `DataExportRepository.kt` (E4) with non-secret owner notification limit & display preferences (`notificationFollowUpsLimit`, `notificationGapMinutes`, `notificationHourlyLimit`, `dashboardDensity`, `dashboardClock`).
 - Verified 140 JVM tests (+3 in `AgencyFeedbackTest`), 0 lint errors (debug & qual), all 4 APKs, and targeted physical Acer QUAL export verification (`3/3` passed, live production package untouched).
+
+
+## Order 008F — Integrated Personal Command Center
+
+- Authored `docs/INTEGRATED_COMMAND_CENTER_CONTRACT.md` (`INTEGRATED_COMMAND_CENTER_VERSION = 1`, six-question architecture, freshness/loading/error semantics, write-path map).
+- Added pure-Kotlin `domain/IntegratedCommandCenter.kt` (`deriveIntegratedCommandCenterSnapshot`) consolidating all six Directive §7 questions from existing projections without duplicating timers, lifecycles, or persistence under Room schema 10.
+- Wired `IntegratedAgencyOverviewCard` into `AdaptiveCommandCenter.kt` & `SupervisorApp.kt` across Compact, Medium, and Expanded layouts with direct owner-invoked navigation (`"Mission & options"`, `"After-action review"`, `"Recovery"`), full visual & semantic privacy redaction, and zero hidden writes.
+- Added `IntegratedCommandCenterTest` (+3 JVM) and `IntegratedCommandCenterUiTest` (Compose); verified 143 JVM tests, 0 lint errors (debug & qual), all 4 APKs, and full 81-test `app.personalsupervisor.data` QUAL suite on physical Acer Iconia P10-11 (`78/81`, live `app.personalsupervisor` untouched). Interactive unlocked Acer UI/SAF/relaunch and OPPO Reno2 F remain explicitly blocked before pilot readiness.

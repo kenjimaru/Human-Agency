@@ -80,3 +80,8 @@ Order 008D.1 delivers the isolated `app.personalsupervisor.qual` qualification p
 ## Order 008E — Outcome feedback and after-action review
 
 Order 008E delivers `AGENCY_FEEDBACK_VERSION = 1` (`domain/AgencyFeedback.kt`), the optional daily/weekly `AfterActionReviewScreen` (reachable from `AnalyticsScreen`, zero DB writes, full privacy redaction), and E4 FR-10 export completeness for non-secret owner notification limit & display preferences under Room schema 10. Outstanding interactive physical UI/SAF/relaunch gates on Acer and OPPO remain explicitly carried forward to the integrated **Order 008F** qualification gate at latest (awaiting Chief Constructor review and owner authorization).
+
+
+## Order 008F — Integrated Personal Command Center
+
+Order 008F consolidates Orders 008A–008E into one shared six-question `IntegratedCommandCenterSnapshot` (`domain/IntegratedCommandCenter.kt`, `AdaptiveCommandCenter.kt`, `docs/INTEGRATED_COMMAND_CENTER_CONTRACT.md`) under Room schema 10 and passes full host JVM (`143/143`), lint (`0` errors), and physical Acer `data` QUAL verification (`78/81`). Integrated pilot readiness and **Order 008G** field evaluation remain **blocked** until unlocked Acer UI/SAF/relaunch and OPPO Reno2 F compact QUAL qualification complete (or the owner explicitly amends hardware coverage).

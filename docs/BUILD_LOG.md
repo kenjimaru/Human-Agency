@@ -591,3 +591,17 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
   - `app-qual.apk`: `30,988,085` B, SHA-256 `C8484543C7C157D4E410D9F526CA5A66A1C4E88569D04B44C1B308E34AA21352`.
   - `app-qual-androidTest.apk`: `3,899,530` B, SHA-256 `E0DB55EF9B230260922D99914FB6DFC5BC5BAA3779758DF904331D0C30786289`.
 - Physical QUAL verification on Acer Iconia P10-11 (Evolution X 15.0 / API 35): targeted `OperationalAndExportRepositoryTest` **3/3 passed**; live `app.personalsupervisor` untouched; interactive UI tests not repeated behind locked keyguard; OPPO Reno2 F not attached.
+
+
+## Order 008F
+
+- Starting CP-008E baseline: `1e69e73f89481313907970af2729a92660fdc783`. Room schema 10 (`1.json`–`10.json`), `app.personalsupervisor` v0.5.0 (5), production dependencies, 5 merged manifest permissions, backup exclusions, and CP-007F-R `AccountabilityAnalytics` formulas unchanged.
+- Added `docs/INTEGRATED_COMMAND_CENTER_CONTRACT.md`, `domain/IntegratedCommandCenter.kt` (`INTEGRATED_COMMAND_CENTER_VERSION = 1`), `IntegratedAgencyOverviewCard` wired into `AdaptiveCommandCenter.kt` / `SupervisorApp.kt`, `IntegratedCommandCenterTest` (+3 JVM), and `IntegratedCommandCenterUiTest` (Compose).
+- Offline host verification (`debug` + `qual` builds, JVM tests, lint):
+  - JVM: **24 suites, 143 passed, 0 failed, 0 skipped**.
+  - Lint: debug **0 errors, 12 warnings**; qual **0 errors, 8 warnings**.
+  - `app-debug.apk`: `33,438,489` B, SHA-256 `7DD009BBF35A688C73472DA45160C30386D950205A16AFD9AD739743A55C53B8`.
+  - `app-debug-androidTest.apk`: `3,593,166` B, SHA-256 `B5FBFE401C348521A56AEADB0D36F4AE6D0F25654EB44D4B0A8E02EA10AAE10F`.
+  - `app-qual.apk`: `31,015,577` B, SHA-256 `66F7024E6B8C6D56BE0E46833EAB3995941A90A02E3D073D6BAA0208B93969E6`.
+  - `app-qual-androidTest.apk`: `3,899,530` B, SHA-256 `ADB9A7C869D57F976C3E7C55D68EA2D25680167E5553EF944EEC7EEA016CEE59`.
+- Physical QUAL verification on Acer Iconia P10-11 (Evolution X 15.0 / API 35): full `app.personalsupervisor.data` **81 discovered — 78 passed, 3 opt-in skipped, 0 failed**; live `app.personalsupervisor` untouched; interactive UI tests not repeated behind locked keyguard; OPPO Reno2 F not attached.
