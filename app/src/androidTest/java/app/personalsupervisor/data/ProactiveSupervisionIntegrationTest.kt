@@ -1061,7 +1061,7 @@ class ProactiveSupervisionIntegrationTest {
     @Test
     fun p3_suspendedLiveClaimantBeyondLeaseTtlDoesNotDoublePostOrBypassSharedBudget() = runBlocking {
         val (name, db) = openDb()
-        val dbSecondHandle = Room.databaseBuilder(context, TaskDatabase::class.java, name).build()
+        val dbSecondHandle = androidx.room.Room.databaseBuilder(context, TaskDatabase::class.java, name).build()
         try {
             val clock = AdjustableClock(startInstant)
             val enteredPost = CompletableDeferred<Unit>()
