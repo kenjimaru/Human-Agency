@@ -65,3 +65,8 @@ Order 008C closes inherited notification risks N-01/N-02 (Work Package C0) and d
 ## Order 008C.1 — Durable strategic objectives and daily mission
 
 Order 008C.1 closes C01 (and amends C09) through an owner-authorized additive Room schema **8 → 9** migration adding `strategic_objectives` and `daily_missions` (`domain/StrategicMission.kt`, `data/StrategicMissionStorage.kt`, `StrategicMissionViewModel` in `ui/DecisionSupportScreen.kt`) with compare-and-set revision checks, soft-link detachment, privacy redaction, and zero new notifications/commitments/permissions. Proposed next bounded order (awaiting owner sign-off of CP-008C): **Order 008D — Action, Maintenance and Recovery**.
+
+
+## Order 008D — Action, maintenance and recovery
+
+Order 008D reconciles original `CM01–CM10` and C0 traces, adds pure-Kotlin execution/outcome review, read-only `recurrenceDays` maintenance overview, and recovery/recreation/optional-functional-context preview under Room schema 9 (`domain/ActionMaintenanceRecovery.kt`, collapsible panel in `ui/DecisionSupportScreen.kt`, `docs/ACTION_MAINTENANCE_RECOVERY_CONTRACT.md`), and adopts the owner-directed physical-device-first qualification strategy. Durable recurrence occurrences, persistent next-action/functional-context fields (proposed Schema 10), readable local export (FR-10/CM07), and isolated physical instrumentation (separate test `applicationIdSuffix` or explicit Acer upgrade authorization + OPPO attachment) await owner disposition before Order 008E.

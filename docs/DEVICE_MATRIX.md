@@ -268,3 +268,13 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | API 31 AOSP (`AXIS_V_API31`, `emulator-5582`) | Targeted migration/repository/UI run (`StrategicMissionRepositoryTest`, `DecisionSupportUiTest`, `PlanningRepositoryTest`): **12/12 passed** (`9.234s`). Full instrumentation suite passed: **98 cases (93 passed, 5 opt-in skipped, 0 failures)** in `56.41s`. |
 | API 36 AOSP (`AXIS_T0_API36`, `emulator-5580`) | Full instrumentation suite passed sequentially: **98 cases (93 passed, 5 opt-in skipped, 0 failures)** in `74.207s`. |
 | Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized 008C.1 scope; deferred and untouched. |
+
+
+## Order 008D (Physical-device-first policy)
+
+| Environment | Result |
+| --- | --- |
+| Acer Iconia P10-11 (`EvolutionX-15.0-20250330--10.3.1-Vanilla-Unofficial`, Android 15 / API 35, `1200x2000` @ `240dpi`) | Read-only non-root ADB inventory completed. **Instrumentation BLOCKED by §3 isolation safeguard:** live `app.personalsupervisor` (`versionCode=5`, `0.5.0`, last updated `2026-12-14 02:10:19`, schema 8) is installed in `User 0 (Owner)` (single user) and screen is locked (`isKeyguardShowing=true`). Installing schema-9 APK would irreversibly upgrade live owner data without separate authorization or an isolated test `applicationIdSuffix`. Zero installs, zero root actions, zero data changes performed. |
+| OPPO Reno2 F (LineageOS) | **Unavailable:** not attached over ADB during this session. |
+| Galaxy A33 5G | Out of scope; untouched. |
+| AOSP API 31 / API 36 emulators | Routine emulator qualification discontinued per owner-directed physical-first policy; prior CP-008C API 31/36 results (`93/98` each) remain historical evidence only, not fresh 008D runtime coverage. |

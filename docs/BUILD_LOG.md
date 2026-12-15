@@ -554,3 +554,11 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
 - Sequential emulator qualification:
   - API 31 (`AXIS_V_API31`, `emulator-5582`): targeted migration/UI suite **12/12 passed** (`9.234s`); full suite **98 discovered — 93 passed, 5 opt-in skipped (`seed007b`, `seed007c`, `seed007d4`, `capture007e`, `captureExpanded007d3`), 0 failures** (`56.41s`).
   - API 36 (`AXIS_T0_API36`, `emulator-5580`): full suite **98 discovered — 93 passed, 5 opt-in skipped, 0 failures** (`74.207s`).
+
+
+## Order 008D
+
+- Starting CP-008C baseline: `bba3465767c4a69067bce9a77c2e8fda72a8596c` (fresh pre-mutation JVM baseline: 132/132 passed). Room schema 9 (`1.json`–`9.json`), `app.personalsupervisor`, version `0.5.0` (5), production dependencies, 5 merged manifest permissions, backup exclusions, and CP-007F-R analytics engine unchanged.
+- Added `domain/ActionMaintenanceRecovery.kt`, collapsible `"Action, maintenance & recovery"` panel in `ui/DecisionSupportScreen.kt`, `docs/ACTION_MAINTENANCE_RECOVERY_CONTRACT.md`, D0 original `CM01–CM10` & C0 trace in `docs/STRATEGIC_DECISION_CONTRACT.md` §6, `ActionMaintenanceRecoveryTest` (3 JVM), and CM05 DST/midnight/travel test in `StrategicMissionTest` (+1 JVM).
+- Offline Gradle suite `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --offline`: JVM **136 passed, 0 failed, 0 skipped** (22 suites); `app-debug.apk` (`33,438,489` B, SHA-256 `0B60DA5D4F3EAA34ACCB6B1C1A652A9D8086047C244C909F426652E123B27B56`); `app-debug-androidTest.apk` (`3,541,133` B, SHA-256 `6312C5BA444374A995D6FC89C3DC3A86C2C12A6C897442FBAF4E1EC6A9420409`); lint **0 errors, 12 offline warnings** (`UseKtx`: 4, `NewerVersionAvailable`: 3, `GradleDependency`: 3, `AndroidGradlePluginVersion`: 1, `MissingApplicationIcon`: 1).
+- Physical-device-first verification: Acer Iconia P10-11 (Evolution X 15.0 / API 35, `1200x2000` @ `240dpi`) inventoried read-only and **blocked** from install/instrumentation by §3 isolation safeguard (live `app.personalsupervisor` v0.5.0 present on User 0 + locked keyguard); OPPO Reno2 F (LineageOS) not attached over ADB; Galaxy A33 untouched; routine emulator suites discontinued per owner policy.

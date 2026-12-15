@@ -181,3 +181,13 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Added `domain/StrategicMission.kt`, `data/StrategicMissionStorage.kt` (transactional compare-and-set revision checks, idempotent duplicate saves, `UNIQUE(localDate)` single-mission-per-day constraint, originating `zoneId` preservation, soft-link health & detachment), and durable Daily Mission + Strategic Objectives controls in `ui/DecisionSupportScreen.kt` with explicit `"Save daily mission"` action, yesterday's review without silent carryover, and full `simplifyPrivacy` redaction.
 - Documented schema-9 contract and bounded C0 evidence clarification in `docs/STRATEGIC_DECISION_CONTRACT.md` §5.
 - Added `StrategicMissionTest` (3 JVM), `StrategicMissionRepositoryTest` (populated `8 → 9` migration + restart/concurrency/link-detachment instrumentation tests), and extended `DecisionSupportUiTest`; verified 132 JVM tests, 0 lint errors (12 offline warnings), and full 98-test sequential instrumentation suites (93 passed, 5 opt-in skipped, 0 failures) on API 31 and API 36.
+
+
+## Order 008D — Action, maintenance and recovery
+
+- Reconciled original `CM01–CM10` entry-gate requirements and documented the exact C0 lock/transaction/lease trace in `docs/STRATEGIC_DECISION_CONTRACT.md` §6 (explicitly recording CM03 OS force-stop runtime gap and CM07 missing local export).
+- Added pure-Kotlin `domain/ActionMaintenanceRecovery.kt` (`ACTION_MAINTENANCE_CONTRACT_VERSION = 1`) and collapsible `"Action, maintenance & recovery"` panel in `ui/DecisionSupportScreen.kt` under Room schema 9 (zero extra taps on normal flows, zero new tables/permissions/notifications, full `simplifyPrivacy` redaction):
+  - **D1:** Separates mission, commitment, task status, and overlap-free session duration from explicit owner-declared outcome evidence; adds clearly labeled session-only next-action and completion-criterion drafts.
+  - **D2:** Read-only `TaskPlanning.recurrenceDays` maintenance overview with DST-safe canonical occurrence key preview and zero artificial overdue debt (honestly dispositioned **PARTIAL** pending future Schema-10 approval).
+  - **D3:** Neutral protected recovery & intentional recreation summary, monotonic-vs-uncertain timer resumption assessment, and preview-only 9×4 functional context selector keeping all legacy entries `Unknown` (`Unplanned != Displacement`).
+- Authored `docs/ACTION_MAINTENANCE_RECOVERY_CONTRACT.md` (including bounded Schema-10 persistence proposal and walkthrough), added 4 JVM tests (`136/136` passing, 0 lint errors), and recorded physical-first device inventory/isolation status (Acer Iconia P10-11 Evolution X API 35 blocked by §3 live User-0 isolation; OPPO Reno2 F LineageOS not attached).

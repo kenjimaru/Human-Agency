@@ -154,6 +154,7 @@ internal fun DecisionSupportScreen(
     val commitments by accountability.commitments.collectAsStateWithLifecycle()
     val busy by accountability.busy.collectAsStateWithLifecycle()
     val activityBusy by activity.busy.collectAsStateWithLifecycle()
+    val reading by activity.reading.collectAsStateWithLifecycle()
     val objectives = strategic?.objectives?.collectAsStateWithLifecycle()?.value ?: emptyList()
     val missions = strategic?.missions?.collectAsStateWithLifecycle()?.value ?: emptyList()
     val strategicBusy = strategic?.busy?.collectAsStateWithLifecycle()?.value ?: false
@@ -208,6 +209,11 @@ internal fun DecisionSupportScreen(
     var criterionDraft by rememberSaveable(today.toString()) { mutableStateOf("") }
     var linkedObjectiveId by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
     var showObjectives by rememberSaveable { mutableStateOf(false) }
+    var showActionMaintenance by rememberSaveable { mutableStateOf(false) }
+    var nextActionDraft by rememberSaveable(selectedTaskId ?: "none") { mutableStateOf("") }
+    var executionCriterionDraft by rememberSaveable(selectedTaskId ?: "none") { mutableStateOf("") }
+    var previewCategory by rememberSaveable { mutableStateOf(FunctionalCategory.Unknown.name) }
+    var previewIntent by rememberSaveable { mutableStateOf(FunctionalIntent.Unknown.name) }
     var newObjectiveLabel by rememberSaveable { mutableStateOf("") }
     var showExcluded by rememberSaveable { mutableStateOf(false) }
 
@@ -602,6 +608,216 @@ internal fun DecisionSupportScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Order 008D: Collapsible owner-invoked Action, Maintenance & Recovery review (zero extra taps on normal flows)
+        val maintenanceOverview = remember(tasks, metadata, now, zone) {
+            deriveMaintenanceOverview(tasks, metadata, now, zone)
+        }
+        val recoverySummary = remember(settings, records, active, reading, now, zone) {
+            deriveRecoveryAndRecreationSummary(
+                settings = settings ?: PlanningSettings(),
+                records = records,
+                active = active,
+                reading = reading,
+                now = now,
+                zone = zone,
+            )
+        }
+        val reviewTask = remember(selectedTaskId, tasks, active, todayMission) {
+            tasks.firstOrNull { it.id == selectedTaskId }
+                ?: active?.details?.taskId?.let { id -> tasks.firstOrNull { it.id == id } }
+                ?: todayMission?.taskId?.let { id -> tasks.firstOrNull { it.id == id } }
+                ?: tasks.firstOrNull { it.isActive }
+        }
+        val reviewCommitmentId = remember(reviewTask, commitments) {
+            reviewTask?.let { t ->
+                commitments.firstOrNull {
+                    it.taskId == t.id && (it.status == CommitmentStatus.Accepted || it.status == CommitmentStatus.InProgress)
+                }?.id ?: commitments.firstOrNull { it.taskId == t.id }?.id
+            }
+        }
+        val reviewReports by remember(reviewCommitmentId) {
+            reviewCommitmentId?.let { accountability.reports(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList())
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val executionReview = remember(reviewTask, todayMission, commitments, reviewReports, records, active, now, zone) {
+            reviewTask?.let {
+                deriveExecutionReview(
+                    task = it,
+                    mission = todayMission,
+                    commitments = commitments,
+                    reports = reviewReports,
+                    activities = records,
+                    activeActivity = active,
+                    now = now,
+                    zone = zone,
+                )
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { showActionMaintenance = !showActionMaintenance }) {
+                    Text(
+                        if (showActionMaintenance) "Hide action, maintenance & recovery"
+                        else "Action, maintenance & recovery",
+                    )
+                }
+                if (showActionMaintenance) {
+                    // D1: Concrete next action & observable outcome evidence
+                    SectionHeading("Execution & outcome review")
+                    if (executionReview == null) {
+                        Text(
+                            "No active task selected. Choose any option above or create a task to review action and outcome evidence.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        Text(
+                            (if (simplifyPrivacy) "Private task" else executionReview.taskTitle) +
+                                " · Status: ${executionReview.taskStatus.name}",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        val recordedMins = executionReview.recordedDurationMillis / 60_000L
+                        Text(
+                            "Recorded effort (not completion): ${executionReview.recordedActivityCount} session(s), $recordedMins min" +
+                                if (executionReview.hasUncertainTiming) " (includes uncertain timing)" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (!simplifyPrivacy) {
+                            executionReview.taskNotes?.let {
+                                Text("Task notes (not a dedicated next-action field): $it", style = MaterialTheme.typography.bodySmall)
+                            }
+                            executionReview.missionCriterion?.let {
+                                Text(
+                                    "Mission criterion (${executionReview.linkedMissionStatus?.name ?: "Selected"} — owner-evaluated, never inferred from task status): $it",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            executionReview.commitmentCriteria?.let {
+                                Text("Commitment criteria: $it", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        executionReview.outcomeEvidence.forEach { ev ->
+                            val line = when (ev) {
+                                is OutcomeEvidence.OwnerDeclaredTaskCompleted ->
+                                    "Outcome: Owner marked task completed."
+                                is OutcomeEvidence.OwnerReportedProgress ->
+                                    if (simplifyPrivacy) "Outcome: Owner submitted progress report (${ev.status.name})."
+                                    else "Outcome: Progress report (${ev.status.name})" + (ev.note?.let { " — $it" } ?: "")
+                                is OutcomeEvidence.OwnerDeclaredCommitmentCompleted ->
+                                    "Outcome: Owner marked linked commitment completed."
+                                OutcomeEvidence.NoRecordedOutcome ->
+                                    "Outcome: None recorded yet (session duration does not imply completion)."
+                            }
+                            Text(line, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (!simplifyPrivacy) {
+                            OutlinedTextField(
+                                value = nextActionDraft,
+                                onValueChange = { nextActionDraft = it },
+                                label = { Text("Smallest next action (session-only draft)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = executionCriterionDraft,
+                                onValueChange = { executionCriterionDraft = it },
+                                label = { Text("Completion criterion (session-only draft)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                            Text(
+                                "Drafts stay in this session only; they do not alter tasks, commitments, or timers.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+
+                    // D2: Maintenance & recurrence (read-only over schema 9 TaskPlanning.recurrenceDays)
+                    SectionHeading("Maintenance responsibilities (${maintenanceOverview.items.size})")
+                    Text(
+                        "Schema 9 tracks cadence days only (no per-occurrence table yet). Items never accumulate stacked overdue debt.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (maintenanceOverview.items.isEmpty()) {
+                        Text(
+                            "No tasks currently have a recurrence cadence set in Daily Plan metadata.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        maintenanceOverview.items.take(5).forEach { item ->
+                            Text(
+                                (if (simplifyPrivacy) "Private maintenance task" else item.title) +
+                                    " · ${item.state.name} (every ${item.recurrenceDays}d)",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (!simplifyPrivacy) {
+                                Text(item.explanation, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+
+                    // D3: Recovery, intentional recreation & optional functional context
+                    SectionHeading("Recovery, recreation & activity context")
+                    Text(
+                        "Protected recovery blocks today: ${recoverySummary.protectedRecoveryCount} · " +
+                            "Intentional recreation: ${recoverySummary.recreationRecordedMinutes} / ${recoverySummary.recreationBudgetMinutes} min",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    when (val res = recoverySummary.timerResumption) {
+                        TimerResumptionState.None ->
+                            Text("Active timer: None.", style = MaterialTheme.typography.bodySmall)
+                        is TimerResumptionState.MeasurableOnCurrentBoot ->
+                            Text(
+                                "Active timer (measured on current boot): " +
+                                    (if (simplifyPrivacy) "Private timer" else res.title) +
+                                    " · ${res.elapsedMillis / 60_000L} min",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        is TimerResumptionState.UncertainAfterRestartOrReboot ->
+                            Text(
+                                "Active timer (uncertain after restart/reboot — elapsed time not invented): " +
+                                    (if (simplifyPrivacy) "Private timer" else res.title) +
+                                    " · ~${res.fallbackElapsedMillis / 60_000L} min wall delta",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                    }
+                    OutlinedButton(onClick = {
+                        planning.openRecovery(RecoveryReason.NeedRecovery)
+                        planning.route.value = "recovery"
+                    }) {
+                        Text("Review recovery options")
+                    }
+                    Text(
+                        "Optional functional context (preview only — legacy records remain Unknown; unplanned is not displacement):",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            FunctionalCategory.Execution,
+                            FunctionalCategory.Maintenance,
+                            FunctionalCategory.Recovery,
+                            FunctionalCategory.Recreation,
+                            FunctionalCategory.Unknown,
+                        ).forEach { cat ->
+                            TextButton(onClick = { previewCategory = cat.name }) {
+                                Text(if (previewCategory == cat.name) "[${cat.label}]" else cat.label)
+                            }
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FunctionalIntent.entries.forEach { intent ->
+                            TextButton(onClick = { previewIntent = intent.name }) {
+                                Text(if (previewIntent == intent.name) "[${intent.label}]" else intent.label)
+                            }
+                        }
+                    }
+                    Text(
+                        "Selected preview: $previewCategory / $previewIntent (not written to database).",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }

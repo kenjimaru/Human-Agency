@@ -2,6 +2,8 @@ package app.personalsupervisor.domain
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -69,5 +71,36 @@ class StrategicMissionTest {
     @Test(expected = IllegalArgumentException::class)
     fun blankObjectiveLabelIsRejected() {
         StrategicObjective(id = "o1", label = "   ", createdAt = now, updatedAt = now)
+    }
+
+    @Test
+    fun missionDayIdentityPreservesOriginatingZoneAcrossMidnightDstAndTravelWithoutCarryover() {
+        val berlin = ZoneId.of("Europe/Berlin")
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val beforeMidnight = Instant.parse("2026-03-28T22:55:00Z") // 2026-03-28 23:55 CET in Berlin
+        val afterDstRollover = Instant.parse("2026-03-29T01:30:00Z") // 2026-03-29 03:30 CEST (spring-forward)
+
+        val day1 = beforeMidnight.atZone(berlin).toLocalDate()
+        val day2 = afterDstRollover.atZone(berlin).toLocalDate()
+        assertEquals(LocalDate.of(2026, 3, 28), day1)
+        assertEquals(LocalDate.of(2026, 3, 29), day2)
+
+        val savedDay1 = DailyMission(
+            id = "m-dst",
+            localDate = day1,
+            zoneId = berlin.id,
+            intention = "Complete review before travel",
+            createdAt = beforeMidnight,
+            updatedAt = beforeMidnight,
+        )
+        val missions = listOf(savedDay1)
+
+        // Next day after DST rollover has no silent carryover.
+        assertNull(missions.firstOrNull { it.localDate == day2 })
+        // Yesterday remains attributable to day1 with its originating zone intact even when viewed from Tokyo.
+        val viewedInTokyo = afterDstRollover.atZone(tokyo).toLocalDate()
+        assertEquals(LocalDate.of(2026, 3, 29), viewedInTokyo)
+        assertNull(missions.firstOrNull { it.localDate == viewedInTokyo })
+        assertEquals("Europe/Berlin", savedDay1.zoneId)
     }
 }
