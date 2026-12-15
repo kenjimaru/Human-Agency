@@ -75,3 +75,8 @@ Order 008D reconciles original `CM01–CM10` and C0 traces, adds pure-Kotlin exe
 ## Order 008D.1 — Operational persistence (Room schema 10), FR-10 export & physical QUAL
 
 Order 008D.1 delivers the isolated `app.personalsupervisor.qual` qualification package, closes P3 live notification lease serialization, executes additive Room migration **9 → 10** (`task_execution_specs`, `recurrence_rules`, `recurrence_occurrences`, `activity_functional_context`), closes FR-10 readable UTF-8 JSON local export, and qualifies the full 81-test data/migration/export/concurrency suite on physical Acer Iconia P10-11 (Evolution X API 35) without touching live `app.personalsupervisor`. Unlocked Acer UI qualification and OPPO Reno2 F (LineageOS) runtime qualification await device unlock/attachment before owner ratification of CP-008D and authorization of **Order 008E — Reflection, Analytics and Longitudinal Agency Review**.
+
+
+## Order 008E — Outcome feedback and after-action review
+
+Order 008E delivers `AGENCY_FEEDBACK_VERSION = 1` (`domain/AgencyFeedback.kt`), the optional daily/weekly `AfterActionReviewScreen` (reachable from `AnalyticsScreen`, zero DB writes, full privacy redaction), and E4 FR-10 export completeness for non-secret owner notification limit & display preferences under Room schema 10. Outstanding interactive physical UI/SAF/relaunch gates on Acer and OPPO remain explicitly carried forward to the integrated **Order 008F** qualification gate at latest (awaiting Chief Constructor review and owner authorization).

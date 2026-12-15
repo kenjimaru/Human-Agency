@@ -577,3 +577,17 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
   - `app-qual.apk`: `30,896,085` B, SHA-256 `C1FAC5A85BBB3D9234CCE1B11C7B5E9BD4D26F3A05A25CBB50FC0833ED320617`.
   - `app-qual-androidTest.apk`: `4,047,882` B, SHA-256 `85905B2E2105060E91486DAC87E25DEB72212A071AF9F4981D24630D62EAF820`.
 - Physical QUAL verification on Acer Iconia P10-11 (Evolution X 15.0 / API 35): targeted **15/15 passed** (`12.107s`); full `app.personalsupervisor.data` **81 discovered — 78 passed, 3 opt-in skipped, 0 failed** (`73.117s`); live `app.personalsupervisor` (`appId=10595`, `ceDataInode=2338861`) untouched. Interactive UI tests on Acer (keyguard locked) and OPPO Reno2 F (not attached) remain unavailable/partial.
+
+
+## Order 008E
+
+- Starting CP-008D baseline: `e2f26f5374a3515e345b21b7f8fc9bd94df5f7fc`. Room schema 10 (`1.json`–`10.json`), `app.personalsupervisor` v0.5.0 (5), production dependencies, 5 merged manifest permissions, backup exclusions, and CP-007F-R `AccountabilityAnalytics` formulas unchanged.
+- Added `docs/AGENCY_FEEDBACK_CONTRACT.md`, `domain/AgencyFeedback.kt` (`AGENCY_FEEDBACK_VERSION = 1`), `ui/AfterActionReviewScreen.kt` (entry via `"After-action review"` in `AnalyticsScreen.kt` / `SupervisorApp.kt`), E4 non-secret owner preference export fields in `DataExportRepository.kt`, and `AgencyFeedbackTest` (+3 JVM tests).
+- Offline host verification (`debug` + `qual` builds, JVM tests, lint):
+  - JVM: **23 suites, 140 passed, 0 failed, 0 skipped** (including 500-activity synthetic performance check).
+  - Lint: debug **0 errors, 12 warnings**; qual **0 errors, 8 warnings**.
+  - `app-debug.apk`: `33,438,489` B, SHA-256 `14F3B0336B2D2FBA82BE9CB8681356933AA9E152F38AC8A55CC9B3E8F9F4DA13`.
+  - `app-debug-androidTest.apk`: `3,593,166` B, SHA-256 `694035A212CC21D2FDC854931A6446D7E9FD398C4C691D0DE55382FEC07C2DDF`.
+  - `app-qual.apk`: `30,988,085` B, SHA-256 `C8484543C7C157D4E410D9F526CA5A66A1C4E88569D04B44C1B308E34AA21352`.
+  - `app-qual-androidTest.apk`: `3,899,530` B, SHA-256 `E0DB55EF9B230260922D99914FB6DFC5BC5BAA3779758DF904331D0C30786289`.
+- Physical QUAL verification on Acer Iconia P10-11 (Evolution X 15.0 / API 35): targeted `OperationalAndExportRepositoryTest` **3/3 passed**; live `app.personalsupervisor` untouched; interactive UI tests not repeated behind locked keyguard; OPPO Reno2 F not attached.

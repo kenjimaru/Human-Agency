@@ -264,6 +264,12 @@ class OperationalAndExportRepositoryTest {
             assertEquals(1, json.getJSONArray("activities").length())
             assertEquals(1, json.getJSONArray("activityFunctionalContexts").length())
             assertEquals("PartialHistoryDeleted", json.getJSONObject("historyCoverage").getString("status"))
+            val prefsJson = json.getJSONObject("preferences")
+            assertTrue(prefsJson.has("notificationFollowUpsLimit"))
+            assertTrue(prefsJson.has("notificationGapMinutes"))
+            assertTrue(prefsJson.has("notificationHourlyLimit"))
+            assertTrue(prefsJson.has("dashboardDensity"))
+            assertTrue(prefsJson.has("dashboardClock"))
 
             // Write failure never reports false success.
             val failingStream = object : OutputStream() {

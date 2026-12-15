@@ -200,3 +200,12 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - **P1:** Executed additive Room migration **9 → 10** (`AutoMigration(from = 9, to = 10)`, `10.json`) adding `task_execution_specs`, `recurrence_rules`, `recurrence_occurrences` (`UNIQUE(ruleId, scheduledLocalDate)`), and `activity_functional_context`, wired into `OperationalViewModel` & `DecisionSupportScreen.kt` with task/activity delete cleanup and full `simplifyPrivacy` redaction.
 - **P2:** Implemented FR-10 readable UTF-8 JSON local export (`data/DataExportRepository.kt` + Settings `"Export local data (JSON)"` with explicit privacy warning, SAF document picker, excluded device IDs/transient tokens, and cancel/error reporting).
 - Verified 137 JVM tests, 0 lint errors (debug & qual), all 4 APKs, and physical Acer Iconia P10-11 (Evolution X API 35) QUAL suites (**15/15** targeted + **78/81** data/migration/export/concurrency with 3 opt-in skips, 0 failures) while live `app.personalsupervisor` remained 100% untouched. Unlocked Acer UI tests and OPPO Reno2 F remain unavailable/partial.
+
+
+## Order 008E — Outcome feedback and after-action review
+
+- Authored `docs/AGENCY_FEEDBACK_CONTRACT.md` (`AGENCY_FEEDBACK_VERSION = 1`, metric dictionary, coverage/deletion semantics, and zero-schema-11 reflection decision).
+- Added pure-Kotlin `domain/AgencyFeedback.kt` (`buildFeedbackRange`, `deriveAgencyFeedback`) separating domain outcomes without cross-domain summing, treating zero denominators as insufficient evidence (`null`), handling 23h/25h DST days and partial/future periods, keeping legacy `AccountabilityAnalytics` unchanged, and marking cue provenance as not measurable in schema 10.
+- Added owner-invoked `ui/AfterActionReviewScreen.kt` (discoverable via `"After-action review"` in `AnalyticsScreen`) with daily/weekly views, session-only optional reflection drafts, explicit `"Skip review"` / `"No change needed"` controls, zero DB writes, and full `simplifyPrivacy` redaction.
+- Extended `DataExportRepository.kt` (E4) with non-secret owner notification limit & display preferences (`notificationFollowUpsLimit`, `notificationGapMinutes`, `notificationHourlyLimit`, `dashboardDensity`, `dashboardClock`).
+- Verified 140 JVM tests (+3 in `AgencyFeedbackTest`), 0 lint errors (debug & qual), all 4 APKs, and targeted physical Acer QUAL export verification (`3/3` passed, live production package untouched).

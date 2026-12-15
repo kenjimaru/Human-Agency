@@ -80,6 +80,7 @@ internal fun AnalyticsScreen(
     layout: AdaptiveLayout,
     zone: ZoneId,
     simplifyPrivacy: Boolean,
+    onAfterActionReview: (() -> Unit)? = null,
     close: () -> Unit,
 ) {
     val ui by vm.state.collectAsStateWithLifecycle()
@@ -107,7 +108,12 @@ internal fun AnalyticsScreen(
         modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TextButton(onClick = close) { Text("Back") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = close) { Text("Back") }
+            if (onAfterActionReview != null) {
+                OutlinedButton(onClick = onAfterActionReview) { Text("After-action review") }
+            }
+        }
         Heading("Accountability analytics")
         Text(
             "Offline deterministic summaries grounded strictly in recorded local data. Analytics never modify policies or schedules.",

@@ -288,3 +288,13 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | OPPO Reno2 F (LineageOS) | **Unavailable:** Not attached over ADB during this session. Compact phone UI & hardware qualification remain unavailable/partial. |
 | Galaxy A33 5G | Out of scope; untouched. |
 | AOSP API 31 / API 36 emulators | Not run (physical-first policy; prior CP-008C results remain historical evidence only). |
+
+
+## Order 008E (CP-008D bounded baseline ratified; interactive physical gates carried to 008F at latest)
+
+| Environment | Result |
+| --- | --- |
+| Acer Iconia P10-11 (`EvolutionX-15.0-20250330--10.3.1-Vanilla-Unofficial`, Android 15 / API 35, `1200x2000` @ `240dpi`) | Single readiness check confirmed `isKeyguardShowing=true`; interactive UI tests were **not** repeated behind the locked keyguard. Installed updated `app.personalsupervisor.qual` + `app.personalsupervisor.qual.test` and ran targeted `OperationalAndExportRepositoryTest` (verifying E4 non-secret owner preference export): **3/3 passed**. Live `app.personalsupervisor` (`appId=10595`, `ceDataInode=2338861`) verified untouched before & after. |
+| OPPO Reno2 F (LineageOS) | **Unavailable:** Not attached over ADB during this session; carried to integrated 008F gate at latest. |
+| Galaxy A33 5G | Out of scope; untouched. |
+| AOSP API 31 / API 36 emulators | Not run (physical-first policy). |

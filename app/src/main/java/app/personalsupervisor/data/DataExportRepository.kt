@@ -86,8 +86,13 @@ internal class DataExportRepository(
                         "preferences",
                         JSONObject().apply {
                             put("notificationsEnabled", notificationPrefs.getBoolean("enabled", false))
+                            put("notificationFollowUpsLimit", notificationPrefs.getInt("followUps", 1))
+                            put("notificationGapMinutes", notificationPrefs.getInt("gap", 15))
+                            put("notificationHourlyLimit", notificationPrefs.getInt("hourly", 3))
                             put("dashboardPrivacySimplified", dashboardPrefs.getBoolean("dashboard_privacy", false))
                             put("dashboardKeepAwake", dashboardPrefs.getBoolean("dashboard_keep_awake", false))
+                            put("dashboardDensity", dashboardPrefs.getString("dashboard_density", "Standard"))
+                            put("dashboardClock", dashboardPrefs.getString("dashboard_clock", "Standard"))
                             put("recoveryHistoryConsent", dashboardPrefs.getBoolean("recovery_history_consent", false))
                         },
                     )
