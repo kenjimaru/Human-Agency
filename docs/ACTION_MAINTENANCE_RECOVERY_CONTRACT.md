@@ -1,7 +1,7 @@
-# Action, Maintenance & Recovery Contract (Order 008D)
+# Action, Maintenance & Recovery Contract (Orders 008D & 008D.1)
 
-**Contract Version:** `ACTION_MAINTENANCE_CONTRACT_VERSION = 1`  
-**Schema Baseline:** Room schema 9 (`identityHash = 38108991d6580594a7087cee8bb62a93`, unchanged; zero schema-10 changes in Order 008D)  
+**Contract Version:** `ACTION_MAINTENANCE_CONTRACT_VERSION = 2`  
+**Schema Baseline:** Room schema **10** (`identityHash = 148aa18229474049dc51bab6e328529e`, 20 entities; additive `AutoMigration(from = 9, to = 10)`; `1.json`–`9.json` unchanged)  
 **Governing Direction:** Directive 002 — Human Agency (HA-01–HA-10)
 
 ---
@@ -58,13 +58,12 @@ Implemented in `domain/ActionMaintenanceRecovery.kt` (`FunctionalCategory`, `Fun
 
 ---
 
-## 5. Bounded Schema-10 Persistence Proposal (For Future Owner Approval Only — NOT Implemented in 008D)
+## 5. Implemented Room Schema-10 Operational Model & FR-10 Local Export (Order 008D.1)
 
-To upgrade D1 drafts, D2 recurrence/occurrences, and D3 functional context from `PARTIAL` / transient preview to durable storage in a future authorized order:
+Authorized additive `AutoMigration(from = 9, to = 10)` (`data/OperationalStorage.kt`, `data/TaskDatabase.kt`, exported `app/schemas/.../10.json`) implements the four bounded tables with zero destructive fallback and zero new permissions/workers/notifications:
 
-1. **`task_execution_specs` (or nullable columns on `tasks`):** `taskId` (PK/FK), `nextAction TEXT NULL`, `completionCriterion TEXT NULL`, `updatedAt INTEGER NOT NULL`.
-2. **`recurrence_rules` & `recurrence_occurrences`:**
-   - `recurrence_rules`: `id TEXT PK`, `taskId TEXT NULL`, `label TEXT NOT NULL`, `intervalDays INTEGER NOT NULL`, `zoneId TEXT NOT NULL`, `status TEXT NOT NULL` (`Active`/`Paused`/`Archived`), `revision INTEGER NOT NULL`, `createdAt INTEGER`, `updatedAt INTEGER`.
-   - `recurrence_occurrences`: `id TEXT PK`, `ruleId TEXT NOT NULL`, `scheduledLocalDate TEXT NOT NULL`, `zoneId TEXT NOT NULL`, `status TEXT NOT NULL` (`Open`/`Completed`/`Skipped`/`Deferred`/`Unknown`), `resolvedAt INTEGER NULL`, `revision INTEGER NOT NULL`; `UNIQUE(ruleId, scheduledLocalDate)` enforcing idempotency across reopen/restart/DST.
-3. **`activity_functional_context` (optional 1:1 with `activities.id`):** `activityId TEXT PK`, `functionalCategory TEXT NOT NULL DEFAULT 'Unknown'`, `functionalIntent TEXT NOT NULL DEFAULT 'Unknown'`, `updatedAt INTEGER NOT NULL` (legacy rows absent → `Unknown`).
-4. **Migration, deletion, export & privacy:** Additive `AutoMigration(from = 9, to = 10)` (zero destructive fallback), automatically covered by existing `database` / `device_database` backup exclusions in `data_extraction_rules.xml`, owner-triggered delete/archive without rewriting historical fulfillment, and included in any future owner-approved local JSON/Markdown export (currently absent — see FR-10/CM07).
+1. **`task_execution_specs`:** `taskId TEXT PK`, `nextAction TEXT NULL`, `completionCriterion TEXT NULL`, `revision INTEGER`, `createdAt INTEGER`, `updatedAt INTEGER`. Compare-and-set revision checks; deleted transactionally when the parent task is deleted in `RoomTaskRepository.delete`.
+2. **`recurrence_rules`:** `id TEXT PK`, `taskId TEXT NULL` (indexed), `label TEXT`, `cadenceDays INTEGER`, `anchorDate TEXT`, `zoneId TEXT`, `status TEXT` (`Active`/`Paused`/`Archived`, indexed), `revision INTEGER`, `createdAt INTEGER`, `updatedAt INTEGER`. Existing `TaskPlanning.recurrenceDays` may be adopted into a durable rule only via explicit owner `"Adopt as durable rule"` action.
+3. **`recurrence_occurrences`:** `id TEXT PK`, `ruleId TEXT` (indexed), `scheduledLocalDate TEXT`, `zoneId TEXT`, `status TEXT` (`Open`/`Completed`/`Skipped`/`Deferred`/`Unknown`, indexed), `outcomeNote TEXT NULL`, `linkedTaskId TEXT NULL`, `linkedActivityId TEXT NULL`, `resolvedAt INTEGER NULL`, `revision INTEGER`, `createdAt INTEGER`, `updatedAt INTEGER`; `UNIQUE(ruleId, scheduledLocalDate)` guarantees idempotency across reopen/restart/DST without stacked overdue backfill. Archiving a rule preserves fulfilled occurrence history.
+4. **`activity_functional_context`:** `activityId TEXT PK`, `functionalCategory TEXT`, `functionalIntent TEXT`, `revision INTEGER`, `createdAt INTEGER`, `updatedAt INTEGER`. Absence means `Unknown` (all legacy activities stay `Unknown`); deleted transactionally when the parent activity is deleted or cancelled in `RoomActivityRepository`.
+5. **FR-10 Local Readable Export (`data/DataExportRepository.kt`, Settings `"Export local data (JSON)"`):** Captures a single consistent Room transaction snapshot across all schema-10 user domains + preferences + `historyCoverage` deletion markers, excludes `deviceId`, transient `supervision:claiming:*` tokens, credentials, and OS diagnostics, warns explicitly before unredacted export (especially in Privacy Mode), and streams UTF-8 JSON outside the DB transaction to an owner-selected SAF document (`ActivityResultContracts.CreateDocument("application/json")`) with explicit cancel and write-failure reporting.

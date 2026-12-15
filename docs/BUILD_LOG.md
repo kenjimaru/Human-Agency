@@ -562,3 +562,18 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
 - Added `domain/ActionMaintenanceRecovery.kt`, collapsible `"Action, maintenance & recovery"` panel in `ui/DecisionSupportScreen.kt`, `docs/ACTION_MAINTENANCE_RECOVERY_CONTRACT.md`, D0 original `CM01–CM10` & C0 trace in `docs/STRATEGIC_DECISION_CONTRACT.md` §6, `ActionMaintenanceRecoveryTest` (3 JVM), and CM05 DST/midnight/travel test in `StrategicMissionTest` (+1 JVM).
 - Offline Gradle suite `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --offline`: JVM **136 passed, 0 failed, 0 skipped** (22 suites); `app-debug.apk` (`33,438,489` B, SHA-256 `0B60DA5D4F3EAA34ACCB6B1C1A652A9D8086047C244C909F426652E123B27B56`); `app-debug-androidTest.apk` (`3,541,133` B, SHA-256 `6312C5BA444374A995D6FC89C3DC3A86C2C12A6C897442FBAF4E1EC6A9420409`); lint **0 errors, 12 offline warnings** (`UseKtx`: 4, `NewerVersionAvailable`: 3, `GradleDependency`: 3, `AndroidGradlePluginVersion`: 1, `MissingApplicationIcon`: 1).
 - Physical-device-first verification: Acer Iconia P10-11 (Evolution X 15.0 / API 35, `1200x2000` @ `240dpi`) inventoried read-only and **blocked** from install/instrumentation by §3 isolation safeguard (live `app.personalsupervisor` v0.5.0 present on User 0 + locked keyguard); OPPO Reno2 F (LineageOS) not attached over ADB; Galaxy A33 untouched; routine emulator suites discontinued per owner policy.
+
+
+## Order 008D.1
+
+- Starting HEAD: `2abc81846bab8b18fefc082dfa94332cfd272c3d`. Separate commits: Q0 (`23a682d3`), P3 (`cf15d7c7`), plus P1 (Room schema 10 operational model) and P2 (FR-10 local export & qualification docs).
+- Room schema **10** (`AutoMigration(from = 9, to = 10)`, `identityHash = 148aa18229474049dc51bab6e328529e`, 20 entities): exported `app/schemas/app.personalsupervisor.data.TaskDatabase/10.json`; `1.json`–`9.json` unchanged; zero `fallbackToDestructiveMigration`.
+- Production `app.personalsupervisor` (`versionCode=5`, `0.5.0`), 5 merged manifest permissions, production dependencies, backup exclusions, and CP-007F-R analytics formulas remain unchanged. Qualification variant `app.personalsupervisor.qual` (`Supervisor — QUAL`) has isolated `app.personalsupervisor.qual.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` and `app.personalsupervisor.qual.androidx-startup` (no `INTERNET`).
+- Offline host verification (`:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --offline` + `:app:assembleQual :app:assembleQualAndroidTest :app:lintQual -PtestBuildType=qual --offline`):
+  - JVM: **22 suites, 137 passed, 0 failed, 0 skipped**.
+  - Lint: debug **0 errors, 12 offline warnings**; qual **0 errors, 8 offline warnings**.
+  - `app-debug.apk`: `33,438,489` B, SHA-256 `54DF25A095BD4DCB26BEE70EE35B81CEA9F5335FB3D4C860EEA6874033DD1450`.
+  - `app-debug-androidTest.apk`: `3,592,750` B, SHA-256 `729D958C2545D56770559AF68B8C6D37B0A3BF504100149C7C3C84C32C98F1F4`.
+  - `app-qual.apk`: `30,896,085` B, SHA-256 `C1FAC5A85BBB3D9234CCE1B11C7B5E9BD4D26F3A05A25CBB50FC0833ED320617`.
+  - `app-qual-androidTest.apk`: `4,047,882` B, SHA-256 `85905B2E2105060E91486DAC87E25DEB72212A071AF9F4981D24630D62EAF820`.
+- Physical QUAL verification on Acer Iconia P10-11 (Evolution X 15.0 / API 35): targeted **15/15 passed** (`12.107s`); full `app.personalsupervisor.data` **81 discovered — 78 passed, 3 opt-in skipped, 0 failed** (`73.117s`); live `app.personalsupervisor` (`appId=10595`, `ceDataInode=2338861`) untouched. Interactive UI tests on Acer (keyguard locked) and OPPO Reno2 F (not attached) remain unavailable/partial.

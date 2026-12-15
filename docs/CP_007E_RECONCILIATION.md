@@ -104,3 +104,8 @@ Historical sections 1–4 above remain preserved as the immutable CP-007E / CP-0
 
 - **`Goal` (`03` §3) → `strategic_objectives` (`StrategicObjectiveRow`, schema 9):** Lightweight owner-authored strategic objectives (`id`, `label`, `rationale`, `status`, `revision`, `createdAt`, `updatedAt`) are now durably persisted without altering existing `tasks.goalId` or planner weights.
 - **Independent daily mission (`daily_missions`, `DailyMissionRow`, schema 9):** One primary owner-authored daily mission per `localDate` (`UNIQUE` index on `localDate`, originating `zoneId`, `intention`, `completionCriterion`, optional soft links `objectiveId`/`taskId`, `status`, `revision`) is now durably persisted in `supervisor-tasks.db` (covered by existing `database` / `device_database` backup exclusions) without creating commitments, tasks, or notifications.
+
+## 6. Subsequent Program 008 Schema 10 & FR-10 Export Closure (Order 008D.1)
+
+- **Room schema 10 (`AutoMigration(from = 9, to = 10)`, `10.json`):** Added `task_execution_specs`, `recurrence_rules`, `recurrence_occurrences` (`UNIQUE(ruleId, scheduledLocalDate)`), and `activity_functional_context` in `supervisor-tasks.db` (covered by existing `database`/`device_database` backup exclusions).
+- **FR-10 readable local export (`02` §4):** Closed via `data/DataExportRepository.kt` and Settings `"Export local data (JSON)"` (SAF `CreateDocument("application/json")`, consistent transactional read snapshot across all schema-10 user domains + `historyCoverage`, excluding `deviceId` and transient delivery tokens, with explicit privacy warning and cancel/error reporting). Import/sync/auto-backup remain intentionally absent.

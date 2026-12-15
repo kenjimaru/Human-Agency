@@ -278,3 +278,13 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | OPPO Reno2 F (LineageOS) | **Unavailable:** not attached over ADB during this session. |
 | Galaxy A33 5G | Out of scope; untouched. |
 | AOSP API 31 / API 36 emulators | Routine emulator qualification discontinued per owner-directed physical-first policy; prior CP-008C API 31/36 results (`93/98` each) remain historical evidence only, not fresh 008D runtime coverage. |
+
+
+## Order 008D.1 (Isolated `app.personalsupervisor.qual` physical qualification)
+
+| Environment | Result |
+| --- | --- |
+| Acer Iconia P10-11 (`EvolutionX-15.0-20250330--10.3.1-Vanilla-Unofficial`, Android 15 / API 35, `1200x2000` @ `240dpi`) | Installed ONLY `app.personalsupervisor.qual` (`appId=10601`, `ceDataInode=2355123`) and `app.personalsupervisor.qual.test`; live `app.personalsupervisor` (`appId=10595`, `versionCode=5`, `lastUpdateTime=2026-12-14 02:10:19`, `ceDataInode=2338861`) verified 100% untouched before & after. Targeted QUAL suite (`OperationalAndExportRepositoryTest`, `StrategicMissionRepositoryTest`, `PlanningRepositoryTest`, P3 live-lease barrier): **15/15 passed** (`12.107s`). Isolated `am force-stop app.personalsupervisor.qual` executed. Full `app.personalsupervisor.data` QUAL suite: **81 discovered — 78 passed, 3 inherited opt-in skipped (`seed007b`, `seed007c`, `seed007d4`), 0 failed** (`73.117s`). Interactive UI suite (`app.personalsupervisor.ui`, 21 tests) unavailable while keyguard locked (`isKeyguardShowing=true`; zero keyguard bypass attempted). |
+| OPPO Reno2 F (LineageOS) | **Unavailable:** Not attached over ADB during this session. Compact phone UI & hardware qualification remain unavailable/partial. |
+| Galaxy A33 5G | Out of scope; untouched. |
+| AOSP API 31 / API 36 emulators | Not run (physical-first policy; prior CP-008C results remain historical evidence only). |

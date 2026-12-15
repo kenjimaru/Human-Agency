@@ -191,3 +191,12 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
   - **D2:** Read-only `TaskPlanning.recurrenceDays` maintenance overview with DST-safe canonical occurrence key preview and zero artificial overdue debt (honestly dispositioned **PARTIAL** pending future Schema-10 approval).
   - **D3:** Neutral protected recovery & intentional recreation summary, monotonic-vs-uncertain timer resumption assessment, and preview-only 9×4 functional context selector keeping all legacy entries `Unknown` (`Unplanned != Displacement`).
 - Authored `docs/ACTION_MAINTENANCE_RECOVERY_CONTRACT.md` (including bounded Schema-10 persistence proposal and walkthrough), added 4 JVM tests (`136/136` passing, 0 lint errors), and recorded physical-first device inventory/isolation status (Acer Iconia P10-11 Evolution X API 35 blocked by §3 live User-0 isolation; OPPO Reno2 F LineageOS not attached).
+
+
+## Order 008D.1 — Operational persistence (Room schema 10), FR-10 export, QUAL variant & P3 lease fix
+
+- **Q0:** Added isolated debug qualification build type `qual` (`app.personalsupervisor.qual`, `"Supervisor — QUAL"`, `-PtestBuildType=qual`) with separate sandbox, provider authority, and dynamic receiver permission.
+- **P3:** Added process-wide `NotificationDeliveryLock.liveDeliveryMutex` + `liveSupervisionPostAt` to prevent duplicate OS posts or shared-budget bypass when a live claimant stalls past the 60s DB claim TTL (verified with deterministic barrier + injected-clock test).
+- **P1:** Executed additive Room migration **9 → 10** (`AutoMigration(from = 9, to = 10)`, `10.json`) adding `task_execution_specs`, `recurrence_rules`, `recurrence_occurrences` (`UNIQUE(ruleId, scheduledLocalDate)`), and `activity_functional_context`, wired into `OperationalViewModel` & `DecisionSupportScreen.kt` with task/activity delete cleanup and full `simplifyPrivacy` redaction.
+- **P2:** Implemented FR-10 readable UTF-8 JSON local export (`data/DataExportRepository.kt` + Settings `"Export local data (JSON)"` with explicit privacy warning, SAF document picker, excluded device IDs/transient tokens, and cancel/error reporting).
+- Verified 137 JVM tests, 0 lint errors (debug & qual), all 4 APKs, and physical Acer Iconia P10-11 (Evolution X API 35) QUAL suites (**15/15** targeted + **78/81** data/migration/export/concurrency with 3 opt-in skips, 0 failures) while live `app.personalsupervisor` remained 100% untouched. Unlocked Acer UI tests and OPPO Reno2 F remain unavailable/partial.

@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
+import app.personalsupervisor.data.DataExportResult
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -74,7 +76,8 @@ private enum class AppDestination(val label: String) {
 @Composable
 internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel,
     planning: PlanningViewModel, accountability: AccountabilityViewModel, supervision: SupervisionViewModel,
-    analytics: AnalyticsViewModel, strategic: StrategicMissionViewModel? = null) {
+    analytics: AnalyticsViewModel, strategic: StrategicMissionViewModel? = null,
+    operational: OperationalViewModel? = null) {
     val planningRoute by planning.route.collectAsStateWithLifecycle()
     val records by activity.records.collectAsStateWithLifecycle()
     val aliases by activity.aliases.collectAsStateWithLifecycle()
@@ -182,6 +185,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             accountability = accountability,
                             activity = activity,
                             strategic = strategic,
+                            operational = operational,
                             now = now,
                             zone = zone,
                             layout = layout,
@@ -471,6 +475,57 @@ private fun SettingsContent(
             clock = it
             saveDashboardPreference(context, "dashboard_clock", it.name)
         })
+        Text("Local data export (FR-10)", style = MaterialTheme.typography.titleMedium)
+        val supervisorApp = context.applicationContext as app.personalsupervisor.platform.SupervisorApplication
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        var showExportConfirm by rememberSaveable { mutableStateOf(false) }
+        var exportStatus by rememberSaveable { mutableStateOf<String?>(null) }
+        val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            if (uri == null) {
+                exportStatus = "Export cancelled. No file was written."
+            } else {
+                exportStatus = "Exporting snapshot…"
+                scope.launch {
+                    when (val result = supervisorApp.dataExport.exportToUri(uri, ZoneId.systemDefault())) {
+                        is DataExportResult.Success ->
+                            exportStatus = "Exported ${result.bytesWritten} bytes (UTF-8 JSON, schema 10)."
+                        DataExportResult.Cancelled ->
+                            exportStatus = "Export cancelled."
+                        is DataExportResult.Failed ->
+                            exportStatus = "Export failed: ${result.reason}"
+                    }
+                }
+            }
+        }
+        androidx.compose.material3.OutlinedButton(onClick = { showExportConfirm = true }) {
+            Text("Export local data (JSON)")
+        }
+        exportStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (showExportConfirm) {
+            AlertDialog(
+                onDismissRequest = { showExportConfirm = false },
+                title = { Text("Export unredacted local data?") },
+                text = {
+                    Text(
+                        "Exports a human-readable UTF-8 JSON snapshot (schema 10) of your local tasks, plans, " +
+                            "commitments, activities, missions, recurrence rules, and preferences. " +
+                            "The file may contain private text even if Privacy Mode is enabled, and the chosen " +
+                            "storage provider controls external copies. Device IDs and transient notification tokens are excluded.",
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExportConfirm = false }) { Text("Cancel") }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showExportConfirm = false
+                        exportLauncher.launch("supervisor-export-${java.time.LocalDate.now()}.json")
+                    }) { Text("Choose file") }
+                },
+            )
+        }
     }
 }
 

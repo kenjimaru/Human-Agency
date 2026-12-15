@@ -70,3 +70,8 @@ Order 008C.1 closes C01 (and amends C09) through an owner-authorized additive Ro
 ## Order 008D — Action, maintenance and recovery
 
 Order 008D reconciles original `CM01–CM10` and C0 traces, adds pure-Kotlin execution/outcome review, read-only `recurrenceDays` maintenance overview, and recovery/recreation/optional-functional-context preview under Room schema 9 (`domain/ActionMaintenanceRecovery.kt`, collapsible panel in `ui/DecisionSupportScreen.kt`, `docs/ACTION_MAINTENANCE_RECOVERY_CONTRACT.md`), and adopts the owner-directed physical-device-first qualification strategy. Durable recurrence occurrences, persistent next-action/functional-context fields (proposed Schema 10), readable local export (FR-10/CM07), and isolated physical instrumentation (separate test `applicationIdSuffix` or explicit Acer upgrade authorization + OPPO attachment) await owner disposition before Order 008E.
+
+
+## Order 008D.1 — Operational persistence (Room schema 10), FR-10 export & physical QUAL
+
+Order 008D.1 delivers the isolated `app.personalsupervisor.qual` qualification package, closes P3 live notification lease serialization, executes additive Room migration **9 → 10** (`task_execution_specs`, `recurrence_rules`, `recurrence_occurrences`, `activity_functional_context`), closes FR-10 readable UTF-8 JSON local export, and qualifies the full 81-test data/migration/export/concurrency suite on physical Acer Iconia P10-11 (Evolution X API 35) without touching live `app.personalsupervisor`. Unlocked Acer UI qualification and OPPO Reno2 F (LineageOS) runtime qualification await device unlock/attachment before owner ratification of CP-008D and authorization of **Order 008E — Reflection, Analytics and Longitudinal Agency Review**.
