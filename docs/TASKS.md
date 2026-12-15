@@ -139,3 +139,8 @@ Authored `docs/AGENCY_FEEDBACK_CONTRACT.md`, implemented pure `domain/AgencyFeed
 ## Order 008F — Integrated Personal Command Center
 
 Authored `docs/INTEGRATED_COMMAND_CENTER_CONTRACT.md`, implemented pure `domain/IntegratedCommandCenter.kt` (`INTEGRATED_COMMAND_CENTER_VERSION = 1`) answering all six Directive §7 questions, wired `IntegratedAgencyOverviewCard` into `AdaptiveCommandCenter.kt` / `SupervisorApp.kt` across Compact/Medium/Expanded with full visual & semantic privacy redaction, and added `IntegratedCommandCenterTest` (+3 JVM) + `IntegratedCommandCenterUiTest` (Compose). Verified 143 JVM tests, 0 lint errors (debug 12 / qual 8 offline warnings), all 4 APKs, unchanged Room schema 10 / 5 permissions, and full 81-test `app.personalsupervisor.data` QUAL suite on physical Acer Iconia P10-11 (Evolution X API 35) while live `app.personalsupervisor` remained untouched. Interactive unlocked Acer UI/SAF/relaunch (keyguard locked) and OPPO Reno2 F (not attached) remain **explicitly blocked**; integrated pilot readiness is **not** declared and Order 008G is not started.
+
+
+## Order 008G — Device Amendment 01
+
+Completed full automated QUAL qualification (`97 passed, 6 opt-in skipped, 0 failed` across `data` 78/81 + `ui` 19/22 + awake cold launch `1139 ms`) on primary permanent pocket device **Sony Xperia XZ3 SOV39** (LineageOS 22.2 / Android 15 / API 35) using ratified CP-008F (`0eccb651`) with zero code changes. **Nokia 6.1 Plus** (LineageOS 21 / API 34) deferred per owner (`"nokia later"`). **Acer Iconia P10-11** retains ratified `97/103` automated evidence. **OPPO Reno2 F** reassigned to entertainment/experimental. Manual G0 SAF/state-continuity/dedicated-keep-awake checks remain open prior to any voluntary real-data pilot.

@@ -619,3 +619,13 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
 - Unlocked physical qualification results:
   - **Acer Iconia P10-11 (Evolution X 15.0 / API 35):** `data` **78/81** (+3 skips, `73.193s`) + `ui` **19/22** (+3 skips, **0 failures**, `43.293s`); live QUAL cold relaunch `2491 ms` / `2504 ms`, temp `20.6°C`; live `app.personalsupervisor` untouched.
   - **OPPO Reno2 F (LineageOS 23.2 / API 36):** `data` **78/81** (+3 skips, **0 failures**, `84.204s`); live QUAL cold relaunch `2994 ms` / `2903 ms` / `2100 ms`, temp `24.1°C`; `ui` (22 cases) blocked by Espresso `InputManager.getInstance()` reflection incompatibility on LineageOS API 36 GSI; live `app.personalsupervisor` untouched.
+
+
+## Order 008G — Device Amendment 01 (Docs-Only Qualification on Ratified CP-008F `0eccb651`)
+
+- Qualified exact ratified CP-008F QUAL APKs (`app-qual.apk` SHA-256 `E6D607AA...`, `app-qual-androidTest.apk` SHA-256 `ADB9A7C8...`, zero code or schema changes) on **Sony Xperia XZ3 SOV39** (`LineageOS 22.2-20261201-NIGHTLY-akatsuki`, Android 15 / API 35, `arm64-v8a`, `1440x2880` @ `480dpi`):
+  - `data` QUAL: **81 discovered — 78 passed, 3 opt-in skipped, 0 failed** (`45.293s`).
+  - `ui` QUAL (awake & unlocked): **22 discovered — 19 passed, 3 opt-in skipped, 0 failed** (`36.592s`).
+  - Combined: **103 discovered — 97 passed, 6 opt-in skipped, 0 failed**.
+  - Awake cold launch `1139 ms`, warm re-delivery `10 ms`, charging battery `43% → 52%`, temp `35.2°C → 40.0°C`; `app.personalsupervisor` absent/untouched (`app.personalsupervisor.qual` `appId=10185`, `ceDataInode=1876198`).
+- **Nokia 6.1 Plus** deferred to later session per owner instruction (`"nokia later"`). **Acer Iconia P10-11** retains ratified CP-008F `97/103` automated evidence (`app.personalsupervisor` untouched). **OPPO Reno2 F** reassigned to entertainment/experimental hardware.
