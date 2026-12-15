@@ -259,3 +259,12 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | API 31 AOSP (`AXIS_V_API31`, `127.0.0.1:5583`) | C0 targeted N-01/N-02: 3/3 iterations (`5/5` tests each) passed; C1 `DecisionSupportUiTest` passed (`4.042s`); full instrumentation suite passed: **96 cases (91 passed, 5 opt-in skipped, 0 failures)** in `67.694s`. |
 | API 36 AOSP (`AXIS_T0_API36`, `127.0.0.1:5581`) | C0 targeted N-01/N-02: 3/3 iterations (`5/5` tests each) passed after fresh emulator restart; C1 `DecisionSupportUiTest` passed (`8.721s`); full instrumentation suite passed: **96 cases (91 passed, 5 opt-in skipped, 0 failures)** in `134.606s`. |
 | Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized 008C scope; deferred and untouched. |
+
+
+## Order 008C.1
+
+| Environment | Result |
+| --- | --- |
+| API 31 AOSP (`AXIS_V_API31`, `emulator-5582`) | Targeted migration/repository/UI run (`StrategicMissionRepositoryTest`, `DecisionSupportUiTest`, `PlanningRepositoryTest`): **12/12 passed** (`9.234s`). Full instrumentation suite passed: **98 cases (93 passed, 5 opt-in skipped, 0 failures)** in `56.41s`. |
+| API 36 AOSP (`AXIS_T0_API36`, `emulator-5580`) | Full instrumentation suite passed sequentially: **98 cases (93 passed, 5 opt-in skipped, 0 failures)** in `74.207s`. |
+| Acer Iconia P10-11, OPPO Reno2 F, Galaxy A33 5G | Outside authorized 008C.1 scope; deferred and untouched. |

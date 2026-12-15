@@ -53,3 +53,25 @@ Because Room schema 8 has no dedicated `daily_missions` or `strategic_objectives
 - `strategic_objectives`: `id (UUID PK)`, `label (TEXT)`, `rationale (TEXT?)`, `status (Active|Deferred|Completed|Archived)`, `reviewDate (TEXT?)`, `createdAt (INTEGER)`, `updatedAt (INTEGER)`.
 - `daily_missions`: `id (UUID PK)`, `localDate (TEXT)`, `zoneId (TEXT)`, `revision (INTEGER)`, `taskId (TEXT?)`, `objectiveId (TEXT?)`, `missionText (TEXT)`, `completionCriterion (TEXT?)`, `status (Active|Deferred|Completed|Superseded)`, `createdAt (INTEGER)`, `updatedAt (INTEGER)`.
 - **Privacy / deletion / export / migration contract:** Excluded from `<cloud-backup>` and `<device-transfer>` via `database` domain; explicit owner delete + JSON/Markdown export; additive `8 -> 9` migration tested against populated schema-8 fixtures preserving all existing tasks, active timers, plans, commitments, and restrictions.
+
+
+---
+
+## 5. Order 008C.1 — Implemented Additive Room Schema 9 Contract
+
+Authorized by owner via Development Order 008C.1 (amending C09 strictly for this additive `8 → 9` migration; schemas `1..8.json` unchanged, zero `fallbackToDestructiveMigration`).
+
+### 5.1 Tables, Indexes & Constraints (`data/StrategicMissionStorage.kt`, `TaskDatabase` v9)
+- **`strategic_objectives`** (`Index("status")`): `id (TEXT PK)`, `label (TEXT NOT NULL)`, `rationale (TEXT)`, `status (TEXT NOT NULL: Active|Deferred|Completed|Archived)`, `revision (INTEGER NOT NULL)`, `createdAt (INTEGER NOT NULL)`, `updatedAt (INTEGER NOT NULL)`.
+- **`daily_missions`** (`UNIQUE Index("localDate")`, `Index("objectiveId")`, `Index("taskId")`): `id (TEXT PK)`, `localDate (TEXT NOT NULL, ISO YYYY-MM-DD)`, `zoneId (TEXT NOT NULL, originating IANA zone)`, `intention (TEXT NOT NULL)`, `completionCriterion (TEXT)`, `objectiveId (TEXT)`, `taskId (TEXT)`, `status (TEXT NOT NULL: Selected|Deferred|Cleared)`, `revision (INTEGER NOT NULL)`, `createdAt (INTEGER NOT NULL)`, `updatedAt (INTEGER NOT NULL)`.
+
+### 5.2 Day Identity, Revision, Link & Deletion Semantics
+- **Day identity:** One primary mission row per `localDate` (`UNIQUE` SQLite index) storing originating `zoneId`. Opening tomorrow, crossing midnight, DST transitions, or changing time zones never auto-creates, accepts, completes, or carries forward a mission. Yesterday's mission is visible for explicit review without mandatory carryover.
+- **Compare-and-set revision safety:** `StrategicMissionRepository` validates `expectedRevision` inside `database.withTransaction`, throwing `StaleMissionRevisionException` on stale writes. Re-saving an identical mission without `expectedRevision` is idempotent (no duplicate row).
+- **Link integrity & zero private-text leakage:** `daily_missions` stores only stable `objectiveId` / `taskId` (never copied objective text). Deleting an objective or task never cascades to unrelated records; `resolveMissionLinks` marks missing/archived/completed links as unavailable/outdated so the owner can review or explicitly detach them.
+- **Retention, deletion & backup:** Owners can edit, defer, clear, archive, or delete individual objectives and missions (and delete all mission history). Both new tables live in `supervisor-tasks.db` and are automatically excluded from `<cloud-backup>` and `<device-transfer>` via `domain="database"` and `domain="device_database"` in `res/xml/data_extraction_rules.xml`. Downgrading a migrated schema-9 database to an older schema-8 APK is unsupported.
+
+### 5.3 Bounded C0 Evidence Clarification (§6)
+- **Live suspension beyond 60s TTL:** `SupervisionCoordinator.deliverEligible()` checks `holdsNotificationClaim(id, claimToken)` immediately before `delivery.post(...)` (outside SQLite transactions), and `completeNotificationDelivery(id, claimToken, now)` fences DB finalization on `currentClaim == claimToken && notified == null`. If a live thread suspends *after* `holdsNotificationClaim` and *before* `delivery.post` for `> 60s`, a second claimant could also call `delivery.post`, though only the current claim holder can finalize `supervision:notified:<id>`. Thus the 60s TTL is a bounded lease, not an indefinite cross-suspension live mutex (no exactly-once OS claim).
+- **Non-self-blocking shared reservations:** `SupervisionCoordinator` checks `withinFrequencyLimits` (which includes `activeClaimTimes`) **before** calling `tryClaimNotificationDelivery` inside `NotificationDeliveryLock.mutex`, so it never self-blocks; `ReminderCoordinator.deliver` sees active unexpired claims in `activeClaimTimes` and respects the shared hourly/60s cap (verified by `n02_*`).
+- **Exception / cancellation / restart semantics:** Non-cancellation `Exception` releases the claim (accurate for pre-post `SecurityException`, but generic runtime exceptions cannot prove pre-post status); `CancellationException` and abrupt process death leave the claim until 60s TTL expiry or `delivery.isActive(tag)` reconciliation.

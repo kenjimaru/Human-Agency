@@ -95,3 +95,12 @@ No original `.docx` files or private personal narrative were copied into the rep
 | **T3 — Voice / AI** | `superseded/deferred` | Zero voice or AI provider code; deferred to conditional Order 008H. |
 | **T4 — Pilot / monitoring** | `superseded/deferred` | Usage monitoring deferred; 30-day behavioral baseline protocol prepared in `docs/AGENCY_BASELINE_PROTOCOL.md`, pilot not started. |
 | **T5 — Sync / expansion** | `partial` (tablet) / `deferred` (sync/Windows/coop) | Adaptive tablet UI implemented (006F); sync/backend/Windows/cooperative mode deferred. |
+
+---
+
+## 5. Subsequent Program 008 Schema Delta (Order 008C.1)
+
+Historical sections 1–4 above remain preserved as the immutable CP-007E / CP-007F-R / 008A baseline reconciliation. Under owner-authorized **Development Order 008C.1** (additive Room migration **8 → 9**), the following entity delta applies:
+
+- **`Goal` (`03` §3) → `strategic_objectives` (`StrategicObjectiveRow`, schema 9):** Lightweight owner-authored strategic objectives (`id`, `label`, `rationale`, `status`, `revision`, `createdAt`, `updatedAt`) are now durably persisted without altering existing `tasks.goalId` or planner weights.
+- **Independent daily mission (`daily_missions`, `DailyMissionRow`, schema 9):** One primary owner-authored daily mission per `localDate` (`UNIQUE` index on `localDate`, originating `zoneId`, `intention`, `completionCriterion`, optional soft links `objectiveId`/`taskId`, `status`, `revision`) is now durably persisted in `supervisor-tasks.db` (covered by existing `database` / `device_database` backup exclusions) without creating commitments, tasks, or notifications.

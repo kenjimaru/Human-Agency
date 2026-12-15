@@ -74,7 +74,7 @@ private enum class AppDestination(val label: String) {
 @Composable
 internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityViewModel,
     planning: PlanningViewModel, accountability: AccountabilityViewModel, supervision: SupervisionViewModel,
-    analytics: AnalyticsViewModel) {
+    analytics: AnalyticsViewModel, strategic: StrategicMissionViewModel? = null) {
     val planningRoute by planning.route.collectAsStateWithLifecycle()
     val records by activity.records.collectAsStateWithLifecycle()
     val aliases by activity.aliases.collectAsStateWithLifecycle()
@@ -181,6 +181,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             planning = planning,
                             accountability = accountability,
                             activity = activity,
+                            strategic = strategic,
                             now = now,
                             zone = zone,
                             layout = layout,

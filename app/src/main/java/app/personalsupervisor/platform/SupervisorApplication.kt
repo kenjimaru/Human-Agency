@@ -13,6 +13,7 @@ import app.personalsupervisor.data.RecoveryHistoryRepository
 import app.personalsupervisor.data.AccountabilityRepository
 import app.personalsupervisor.data.AnalyticsRepository
 import app.personalsupervisor.data.InterventionRepository
+import app.personalsupervisor.data.StrategicMissionRepository
 import app.personalsupervisor.data.TaskDatabase
 import app.personalsupervisor.domain.ActivityClock
 import app.personalsupervisor.domain.Reading
@@ -126,4 +127,5 @@ class SupervisorApplication : Application() {
     internal val interventions by lazy { InterventionRepository(database, activityClock = clock) }
     internal val accountability by lazy { AccountabilityRepository(database, Clock.systemUTC()) }
     internal val analytics by lazy { AnalyticsRepository(database, Clock.systemUTC(), clock) }
+    internal val strategic by lazy { StrategicMissionRepository(database, Clock.systemUTC()) }
 }

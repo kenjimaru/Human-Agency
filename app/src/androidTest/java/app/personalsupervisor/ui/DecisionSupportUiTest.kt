@@ -90,6 +90,8 @@ class DecisionSupportUiTest {
         val planningVm = PlanningViewModel(planning, RecoveryHistoryRepository(db))
         val accountabilityVm = AccountabilityViewModel(accountability, clock)
         val activityVm = ActivityViewModel(activities, ActivityClock { Reading(now.toEpochMilli(), 10_000L, 1) })
+        val strategicRepo = StrategicMissionRepository(db, clock)
+        val strategicVm = StrategicMissionViewModel(strategicRepo)
         val privacy = mutableStateOf(false)
         val layout = mutableStateOf(AdaptiveLayout.Compact)
 
@@ -102,6 +104,7 @@ class DecisionSupportUiTest {
                     planning = planningVm,
                     accountability = accountabilityVm,
                     activity = activityVm,
+                    strategic = strategicVm,
                     now = now,
                     zone = zone,
                     layout = layout.value,
@@ -109,6 +112,23 @@ class DecisionSupportUiTest {
                     close = {},
                 )
             }
+        }
+
+        // Typing a draft does NOT persist a mission until Save daily mission is tapped.
+        val missionText = "Synthetic daily focus mission"
+        ui.onNodeWithText("Mission intention (unsaved draft)").performScrollTo().performTextInput(missionText)
+        ui.waitForIdle()
+        runBlocking { assertEquals(0, strategicRepo.missions.first().size) }
+
+        // Explicit Save daily mission persists to Room without creating commitments or stopping active timer.
+        ui.onNodeWithText("Save daily mission").performScrollTo().performClick()
+        ui.waitUntil(10_000) {
+            runBlocking { strategicRepo.missions.first().size == 1 }
+        }
+        runBlocking {
+            assertEquals(missionText, strategicRepo.missions.first().single().intention)
+            assertEquals(0, accountability.commitments.first().size)
+            assertNotNull(db.activities().active())
         }
 
         // Viewing shows active timer + endorsed plan + feasible suggestion + conditional clarification without DB writes.
@@ -127,11 +147,12 @@ class DecisionSupportUiTest {
             assertNotNull(db.activities().active())
         }
 
-        // Expanded layout & privacy mode redaction.
+        // Expanded layout & privacy mode redaction (including saved mission text).
         layout.value = AdaptiveLayout.Expanded
         privacy.value = true
         ui.waitForIdle()
         ui.onNodeWithText("Privacy mode active", substring = true).assertExists()
+        ui.onNodeWithText(missionText, substring = true, useUnmergedTree = true).assertDoesNotExist()
         ui.onNodeWithText(feasibleTitle, substring = true, useUnmergedTree = true).assertDoesNotExist()
         ui.onNodeWithText(timerTitle, substring = true, useUnmergedTree = true).assertDoesNotExist()
 

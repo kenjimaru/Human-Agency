@@ -60,3 +60,8 @@ Order 008B delivers a zero-migration, zero-write read-only behavioral evidence v
 ## Order 008C — Strategic direction and decision support
 
 Order 008C closes inherited notification risks N-01/N-02 (Work Package C0) and delivers a deterministic, owner-invoked 0–3 option strategic decision workflow (`domain/StrategicDecisionSupport.kt`, `ui/DecisionSupportScreen.kt`, `docs/STRATEGIC_DECISION_CONTRACT.md`) under Room schema 8 (Work Package C1; C01 partial pending separate approval of independent durable mission/objective storage). Proposed next step: owner review of CP-008C and disposition of optional schema-9 mission/objective persistence before authorizing **Order 008D — Action, Maintenance and Recovery**.
+
+
+## Order 008C.1 — Durable strategic objectives and daily mission
+
+Order 008C.1 closes C01 (and amends C09) through an owner-authorized additive Room schema **8 → 9** migration adding `strategic_objectives` and `daily_missions` (`domain/StrategicMission.kt`, `data/StrategicMissionStorage.kt`, `StrategicMissionViewModel` in `ui/DecisionSupportScreen.kt`) with compare-and-set revision checks, soft-link detachment, privacy redaction, and zero new notifications/commitments/permissions. Proposed next bounded order (awaiting owner sign-off of CP-008C): **Order 008D — Action, Maintenance and Recovery**.

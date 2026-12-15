@@ -29,11 +29,108 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import app.personalsupervisor.data.StrategicMissionRepository
 import app.personalsupervisor.data.plan
 import app.personalsupervisor.domain.*
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+internal class StrategicMissionViewModel(
+    private val repository: StrategicMissionRepository,
+) : ViewModel() {
+    val busy = MutableStateFlow(false)
+    val error = MutableStateFlow<String?>(null)
+    val objectives = repository.objectives
+        .catch { error.value = "Could not load strategic objectives." }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val missions = repository.missions
+        .catch { error.value = "Could not load daily missions." }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun dismissError() {
+        error.value = null
+    }
+
+    fun createObjective(label: String, rationale: String? = null) = runAction {
+        repository.createObjective(label, rationale)
+    }
+
+    fun updateObjectiveStatus(objective: StrategicObjective, status: ObjectiveStatus) = runAction {
+        repository.updateObjective(
+            id = objective.id,
+            expectedRevision = objective.revision,
+            label = objective.label,
+            rationale = objective.rationale,
+            status = status,
+        )
+    }
+
+    fun deleteObjective(id: String) = runAction {
+        repository.deleteObjective(id)
+    }
+
+    fun saveMission(
+        date: LocalDate,
+        zone: ZoneId,
+        intention: String,
+        completionCriterion: String? = null,
+        objectiveId: String? = null,
+        taskId: String? = null,
+        expectedRevision: Int? = null,
+    ) = runAction {
+        repository.saveDailyMission(
+            localDate = date,
+            zone = zone,
+            intention = intention,
+            completionCriterion = completionCriterion,
+            objectiveId = objectiveId,
+            taskId = taskId,
+            expectedRevision = expectedRevision,
+        )
+    }
+
+    fun setMissionStatus(mission: DailyMission, status: DailyMissionStatus) = runAction {
+        repository.setMissionStatus(mission.id, mission.revision, status)
+    }
+
+    fun detachUnavailableLinks(mission: DailyMission, detachObjective: Boolean, detachTask: Boolean) = runAction {
+        repository.detachUnavailableLinks(mission.id, mission.revision, detachObjective, detachTask)
+    }
+
+    fun deleteMission(id: String) = runAction {
+        repository.deleteMission(id)
+    }
+
+    private fun runAction(block: suspend () -> Unit) {
+        if (!busy.compareAndSet(false, true)) return
+        error.value = null
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (stale: StaleMissionRevisionException) {
+                error.value = stale.message ?: "Mission changed concurrently. Review and retry."
+            } catch (invalid: IllegalArgumentException) {
+                error.value = invalid.message ?: "Check the mission details."
+            } catch (_: Exception) {
+                error.value = "Could not save strategic mission changes."
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -44,6 +141,7 @@ internal fun DecisionSupportScreen(
     planning: PlanningViewModel,
     accountability: AccountabilityViewModel,
     activity: ActivityViewModel,
+    strategic: StrategicMissionViewModel? = null,
     now: Instant,
     zone: ZoneId,
     layout: AdaptiveLayout,
@@ -56,6 +154,10 @@ internal fun DecisionSupportScreen(
     val commitments by accountability.commitments.collectAsStateWithLifecycle()
     val busy by accountability.busy.collectAsStateWithLifecycle()
     val activityBusy by activity.busy.collectAsStateWithLifecycle()
+    val objectives = strategic?.objectives?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val missions = strategic?.missions?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val strategicBusy = strategic?.busy?.collectAsStateWithLifecycle()?.value ?: false
+    val strategicError = strategic?.error?.collectAsStateWithLifecycle()?.value
 
     var metadata by remember { mutableStateOf<Map<String, TaskPlanning>>(emptyMap()) }
     LaunchedEffect(tasks) {
@@ -69,6 +171,9 @@ internal fun DecisionSupportScreen(
     }
 
     val today = now.atZone(zone).toLocalDate()
+    val yesterday = today.minusDays(1)
+    val todayMission = missions.firstOrNull { it.localDate == today }
+    val yesterdayMission = missions.firstOrNull { it.localDate == yesterday }
     val acceptedRev = revisions.firstOrNull { it.date == today.toString() && it.state == "Accepted" }
     val proposedRev = revisions.firstOrNull { it.date == today.toString() && it.state == "Proposed" }
     val acceptedPlan = remember(acceptedRev) { acceptedRev?.plan() }
@@ -99,7 +204,11 @@ internal fun DecisionSupportScreen(
     }
 
     var selectedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
-    var sessionMissionDraft by rememberSaveable { mutableStateOf("") }
+    var missionDraft by rememberSaveable(today.toString()) { mutableStateOf("") }
+    var criterionDraft by rememberSaveable(today.toString()) { mutableStateOf("") }
+    var linkedObjectiveId by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
+    var showObjectives by rememberSaveable { mutableStateOf(false) }
+    var newObjectiveLabel by rememberSaveable { mutableStateOf("") }
     var showExcluded by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(onBack = close)
@@ -115,16 +224,230 @@ internal fun DecisionSupportScreen(
         }
         Heading("Decision options")
         Text(
-            "Owner-invoked decision support (v${snapshot.version}). Viewing or selecting options here never creates commitments, changes plans, or stops active timers.",
+            "Owner-invoked decision support (v${snapshot.version}). Viewing options, typing a draft, or saving a daily mission never creates a commitment, changes plans, or stops active timers.",
             style = MaterialTheme.typography.bodySmall,
         )
         if (simplifyPrivacy) {
             Card(Modifier.fillMaxWidth()) {
                 Text(
-                    "Privacy mode active: task titles, reasons, and objective labels are redacted.",
+                    "Privacy mode active: missions, objectives, task titles, and reasons are redacted.",
                     Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+        }
+        strategicError?.let { msg ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(msg, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { strategic?.dismissError() }) { Text("Dismiss") }
+                }
+            }
+        }
+
+        // Durable Daily Mission Card (Schema 9)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeading("Daily mission ($today)")
+                if (todayMission != null) {
+                    val health = resolveMissionLinks(todayMission, objectives, tasks)
+                    Text(
+                        "Saved daily mission · ${todayMission.status.name} (rev ${todayMission.revision} · ${todayMission.zoneId})",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Text(
+                        if (simplifyPrivacy) "Private daily mission" else todayMission.intention,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    todayMission.completionCriterion?.let { crit ->
+                        Text(
+                            if (simplifyPrivacy) "Completion criterion hidden in privacy mode" else "Criterion: $crit",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (!simplifyPrivacy) {
+                        health.objective?.let { obj ->
+                            Text("Objective: ${obj.label} (${obj.status.name})", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (health.objectiveMissing) {
+                            WarningNotice("Linked objective was deleted. Review or detach this link.")
+                        } else if (health.objectiveInactive) {
+                            WarningNotice("Linked objective is ${health.objective?.status?.name?.lowercase()}.")
+                        }
+                        health.task?.let { linked ->
+                            Text("Linked task: ${linked.details.title} (${linked.status.name})", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (health.taskMissing) {
+                            WarningNotice("Linked task was deleted. Review or detach this link.")
+                        } else if (health.taskUnavailable) {
+                            WarningNotice("Linked task is ${health.task?.status?.name?.lowercase()}.")
+                        }
+                    } else if (health.hasWarning) {
+                        WarningNotice("One or more linked items need review.")
+                    }
+                    if (strategic != null) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (todayMission.status != DailyMissionStatus.Deferred) {
+                                TextButton(
+                                    enabled = !strategicBusy,
+                                    onClick = { strategic.setMissionStatus(todayMission, DailyMissionStatus.Deferred) },
+                                ) { Text("Defer mission") }
+                            }
+                            if (todayMission.status != DailyMissionStatus.Cleared) {
+                                TextButton(
+                                    enabled = !strategicBusy,
+                                    onClick = { strategic.setMissionStatus(todayMission, DailyMissionStatus.Cleared) },
+                                ) { Text("Clear mission") }
+                            }
+                            if (health.objectiveMissing || health.taskMissing) {
+                                TextButton(
+                                    enabled = !strategicBusy,
+                                    onClick = {
+                                        strategic.detachUnavailableLinks(
+                                            todayMission,
+                                            detachObjective = health.objectiveMissing,
+                                            detachTask = health.taskMissing,
+                                        )
+                                    },
+                                ) { Text("Detach unavailable link") }
+                            }
+                            TextButton(
+                                enabled = !strategicBusy,
+                                onClick = { strategic.deleteMission(todayMission.id) },
+                            ) { Text("Delete mission") }
+                        }
+                    }
+                } else {
+                    Text(
+                        "No daily mission saved for $today. Choose one only if useful; a mission is not an obligation or timer.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                if (yesterdayMission != null) {
+                    Text(
+                        if (simplifyPrivacy) "Yesterday ($yesterday): private mission recorded (not carried over)"
+                        else "Yesterday ($yesterday, not carried over): ${yesterdayMission.intention} (${yesterdayMission.status.name})",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                if (!simplifyPrivacy && strategic != null) {
+                    OutlinedTextField(
+                        value = missionDraft,
+                        onValueChange = { missionDraft = it },
+                        label = { Text("Mission intention (unsaved draft)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = criterionDraft,
+                        onValueChange = { criterionDraft = it },
+                        label = { Text("Optional completion criterion") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    val activeObjectives = objectives.filter { it.status == ObjectiveStatus.Active }
+                    if (activeObjectives.isNotEmpty()) {
+                        val currentObjLabel = activeObjectives.firstOrNull { it.id == linkedObjectiveId }?.label
+                            ?: "No linked objective"
+                        Options(
+                            "Link objective: $currentObjLabel",
+                            listOf<StrategicObjective?>(null) + activeObjectives,
+                            { it?.label ?: "No linked objective" },
+                            { linkedObjectiveId = it?.id },
+                        )
+                    }
+                    if (missionDraft.isNotBlank()) {
+                        Text("Unsaved draft — tap Save daily mission to persist.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !strategicBusy && missionDraft.isNotBlank(),
+                            onClick = {
+                                strategic.saveMission(
+                                    date = today,
+                                    zone = zone,
+                                    intention = missionDraft,
+                                    completionCriterion = criterionDraft.takeIf { it.isNotBlank() },
+                                    objectiveId = linkedObjectiveId,
+                                    taskId = selectedTaskId,
+                                    expectedRevision = todayMission?.revision,
+                                )
+                                missionDraft = ""
+                                criterionDraft = ""
+                            },
+                        ) { Text(if (todayMission == null) "Save daily mission" else "Replace daily mission") }
+                        if (missionDraft.isNotBlank() || criterionDraft.isNotBlank()) {
+                            TextButton(onClick = { missionDraft = ""; criterionDraft = "" }) { Text("Discard draft") }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Optional Strategic Objectives management (Schema 9)
+        if (strategic != null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showObjectives = !showObjectives }) {
+                        Text(
+                            if (showObjectives) "Hide strategic objectives (${objectives.size})"
+                            else "Strategic objectives (${objectives.size})",
+                        )
+                    }
+                    if (showObjectives) {
+                        if (simplifyPrivacy) {
+                            Text("${objectives.size} objective(s) stored; labels hidden in privacy mode.")
+                        } else {
+                            OutlinedTextField(
+                                value = newObjectiveLabel,
+                                onValueChange = { newObjectiveLabel = it },
+                                label = { Text("New strategic objective (optional)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Button(
+                                enabled = !strategicBusy && newObjectiveLabel.isNotBlank(),
+                                onClick = {
+                                    strategic.createObjective(newObjectiveLabel)
+                                    newObjectiveLabel = ""
+                                },
+                            ) { Text("Add objective") }
+                            objectives.forEach { obj ->
+                                OutlinedCard(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("${obj.label} · ${obj.status.name} (rev ${obj.revision})")
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (obj.status != ObjectiveStatus.Active) {
+                                                TextButton(
+                                                    enabled = !strategicBusy,
+                                                    onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Active) },
+                                                ) { Text("Activate") }
+                                            }
+                                            if (obj.status != ObjectiveStatus.Deferred) {
+                                                TextButton(
+                                                    enabled = !strategicBusy,
+                                                    onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Deferred) },
+                                                ) { Text("Defer") }
+                                            }
+                                            if (obj.status != ObjectiveStatus.Archived) {
+                                                TextButton(
+                                                    enabled = !strategicBusy,
+                                                    onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Archived) },
+                                                ) { Text("Archive") }
+                                            }
+                                            TextButton(
+                                                enabled = !strategicBusy,
+                                                onClick = { strategic.deleteObjective(obj.id) },
+                                            ) { Text("Delete") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -155,26 +478,6 @@ internal fun DecisionSupportScreen(
                         "${endorsed.source}: $label" + if (endorsed.stale) " (stale)" else "",
                     )
                 } ?: Text("No owner-endorsed daily commitment or accepted plan is active.")
-            }
-        }
-
-        // Honest session-only mission draft (when independent mission persistence is not in schema 8)
-        if (!simplifyPrivacy) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SectionHeading("Daily mission draft (session only)")
-                    Text(
-                        "Optional scratchpad for today's focus. This draft is kept in memory for this session only and is not saved to Room; use Propose commitment below to persist an owner-endorsed decision.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = sessionMissionDraft,
-                        onValueChange = { sessionMissionDraft = it },
-                        label = { Text("What matters most today? (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
             }
         }
 
