@@ -43,6 +43,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -55,8 +56,9 @@ internal class StrategicMissionViewModel(
         .catch { error.value = "Could not load strategic objectives." }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val missions = repository.missions
-        .catch { error.value = "Could not load daily missions." }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .map<List<DailyMission>, List<DailyMission>?> { it }
+        .catch { error.value = "Could not load daily missions."; emit(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun dismissError() {
         error.value = null
@@ -145,8 +147,9 @@ internal class OperationalViewModel(
         .catch { error.value = "Could not load recurrence rules." }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val occurrences = repository.occurrences
-        .catch { error.value = "Could not load recurrence occurrences." }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .map<List<RecurrenceOccurrence>, List<RecurrenceOccurrence>?> { it }
+        .catch { error.value = "Could not load recurrence occurrences."; emit(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val activityContexts = repository.activityContexts
         .catch { error.value = "Could not load activity contexts." }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -231,6 +234,8 @@ internal fun DecisionSupportScreen(
     layout: AdaptiveLayout,
     simplifyPrivacy: Boolean,
     close: () -> Unit,
+    decisionInputsReady: Boolean = true,
+    openMaintenance: Boolean = false,
 ) {
     val settings by planning.settings.collectAsStateWithLifecycle()
     val revisions by planning.revisions.collectAsStateWithLifecycle()
@@ -240,7 +245,8 @@ internal fun DecisionSupportScreen(
     val activityBusy by activity.busy.collectAsStateWithLifecycle()
     val reading by activity.reading.collectAsStateWithLifecycle()
     val objectives = strategic?.objectives?.collectAsStateWithLifecycle()?.value ?: emptyList()
-    val missions = strategic?.missions?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val observedMissions = strategic?.missions?.collectAsStateWithLifecycle()?.value
+    val missions = observedMissions.orEmpty()
     val strategicBusy = strategic?.busy?.collectAsStateWithLifecycle()?.value ?: false
     val strategicError = strategic?.error?.collectAsStateWithLifecycle()?.value
     val savedSpecs = operational?.specs?.collectAsStateWithLifecycle()?.value ?: emptyList()
@@ -250,22 +256,14 @@ internal fun DecisionSupportScreen(
     val opBusy = operational?.busy?.collectAsStateWithLifecycle()?.value ?: false
     val opError = operational?.error?.collectAsStateWithLifecycle()?.value
 
-    var metadata by remember { mutableStateOf<Map<String, TaskPlanning>>(emptyMap()) }
-    LaunchedEffect(tasks) {
-        val loaded = mutableMapOf<String, TaskPlanning>()
-        for (task in tasks) {
-            if (task.isActive) {
-                planning.readTaskPlanning(task.id)?.let { loaded[task.id] = it }
-            }
-        }
-        metadata = loaded
-    }
+    val decisionMetadata by planning.decisionMetadata.collectAsStateWithLifecycle()
+    val metadata = decisionMetadata.orEmpty()
 
     val today = now.atZone(zone).toLocalDate()
     val yesterday = today.minusDays(1)
     val todayMission = missions.firstOrNull { it.localDate == today }
     val yesterdayMission = missions.firstOrNull { it.localDate == yesterday }
-    val acceptedRev = revisions.firstOrNull { it.date == today.toString() && it.state == "Accepted" }
+    val acceptedRev = acceptedPlanForHome(revisions, today)
     val proposedRev = revisions.firstOrNull { it.date == today.toString() && it.state == "Proposed" }
     val acceptedPlan = remember(acceptedRev) { acceptedRev?.plan() }
     val proposedPlan = remember(proposedRev) { proposedRev?.plan() }
@@ -287,7 +285,8 @@ internal fun DecisionSupportScreen(
             active = active,
             acceptedPlanTitle = acceptedPlan?.next?.title,
             acceptedPlanTaskId = acceptedPlan?.next?.taskId,
-            acceptedPlanStale = acceptedRev?.id in staleIds,
+            acceptedPlanStale = isStaleAcceptedPlan(acceptedRev, today, today.atStartOfDay(zone).toInstant()) ||
+                staleIds?.contains(acceptedRev?.id) == true,
             proposedPlanTitle = proposedPlan?.next?.title,
             endorsedCommitment = endorsedCommitment,
             proposedCommitment = proposedCommitment,
@@ -299,7 +298,7 @@ internal fun DecisionSupportScreen(
     var criterionDraft by rememberSaveable(today.toString()) { mutableStateOf("") }
     var linkedObjectiveId by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
     var showObjectives by rememberSaveable { mutableStateOf(false) }
-    var showActionMaintenance by rememberSaveable { mutableStateOf(false) }
+    var showActionMaintenance by rememberSaveable(openMaintenance) { mutableStateOf(openMaintenance) }
     var nextActionDraft by rememberSaveable(selectedTaskId ?: "none") { mutableStateOf("") }
     var executionCriterionDraft by rememberSaveable(selectedTaskId ?: "none") { mutableStateOf("") }
     var previewCategory by rememberSaveable { mutableStateOf(FunctionalCategory.Unknown.name) }
@@ -335,7 +334,7 @@ internal fun DecisionSupportScreen(
         strategicError?.let { msg ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(msg, color = MaterialTheme.colorScheme.error)
+                    Text(privateLabel(simplifyPrivacy, msg, "Mission operation unavailable."), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { strategic?.dismissError() }) { Text("Dismiss") }
                 }
             }
@@ -415,7 +414,8 @@ internal fun DecisionSupportScreen(
                     }
                 } else {
                     Text(
-                        "No daily mission saved for $today. Choose one only if useful; a mission is not an obligation or timer.",
+                        if (observedMissions == null) "Mission status unavailable or still loading."
+                        else "No daily mission saved for $today. Choose one only if useful; a mission is not an obligation or timer.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -428,7 +428,8 @@ internal fun DecisionSupportScreen(
                     )
                 }
 
-                if (!simplifyPrivacy && strategic != null) {
+                if (simplifyPrivacy && strategic != null) PrivateEditorNotice()
+                if (!simplifyPrivacy && strategic != null && observedMissions != null) {
                     OutlinedTextField(
                         value = missionDraft,
                         onValueChange = { missionDraft = it },
@@ -551,7 +552,8 @@ internal fun DecisionSupportScreen(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionHeading("Current situation")
-                Text("Available working time: ${snapshot.availableMinutes} min")
+                Text(if (settings == null || !decisionInputsReady) "Available work time unknown"
+                    else "Available working time: ${snapshot.availableMinutes} min")
                 Text(
                     "Reported capacity: " + (snapshot.knownCapacity?.let { "$it/10" } ?: "Unknown (not reported)"),
                 )
@@ -577,8 +579,10 @@ internal fun DecisionSupportScreen(
             }
         }
 
+        val optionsReady = decisionMetadata != null && settings != null && !snapshot.paused &&
+            !snapshot.insideProtectedPeriod && decisionInputsReady
         // Competing deadlines / greedy counterexample honesty
-        snapshot.competingDeadlineWarning?.let { warning ->
+        snapshot.competingDeadlineWarning?.takeIf { optionsReady }?.let { warning ->
             Card(Modifier.fillMaxWidth()) {
                 Text(
                     if (simplifyPrivacy) {
@@ -593,12 +597,17 @@ internal fun DecisionSupportScreen(
         }
 
         // Neutral empty / protected guidance
-        snapshot.neutralGuidance?.let { guidance ->
+        when {
+            snapshot.paused -> Text("Planning assistance is paused. Manual actions remain available.")
+            snapshot.insideProtectedPeriod -> Text("Protected rest or commitment is active.")
+            !optionsReady -> Text("Decision inputs unavailable or still loading.")
+        }
+        snapshot.neutralGuidance?.takeIf { optionsReady }?.let { guidance ->
             EmptyState("No guaranteed feasible option right now", guidance)
         }
 
         // 0 to 3 feasible alternatives
-        if (snapshot.options.isNotEmpty()) {
+        if (optionsReady && snapshot.options.isNotEmpty()) {
             SectionHeading("Feasible options (${snapshot.options.size} of up to 3) · ${DecisionRole.Suggestion.label}")
             val renderCard: @Composable (DecisionCandidate) -> Unit = { option ->
                 val isSelected = selectedTaskId == option.taskId
@@ -665,7 +674,7 @@ internal fun DecisionSupportScreen(
         }
 
         // Conditional clarification options (unknown duration / fit)
-        if (snapshot.conditionalOptions.isNotEmpty()) {
+        if (optionsReady && snapshot.conditionalOptions.isNotEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionHeading("Needs clarification (not guaranteed feasible)")
@@ -680,7 +689,7 @@ internal fun DecisionSupportScreen(
         }
 
         // Excluded / blocked task explanations
-        if (snapshot.excludedTasks.isNotEmpty()) {
+        if (optionsReady && snapshot.excludedTasks.isNotEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = { showExcluded = !showExcluded }) {
@@ -861,9 +870,10 @@ internal fun DecisionSupportScreen(
 
                     // D2: Durable recurrence rules & occurrences (Room schema 10)
                     SectionHeading("Maintenance & recurring responsibilities (${savedRules.size})")
-                    opError?.let { WarningNotice(it) }
+                    opError?.let { WarningNotice(privateLabel(simplifyPrivacy, it, "Maintenance operation unavailable.")) }
                     var newRuleLabel by rememberSaveable { mutableStateOf("") }
                     var newRuleDays by rememberSaveable { mutableStateOf("7") }
+                    if (operational != null && simplifyPrivacy) PrivateEditorNotice()
                     if (operational != null && !simplifyPrivacy) {
                         OutlinedTextField(
                             value = newRuleLabel,

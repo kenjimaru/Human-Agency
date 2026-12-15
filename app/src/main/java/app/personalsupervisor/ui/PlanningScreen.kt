@@ -36,6 +36,7 @@ private fun TimelineSection(
     activity: ActivityViewModel,
     tasks: List<Task>,
     zone: ZoneId,
+    simplifyPrivacy: Boolean,
 ) {
     var dateText by rememberSaveable { mutableStateOf(LocalDate.now(zone).toString()) }
     val date = remember(dateText) {
@@ -58,7 +59,7 @@ private fun TimelineSection(
         buildDailyTimeline(date, zone, revision, rangeRecords, tasks, reading)
     }
     val qualifiedTimeline = timeline.copy(
-        stale = timeline.stale || revision?.id?.let(staleIds::contains) == true,
+        stale = timeline.stale || staleIds?.contains(revision?.id) == true,
     )
 
     Heading("Integrated daily timeline")
@@ -72,7 +73,7 @@ private fun TimelineSection(
         dateText = it
         dateError = runCatching { LocalDate.parse(it) }.exceptionOrNull()?.message
     }, "Date · YYYY-MM-DD")
-    dateError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    dateError?.let { Text(privateLabel(simplifyPrivacy, it, "Enter a valid local date."), color = MaterialTheme.colorScheme.error) }
 
     if (dayRevisions.isNotEmpty()) {
         Options(
@@ -104,7 +105,7 @@ private fun TimelineSection(
             val remaining = active.details.plannedMinutes?.let { it * 60_000L - elapsed }
             WarningNotice(
                 "Current time ${Instant.ofEpochMilli(reading.wall).localText(zone)} · " +
-                    "${active.details.title} · elapsed ${durationText(elapsed)} · " +
+                    "${privateLabel(simplifyPrivacy, active.details.title, "Private activity")} · elapsed ${durationText(elapsed)} · " +
                     (remaining?.let {
                         if (it >= 0) "${durationText(it)} remaining"
                         else "${durationText(-it)} overtime"
@@ -122,13 +123,13 @@ private fun TimelineSection(
         val expanded = adaptiveLayout(maxWidth.value) == AdaptiveLayout.Expanded
         if (expanded) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TimelineTrack("Planned track", qualifiedTimeline.planned, zone, Modifier.weight(1f))
-                TimelineTrack("Actual track", qualifiedTimeline.actual, zone, Modifier.weight(1f))
+                TimelineTrack("Planned track", qualifiedTimeline.planned, zone, simplifyPrivacy, Modifier.weight(1f))
+                TimelineTrack("Actual track", qualifiedTimeline.actual, zone, simplifyPrivacy, Modifier.weight(1f))
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TimelineTrack("Planned track", qualifiedTimeline.planned, zone)
-                TimelineTrack("Actual track", qualifiedTimeline.actual, zone)
+                TimelineTrack("Planned track", qualifiedTimeline.planned, zone, simplifyPrivacy)
+                TimelineTrack("Actual track", qualifiedTimeline.actual, zone, simplifyPrivacy)
             }
         }
     }
@@ -164,6 +165,7 @@ private fun TimelineTrack(
     title: String,
     events: List<TimelineEvent>,
     zone: ZoneId,
+    simplifyPrivacy: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Card(modifier) {
@@ -182,17 +184,17 @@ private fun TimelineTrack(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(event.start.localText(zone), style = MaterialTheme.typography.labelLarge)
-                        Text(event.title, style = MaterialTheme.typography.titleSmall)
-                        Text("${event.category ?: "Unclassified"} · ${event.status}")
+                        Text(privateLabel(simplifyPrivacy, event.title, "Private entry"), style = MaterialTheme.typography.titleSmall)
+                        Text("${privateLabel(simplifyPrivacy, event.category ?: "Unclassified", "Private category")} · ${event.status}")
                         Text(
                             "${durationText(event.end.toEpochMilli() - event.start.toEpochMilli())}",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        event.taskTitle?.let { Text("Task: $it") }
+                        event.taskTitle?.let { Text("Task: ${privateLabel(simplifyPrivacy, it, "Private task")}") }
                         event.method?.let { Text("Recording: $it") }
                         event.confidence?.let { Text("Confidence: ${it.name}") }
                         event.evaluation?.let { Text("Evaluation: $it") }
-                        event.detail?.let { Text(it) }
+                        if (!simplifyPrivacy) event.detail?.let { Text(it) }
                     }
                 }
             }
@@ -213,9 +215,20 @@ internal class PlanningViewModel(
     val route = MutableStateFlow<String?>(null)
     val taskForm = MutableStateFlow<Pair<Task, TaskPlanning>?>(null)
     val selection = MutableStateFlow<String?>(null)
-    val staleIds = MutableStateFlow<Set<String>>(emptySet())
-    fun qualifyStale(tasks: List<Task>, zone: ZoneId) = action {
-        staleIds.value = repository.staleIds(zone, tasks)
+    val decisionMetadata = repository.decisionMetadata.map<Map<String, TaskPlanning>, Map<String, TaskPlanning>?> { it }
+        .catch { emit(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+    val staleIds = MutableStateFlow<Set<String>?>(null)
+    suspend fun qualifyStale(tasks: List<Task>?, zone: ZoneId) {
+        staleIds.value = null
+        if (tasks == null) return
+        try {
+            staleIds.value = repository.staleIds(zone, tasks)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Unknown freshness is rendered separately and cannot enable a saved-plan start.
+        }
     }
     val recoveryReason = MutableStateFlow<RecoveryReason?>(null)
     fun openRecovery(reason: RecoveryReason) {
@@ -324,7 +337,8 @@ internal fun PlanDashboard(vm: PlanningViewModel, date: LocalDate) {
 @Composable
 internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity: ActivityViewModel,
     tasks: List<Task>, zone: ZoneId, route: String, categories: List<String>,
-    accountability: AccountabilityViewModel) {
+    accountability: AccountabilityViewModel, simplifyPrivacy: Boolean = false,
+    tasksAvailable: Boolean = true) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val revisions by vm.revisions.collectAsStateWithLifecycle()
     val selected by vm.selection.collectAsStateWithLifecycle()
@@ -335,18 +349,30 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
     val today = LocalDate.now(zone)
     val current = revisions.firstOrNull { it.id == selected }
-        ?: revisions.firstOrNull { it.date == today.toString() && it.state in listOf("Accepted", "Proposed") }
+        ?: currentPlanRevision(revisions, today, "Accepted")
+        ?: currentPlanRevision(revisions, today, "Proposed")
     val plan = remember(current) { current?.plan() }
+    val staleIds by vm.staleIds.collectAsStateWithLifecycle()
+    val reading by activity.reading.collectAsStateWithLifecycle()
+    val now = Instant.ofEpochMilli(reading.wall)
+    val startAllowed = current?.state == "Accepted" && staleIds != null &&
+        plan?.next?.window?.let { now >= it.start && now < it.end } == true &&
+        staleIds?.contains(current.id) == false && current.date == today.toString()
     BackHandler { if (!busy) vm.route.value = when (route) { "settings" -> "plan"; "accountability-policy" -> "accountability"; else -> null } }
     Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { vm.route.value = when (route) { "settings" -> "plan"; "accountability-policy" -> "accountability"; else -> null } }) { Text("Back") }
+        if (!tasksAvailable && route !in setOf("settings", "accountability-policy")) {
+            Text("Tasks unavailable or still loading. Return or try again when tasks are available.")
+            return@Column
+        }
         when (route) {
-            "settings" -> settings?.let { PlanningPreferencesForm(it, busy, categories, vm::settings) }
-            "recovery" -> RecoveryWorkflow(modifier, vm, activity, tasks, zone)
+            "settings" -> if (simplifyPrivacy) PrivateEditorNotice()
+                else settings?.let { PlanningPreferencesForm(it, busy, categories, vm::settings) }
+            "recovery" -> RecoveryWorkflow(modifier, vm, activity, tasks, zone, simplifyPrivacy)
             "accountability", "accountability-policy" ->
-                AccountabilityContent(accountability, tasks, activity, vm, zone, route == "accountability-policy")
-            "task" -> form?.let { (task, metadata) ->
+                AccountabilityContent(accountability, tasks, activity, vm, zone, route == "accountability-policy", simplifyPrivacy)
+            "task" -> if (simplifyPrivacy) PrivateEditorNotice() else form?.let { (task, metadata) ->
                 TaskPlanningForm(task, metadata, tasks, settings?.domains.orEmpty(), busy) {
                     vm.metadata(task, it)
                 }
@@ -355,7 +381,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                 Heading("Daily plan")
                 TextButton(onClick = { vm.route.value = "settings" }) { Text("Planning preferences") }
                 TextButton(onClick = { vm.route.value = "accountability" }) { Text("Accountability commitments") }
-                TimelineSection(modifier = Modifier, vm = vm, activity = activity, tasks = tasks, zone = zone)
+                TimelineSection(modifier = Modifier, vm = vm, activity = activity, tasks = tasks, zone = zone, simplifyPrivacy = simplifyPrivacy)
                 PlanField(requestedDay, { requestedDay = it }, "Plan date · YYYY-MM-DD (blank for today)")
                 PlanField(requestedStart, { requestedStart = it }, "Start work after · HH:MM (optional)")
                 fun recalculate(task: String? = null) {
@@ -373,7 +399,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                 Button(enabled = !busy && settings != null && settings?.paused == false,
                     onClick = { recalculate() }) { Text("Recalculate plan") }
                 if (settings?.paused == true) Text("Planning is paused. Resume it in preferences.")
-                localError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                localError?.let { Text(privateLabel(simplifyPrivacy, it, "Check the plan date and time."), color = MaterialTheme.colorScheme.error) }
                 if (revisions.isNotEmpty()) Options("Plan revisions", revisions,
                     { "${it.date} · ${it.state} · ${Instant.ofEpochMilli(it.evaluated).localText(zone)}" },
                     { vm.selection.value = it.id })
@@ -382,7 +408,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                         style = MaterialTheme.typography.titleMedium)
                     StatusIndicator(
                         when (current.state) {
-                            "Accepted" -> StatusKind.Accepted
+                            "Accepted" -> if (staleIds?.contains(current.id) == true || current.date != today.toString()) StatusKind.Stale else StatusKind.Accepted
                             "Completed" -> StatusKind.Completed
                             "Stale" -> StatusKind.Stale
                             else -> StatusKind.Proposed
@@ -390,9 +416,10 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                     )
                     Text("${plan.available} min available · ${plan.recorded} min recorded · " +
                         "${plan.unrecorded} min unrecorded · ${plan.recreation} min recreation recorded")
-                    plan.categoryMinutes.forEach { (category, minutes) -> Text("$category · $minutes min recorded") }
-                    Heading(plan.next.title)
-                    Text(plan.next.reason)
+                    plan.categoryMinutes.forEach { (category, minutes) -> Text("${privateLabel(simplifyPrivacy, category, "Private category")} · $minutes min recorded") }
+                    Heading(privateLabel(simplifyPrivacy, plan.next.title, "Private plan objective"))
+                    if (!simplifyPrivacy) Text(plan.next.reason)
+                    if (current.state == "Accepted" && staleIds == null) Text("Plan freshness unknown")
                     if (plan.next.window.minutes > 0) Text(
                         "${plan.next.window.start.localText(plan.zone)} → ${plan.next.window.end.localText(plan.zone)} " +
                             "· ${plan.next.window.minutes} min")
@@ -408,7 +435,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                         } else {
                             TextButton(enabled = !busy, onClick = { vm.complete(current.id) }) { Text("Mark plan completed") }
                         }
-                        if (recommended != null && plan.next.kind == BlockKind.Work) {
+                        if (startAllowed && recommended != null && plan.next.kind == BlockKind.Work) {
                             TextButton(enabled = !busy, onClick = {
                                 vm.start(tasks, zone, recommended, plan.next.window) { minutes ->
                                     activity.start(recommended, minutes)
@@ -418,27 +445,27 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
                         }
                         val alternatives = plan.alternatives.filter { it.first != plan.next.taskId }
                             .filter { choice -> tasks.any { it.id == choice.first && it.isActive } }
-                        if (alternatives.isNotEmpty()) Options("Choose an alternative", alternatives, { it.second },
+                        if (alternatives.isNotEmpty()) Options("Choose an alternative", alternatives, { privateLabel(simplifyPrivacy, it.second, "Private alternative") },
                             { recalculate(it.first) }, enabled = !busy)
                     }
                     if (plan.uncertainty.isNotEmpty()) {
                         Text("Uncertainty", style = MaterialTheme.typography.titleMedium)
                         StatusIndicator(StatusKind.Uncertain)
-                        plan.uncertainty.forEach { WarningNotice(it) }
+                        if (!simplifyPrivacy) plan.uncertainty.forEach { WarningNotice(it) }
                     }
                     if (plan.issues.isNotEmpty()) {
                         Text("Conflicts and unscheduled work", style = MaterialTheme.typography.titleMedium)
                         StatusIndicator(StatusKind.Conflict)
-                        plan.issues.forEach { WarningNotice("${it.task} · ${it.reason}") }
+                        if (!simplifyPrivacy) plan.issues.forEach { WarningNotice("${it.task} · ${it.reason}") }
                     }
                     Text("Schedule", style = MaterialTheme.typography.titleMedium)
                     plan.blocks.forEach { block ->
                         if (block.kind in listOf(BlockKind.Sleep, BlockKind.Commitment, BlockKind.Recovery)) {
                             StatusIndicator(StatusKind.Protected)
                         }
-                        Text("${block.window.start.localText(plan.zone)} · ${block.title} · ${block.window.minutes} min")
+                        Text("${block.window.start.localText(plan.zone)} · ${privateLabel(simplifyPrivacy, block.title, block.kind.name)} · ${block.window.minutes} min")
                     }
-                    if (plan.observedActivities.isNotEmpty()) {
+                    if (!simplifyPrivacy && plan.observedActivities.isNotEmpty()) {
                         Text("Recent plan versus recorded activity", style = MaterialTheme.typography.titleMedium)
                         plan.observedActivities.forEach { Text(it) }
                     }
@@ -456,6 +483,7 @@ private fun RecoveryWorkflow(
     activity: ActivityViewModel,
     tasks: List<Task>,
     zone: ZoneId,
+    simplifyPrivacy: Boolean,
 ) {
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -508,7 +536,7 @@ private fun RecoveryWorkflow(
                     Text(option.label)
                 }
             }
-            OutlinedTextField(
+            if (!simplifyPrivacy) OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
                 label = { Text("Optional note") },
@@ -548,13 +576,13 @@ private fun RecoveryWorkflow(
                 }
             )
             Text("Recommended next action", style = MaterialTheme.typography.titleMedium)
-            Text(intervention.title, style = MaterialTheme.typography.headlineSmall)
-            Text(intervention.reason)
+            Text(privateLabel(simplifyPrivacy, intervention.title, "Private recovery option"), style = MaterialTheme.typography.headlineSmall)
+            if (!simplifyPrivacy) Text(intervention.reason)
             duration?.let { Text("Duration: $it minutes") }
-            Text("Starting instruction: ${intervention.startingInstruction}")
+            if (!simplifyPrivacy) Text("Starting instruction: ${intervention.startingInstruction}")
             intervention.deadline?.let { Text("Relevant deadline: ${it.localText(zone)}") }
-            intervention.stoppingPoint?.let { Text("Stopping point: $it") }
-            intervention.alternative?.let { Text("Alternative: $it") }
+            if (!simplifyPrivacy) intervention.stoppingPoint?.let { Text("Stopping point: $it") }
+            if (!simplifyPrivacy) intervention.alternative?.let { Text("Alternative: $it") }
 
             if (active != null) {
                 WarningNotice("A timer is already running. Stop or save it before starting another.")
@@ -602,7 +630,7 @@ private fun RecoveryWorkflow(
         if (consent) {
             if (history.isEmpty()) Text("No recorded interventions.")
             history.take(10).forEach { item ->
-                Text("${item.reason} · ${item.title} · ${item.status}")
+                Text("${item.reason} · ${privateLabel(simplifyPrivacy, item.title, "Private recovery entry")} · ${item.status}")
             }
             TextButton(onClick = vm::deleteRecoveryHistory) { Text("Delete intervention history") }
         } else {
@@ -612,11 +640,11 @@ private fun RecoveryWorkflow(
 }
 
 @Composable
-internal fun PlanningError(vm: PlanningViewModel) {
+internal fun PlanningError(vm: PlanningViewModel, simplifyPrivacy: Boolean = false) {
     val error by vm.error.collectAsStateWithLifecycle()
     error?.let { message ->
         AlertDialog(onDismissRequest = { vm.error.value = null }, title = { Text("Daily planning") },
-            text = { Text(message) }, confirmButton = {
+            text = { Text(privateLabel(simplifyPrivacy, message, "Planning operation unavailable.")) }, confirmButton = {
                 TextButton(onClick = { vm.error.value = null }) { Text("OK") }
             })
     }

@@ -52,6 +52,9 @@ internal interface PlanningDao {
     @Query("SELECT * FROM task_planning")
     suspend fun metadata(): List<TaskPlanningRow>
 
+    @Query("SELECT * FROM task_planning")
+    fun observeMetadata(): Flow<List<TaskPlanningRow>>
+
     @Upsert
     suspend fun metadata(row: TaskPlanningRow)
 
@@ -84,6 +87,9 @@ internal class PlanningRepository(
     private val dao = db.planning()
     val settings = dao.observeSettings().map { it?.payload?.let(::decodeSettings) ?: PlanningSettings() }
     val revisions = dao.revisions()
+    val decisionMetadata = dao.observeMetadata().map { rows ->
+        rows.associate { it.taskId to decodeMetadata(it.payload) }
+    }
 
     suspend fun currentSettings() = dao.settings()?.payload?.let(::decodeSettings) ?: PlanningSettings()
 

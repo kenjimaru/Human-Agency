@@ -135,6 +135,21 @@ class CommandCenterTest {
         assertEquals(30 * 60_000L, state.categoryMs["Household responsibilities"])
     }
 
+    @Test
+    fun newerProposalDoesNotReplaceAcceptedPlanAndFuturePlanIsNotTodayIntent() {
+        val today = now.atZone(zone).toLocalDate()
+        val accepted = PlanRevision("accepted", today.toString(), now.toEpochMilli(), 2, "Accepted", "{}")
+        val laterProposal = accepted.copy(id = "proposal", evaluated = accepted.evaluated + 1, state = "Proposed")
+        val future = accepted.copy(id = "future", date = today.plusDays(2).toString())
+        val revisions = listOf(future, laterProposal, accepted)
+
+        assertEquals(accepted, acceptedPlanForHome(revisions, today))
+        assertEquals(laterProposal, currentPlanRevision(revisions, today, "Proposed"))
+        assertNull(acceptedPlanForHome(listOf(future, laterProposal), today))
+        assertEquals(accepted, acceptedPlanForHome(revisions, today.plusDays(1)))
+        assertTrue(isStaleAcceptedPlan(accepted, today.plusDays(1), today.plusDays(1).atStartOfDay(zone).toInstant()))
+    }
+
     private fun task(id: String, status: TaskStatus): Task = Task(
         id,
         TaskDetails("Synthetic objective", importance = 5),

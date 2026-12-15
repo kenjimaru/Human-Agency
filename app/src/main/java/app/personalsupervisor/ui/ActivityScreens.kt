@@ -24,50 +24,12 @@ import java.time.format.DateTimeParseException
 import java.util.Locale
 
 @Composable
-internal fun ActivityDashboard(vm: ActivityViewModel, records: List<ActivityRecord>, zone: ZoneId) {
-    val now by vm.reading.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    val today = Instant.ofEpochMilli(now.wall).atZone(zone).toLocalDate()
-    val totals = remember(records, today, zone, now.wall / 60000) { records.allocation(today, zone, now.wall) }
-    val recorded = totals.values.sum()
-    val active = records.firstOrNull { it.active }
-    var confirmCancel by rememberSaveable { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Heading("Activity")
-            if (active == null) {
-                Button(enabled = !busy, onClick = { vm.start() }) { Text("Quick start") }
-            } else {
-                val (elapsed, confidence) = active.timing(now)
-                Text(active.details.title, style = MaterialTheme.typography.titleMedium)
-                Text(if (confidence == Confidence.Measured) "Elapsed ${durationText(elapsed)}"
-                    else "Uncertain elapsed time · about ${durationText(elapsed)}")
-                active.details.plannedMinutes?.let {
-                    val remaining = it * 60_000L - elapsed
-                    Text("Planned $it min · " + if (remaining >= 0) "${durationText(remaining)} remaining"
-                        else "${durationText(-remaining)} overtime")
-                }
-                Row {
-                    Button(enabled = !busy, onClick = { vm.stop(active) }) { Text("Stop and save") }
-                    TextButton(enabled = !busy, onClick = { confirmCancel = true }) { Text("Cancel timer") }
-                }
-            }
-            Text("Recorded today ${durationText(recorded)}")
-            val elapsedToday = now.wall - today.atStartOfDay(zone).toInstant().toEpochMilli()
-            Text("Unrecorded today ${durationText((elapsedToday - recorded).coerceAtLeast(0))}")
-            totals.forEach { (category, duration) -> Text("$category · ${durationText(duration)}") }
-            val recent = records.filter { !it.active }.take(3)
-            if (recent.isNotEmpty()) {
-                Text("Recent activities", style = MaterialTheme.typography.titleSmall)
-                recent.forEach { Text("${it.details.title} · ${durationText(it.actual ?: 0)}") }
-            }
-            TextButton(onClick = { vm.manual() }, enabled = !busy) { Text("Log activity") }
-            TextButton(onClick = { vm.history.value = true }) { Text("Activity history") }
-        }
-    }
-    if (confirmCancel && active != null) {
-        ConfirmActivity("Discard this timer?", "Discard timer", { confirmCancel = false }) {
-            confirmCancel = false
+internal fun TimerDiscardAction(vm: ActivityViewModel, active: ActivityRecord, busy: Boolean) {
+    var confirm by rememberSaveable(active.id) { mutableStateOf(false) }
+    TextButton(enabled = !busy, onClick = { confirm = true }) { Text("Cancel timer") }
+    if (confirm) {
+        ConfirmActivity("Discard this timer?", "Discard timer", { confirm = false }) {
+            confirm = false
             vm.cancel(active)
         }
     }
@@ -119,10 +81,14 @@ internal fun ActivityHistory(
                     selected = LocalDate.of(year, month + 1, day).toString()
                 }, date.year, date.monthValue - 1, date.dayOfMonth).show()
             }) { Text("Date $date") }
-            Options(category ?: "All categories", listOf(null) + categories, { it ?: "All categories" },
-                { category = it })
-            category?.let { current ->
-                TextButton(onClick = { rename = current; newName = current }) { Text("Rename category") }
+            if (!simplifyPrivacy) {
+                Options(category ?: "All categories", listOf(null) + categories, { it ?: "All categories" },
+                    { category = it })
+                category?.let { current ->
+                    TextButton(onClick = { rename = current; newName = current }) { Text("Rename category") }
+                }
+            } else if (category != null) {
+                TextButton(onClick = { category = null }) { Text("Clear private category filter") }
             }
             if (visible.isEmpty()) Text("No activities for this date and category.")
         }
@@ -134,8 +100,8 @@ internal fun ActivityHistory(
         items(visible, key = { it.id }) { record ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(record.details.title, style = MaterialTheme.typography.titleLarge)
-                    Text(record.details.category)
+                    Text(privateLabel(simplifyPrivacy, record.details.title, "Private activity"), style = MaterialTheme.typography.titleLarge)
+                    Text(privateLabel(simplifyPrivacy, record.details.category, "Private category"))
                     Text("${localActivityTime(record.start, zone)} → ${localActivityTime(record.end!!, zone)}")
                     Text("${durationText(record.actual ?: 0)} · ${record.method.name} · ${record.confidence.name}")
                     val portion = (minOf(record.accountedEnd() ?: record.start, dayEnd) -
@@ -144,10 +110,12 @@ internal fun ActivityHistory(
                     record.details.plannedMinutes?.let { Text("Planned $it min") }
                     Text("${record.details.intention.name} · ${ratingLabel(record.details.evaluation)}")
                     record.details.taskId?.let { id ->
-                        Text("Task · ${tasks.find { it.id == id }?.details?.title ?: "Deleted task"}")
+                        Text("Task · ${privateLabel(simplifyPrivacy, tasks.find { it.id == id }?.details?.title ?: "Deleted task", "Private task")}")
                     }
-                    record.details.description?.let { Text(it) }
-                    record.details.notes?.let { Text(it) }
+                    if (!simplifyPrivacy) {
+                        record.details.description?.let { Text(it) }
+                        record.details.notes?.let { Text(it) }
+                    }
                     Row {
                         TextButton(onClick = { vm.manual(record) }) { Text("Edit activity") }
                         TextButton(onClick = { deleteId = record.id }) { Text("Delete activity") }
@@ -164,10 +132,13 @@ internal fun ActivityHistory(
     }
     rename?.let { from ->
         AlertDialog(onDismissRequest = { rename = null }, title = { Text("Rename category") },
-            text = { OutlinedTextField(newName, { newName = it }, label = { Text("Category name") }) },
+            text = {
+                if (simplifyPrivacy) PrivateEditorNotice()
+                else OutlinedTextField(newName, { newName = it }, label = { Text("Category name") })
+            },
             dismissButton = { TextButton(onClick = { rename = null }) { Text("Cancel") } },
             confirmButton = {
-                TextButton(enabled = newName.isNotBlank(), onClick = {
+                TextButton(enabled = !simplifyPrivacy && newName.isNotBlank(), onClick = {
                     vm.rename(from, newName.trim())
                     category = null
                     rename = null
@@ -180,6 +151,7 @@ internal fun ActivityHistory(
 internal fun ActivityForm(
     modifier: Modifier, vm: ActivityViewModel, form: ActivityEditor,
     tasks: List<Task>, categories: List<String>, zone: ZoneId,
+    simplifyPrivacy: Boolean = false,
 ) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val record = form.record
@@ -214,7 +186,7 @@ internal fun ActivityForm(
         val taskName: (String?) -> String = { id ->
             if (id == null) "No associated task" else tasks.find { it.id == id }?.details?.title ?: "Deleted task"
         }
-        Options(taskName(task), taskChoices, taskName, { task = it })
+        if (!simplifyPrivacy) Options(taskName(task), taskChoices, taskName, { task = it })
         ActivityField(planned, { planned = it }, "Planned minutes")
         Options(intention.name, Intention.entries, { it.name }, { intention = it })
         if (!form.timer) {
@@ -249,12 +221,12 @@ internal fun ActivityForm(
 }
 
 @Composable
-internal fun ActivityMessages(vm: ActivityViewModel) {
+internal fun ActivityMessages(vm: ActivityViewModel, simplifyPrivacy: Boolean = false) {
     val message by vm.error.collectAsStateWithLifecycle()
     val overlap by vm.overlap.collectAsStateWithLifecycle()
     message?.let {
         AlertDialog(onDismissRequest = { vm.error.value = null }, title = { Text("Activity") },
-            text = { Text(it) },
+            text = { Text(privateLabel(simplifyPrivacy, it, "Activity operation unavailable.")) },
             confirmButton = { TextButton(onClick = { vm.error.value = null }) { Text("OK") } })
     }
     if (overlap != null) {

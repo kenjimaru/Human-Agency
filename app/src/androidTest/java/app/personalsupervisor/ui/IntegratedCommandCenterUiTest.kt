@@ -20,7 +20,7 @@ class IntegratedCommandCenterUiTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun agencyOverviewCardRedactsPrivateTextInVisualAndSemanticTrees() {
+    fun homeIntentRedactsMissionAndCriterionInVisualAndSemanticTrees() {
         val now = Instant.parse("2026-12-15T10:00:00Z")
         val utc = ZoneId.of("UTC")
         val secretMission = "Confidential medical appointment"
@@ -53,27 +53,29 @@ class IntegratedCommandCenterUiTest {
                     localDate = LocalDate.of(2026, 12, 15),
                     zoneId = "UTC",
                     intention = secretMission,
+                    completionCriterion = "P11 synthetic criterion",
                     createdAt = now,
                     updatedAt = now,
                 ),
             ),
         )
 
+        val privateMode = androidx.compose.runtime.mutableStateOf(true)
         rule.setContent {
-            IntegratedAgencyOverviewCard(
-                snapshot = snapshot,
-                simplifyPrivacy = true,
-                onDecisionOptions = {},
-                onAfterActionReview = {},
-                onRecovery = {},
-            )
+            androidx.compose.foundation.layout.Column {
+                HomeIntent(snapshot, privateMode.value, missionKnown = true, acceptedPlan = null, planFinding = null)
+            }
         }
 
-        rule.onNodeWithContentDescription("Command Center agency overview, privacy mode active").assertIsDisplayed()
         rule.onNodeWithText("Mission: Private daily mission (Selected)").assertIsDisplayed()
-        rule.onNodeWithText(secretMission, substring = true).assertDoesNotExist()
-        rule.onNodeWithText(secretTask, substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Mission & options").assertIsDisplayed()
-        rule.onNodeWithText("After-action review").assertIsDisplayed()
+        for (unmerged in listOf(false, true)) {
+            rule.onNodeWithText(secretMission, substring = true, useUnmergedTree = unmerged).assertDoesNotExist()
+            rule.onNodeWithText("P11 synthetic criterion", substring = true, useUnmergedTree = unmerged).assertDoesNotExist()
+            rule.onNodeWithText(secretTask, substring = true, useUnmergedTree = unmerged).assertDoesNotExist()
+        }
+
+        rule.runOnIdle { privateMode.value = false }
+        rule.onNodeWithText(secretMission, substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Criterion: P11 synthetic criterion").assertIsDisplayed()
     }
 }

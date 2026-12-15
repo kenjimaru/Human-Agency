@@ -26,6 +26,7 @@ class DashboardViewModel(private val repository: TaskRepository) : ViewModel() {
 
     private val currentError = MutableStateFlow<String?>(null)
     val error = currentError.asStateFlow()
+    val taskReadError = MutableStateFlow<String?>(null)
 
     private val writing = MutableStateFlow(false)
     val busy = writing.asStateFlow()
@@ -40,7 +41,10 @@ class DashboardViewModel(private val repository: TaskRepository) : ViewModel() {
     init {
         viewModelScope.launch {
             repository.observeTasks()
-                .catch { currentError.value = "Could not load tasks. Close and reopen the app to retry." }
+                .catch {
+                    taskReadError.value = "Could not load tasks. Close and reopen the app to retry."
+                    currentError.value = taskReadError.value
+                }
                 .collect { currentTasks.value = it }
         }
     }

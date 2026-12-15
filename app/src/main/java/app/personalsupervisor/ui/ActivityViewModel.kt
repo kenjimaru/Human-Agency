@@ -24,7 +24,8 @@ internal class ActivityViewModel(
     private val clock: ActivityClock,
 ) : ViewModel() {
     val error = MutableStateFlow<String?>(null)
-    val records = repository.observe().catch { error.value = "Could not load activities." }
+    val recordsReady = MutableStateFlow(false)
+    val records = repository.observe().onEach { recordsReady.value = true }.catch { recordsReady.value = false; error.value = "Could not load activities." }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val aliases = repository.categories().catch { error.value = "Could not load activity categories." }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

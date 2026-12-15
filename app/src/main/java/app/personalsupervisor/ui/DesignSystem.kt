@@ -204,3 +204,11 @@ fun WarningNotice(message: String, modifier: Modifier = Modifier) {
         }
     }
 }
+
+internal fun privateLabel(privateMode: Boolean, value: String, substitute: String): String =
+    if (privateMode) substitute else value
+
+@Composable
+internal fun PrivateEditorNotice() {
+    Text("To edit private details, turn off Privacy Mode explicitly in Settings.")
+}

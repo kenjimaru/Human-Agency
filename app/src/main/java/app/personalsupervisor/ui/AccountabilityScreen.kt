@@ -24,13 +24,7 @@ private fun Enum<*>.words() = name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
 @Composable
 internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, now: Instant,
     simplified: Boolean, dedicated: Boolean = false,
-    records: List<ActivityRecord> = emptyList(), openAnalytics: (() -> Unit)? = null, open: (() -> Unit)? = null) {
-    if (simplified) {
-        Card(Modifier.fillMaxWidth()) {
-            Text("Accountability details hidden in simplified mode", Modifier.padding(12.dp))
-        }
-        return
-    }
+    records: List<ActivityRecord> = emptyList(), openAnalytics: (() -> Unit)? = null, showAuthority: Boolean = true, open: (() -> Unit)? = null) {
     val commitments by vm.commitments.collectAsStateWithLifecycle()
     val checkpoints by vm.checkpoints.collectAsStateWithLifecycle()
     val policy by vm.policy.collectAsStateWithLifecycle()
@@ -44,9 +38,11 @@ internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, no
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Accountability", style = MaterialTheme.typography.titleMedium)
-            Text(current?.objective ?: "No current commitment")
-            current?.let { Text("${resolveCommitmentRole(it.status).label} · ${it.status.words()}") }
-            if (!dedicated) {
+            if (showAuthority) {
+                Text(current?.let { privateLabel(simplified, it.objective, "Private commitment") } ?: "No current commitment")
+                current?.let { Text("${resolveCommitmentRole(it.status).label} · ${it.status.words()}") }
+            }
+            if (!dedicated && showAuthority && !simplified) {
                 current?.successCriteria?.let { Text(it) }
                 val live = records.firstOrNull { it.active }
                 if (live != null && current != null) {
@@ -90,7 +86,7 @@ internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, no
 
 @Composable
 internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task>, activity: ActivityViewModel,
-    planning: PlanningViewModel, zone: ZoneId, policyOnly: Boolean = false) {
+    planning: PlanningViewModel, zone: ZoneId, policyOnly: Boolean = false, simplifyPrivacy: Boolean = false) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val commitments by vm.commitments.collectAsStateWithLifecycle()
     val checkpoints by vm.checkpoints.collectAsStateWithLifecycle()
@@ -135,7 +131,7 @@ internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task
     val active = related.firstOrNull { it.active }
     val recorded = remember(related) { related.allocationBetween(Long.MIN_VALUE, Long.MAX_VALUE).values.sum() }
     val recommendation = AccountabilityEvaluator.evaluate(AccountabilityEvaluationContext(current, now,
-        checks, reports, active, policy, prerequisites, available, insideProtected, revision?.id in stale, reading))
+        checks, reports, active, policy, prerequisites, available, insideProtected, revision?.id in stale.orEmpty(), reading))
     fun send(command: AccountabilityCommand, success: () -> Unit = {}) =
         vm.execute(command, zone, settings, next = {
             planning.route.value = "plan"
@@ -149,20 +145,20 @@ internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task
     }
     TextButton(onClick = { planning.route.value = "accountability-policy" }) { Text("Accountability policy") }
     val activeTasks = tasks.filter { it.isActive && it.status != TaskStatus.Deferred }
-    if (activeTasks.isNotEmpty()) Options("Propose commitment", activeTasks, { it.details.title }, { chosen ->
+    if (activeTasks.isNotEmpty()) Options("Propose commitment", activeTasks, { privateLabel(simplifyPrivacy, it.details.title, "Private task") }, { chosen ->
         val block = acceptedPlan?.blockFor(chosen.id)
         vm.propose(chosen, acceptedPlan?.takeIf { block != null }, block)
     }, enabled = !busy)
     SectionHeading("Commitments")
     if (commitments.isNotEmpty()) Options("Inspect commitments", commitments,
-        { "${it.objective} · ${it.status.words()}" }, { vm.selection.value = it.id })
+        { "${privateLabel(simplifyPrivacy, it.objective, "Private commitment")} · ${it.status.words()}" }, { vm.selection.value = it.id })
     if (current == null) Text("No commitments yet.")
     if (current != null) {
-        Text(current.objective, style = MaterialTheme.typography.titleLarge)
+        Text(privateLabel(simplifyPrivacy, current.objective, "Private commitment"), style = MaterialTheme.typography.titleLarge)
         Text("${resolveCommitmentRole(current.status).label} · ${current.status.words()}")
         Text("Assignment source · ${current.origin.words()} (${resolveCommitmentProvenance(current.origin).label})")
-        current.successCriteria?.let { Text("Success criteria · $it") }
-        task?.let { Text("Task · ${it.details.title}") }
+        if (!simplifyPrivacy) current.successCriteria?.let { Text("Success criteria · $it") }
+        task?.let { Text("Task · ${privateLabel(simplifyPrivacy, it.details.title, "Private task")}") }
         val start = current.acceptedStart ?: current.proposedStart
         Text("Start · " + (start?.localText(zone) ?: "When ready after acceptance"))
         current.expectedDurationMinutes?.let { Text("Expected duration · $it min") }
@@ -171,7 +167,7 @@ internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task
         revision?.blockFor(current.taskId.orEmpty())?.let { block ->
             var reasoning by rememberSaveable(current.id) { mutableStateOf(false) }
             TextButton(onClick = { reasoning = !reasoning }) { Text("Planner reasoning") }
-            if (reasoning) Text(block.reason)
+            if (reasoning) Text(privateLabel(simplifyPrivacy, block.reason, "Private planner reasoning"))
             val chosenStart = current.acceptedStart ?: current.proposedStart
             if (current.status.executing() && (chosenStart != block.window.start ||
                 current.targetCompletion != block.window.end ||
@@ -242,10 +238,16 @@ internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task
             }
         }
         if (reports.isNotEmpty()) Heading("Progress history")
-        reports.filter { it.commitmentId == current.id }.forEach { ReportSummary(it, zone) }
+        reports.filter { it.commitmentId == current.id }.forEach { ReportSummary(it, zone, simplifyPrivacy) }
     }
     if (commitments.isNotEmpty()) TextButton(onClick = { vm.dialog.value = "delete" }) { Text("Delete accountability history") }
 
+    if (simplifyPrivacy && dialog in setOf("terms", "report", "obstacle")) {
+        AlertDialog(onDismissRequest = vm::closeDialog, title = { Text("Private editor") },
+            text = { PrivateEditorNotice() },
+            confirmButton = { TextButton(onClick = vm::closeDialog) { Text("Back") } })
+        return
+    }
     when (dialog) {
         "delete" -> AlertDialog(onDismissRequest = { vm.closeDialog() },
             title = { Text("Delete accountability history?") },
@@ -268,16 +270,16 @@ internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task
         }
         "checkpoint" -> if (current != null && checkpoint != null) {
             DialogForm("Checkpoint details", { vm.closeDialog() }, confirm = null) {
-                Text(current.objective)
+                Text(privateLabel(simplifyPrivacy, current.objective, "Private commitment"))
                 Text(checkpoint.purpose.words())
                 Text(checkpoint.scheduled.localText(zone))
                 Text("${checkpoint.derivedStatus(now).words()} · ${checkpoint.responseWindowMinutes} min response window")
                 if (recorded > 0) Text("Recorded task activity · ${durationText(recorded)}")
                 reports.firstOrNull { it.commitmentId == current.id && it.checkpointId == checkpoint.id }
-                    ?.let { ReportSummary(it, zone) }
+                    ?.let { ReportSummary(it, zone, simplifyPrivacy) }
                     ?: reports.firstOrNull { it.commitmentId == current.id }?.let {
                         Text("Previous report")
-                        ReportSummary(it, zone)
+                        ReportSummary(it, zone, simplifyPrivacy)
                     }
                 if (current.status.executing() && checkpoint.derivedStatus(now).open()) {
                     Button(enabled = !busy, onClick = { vm.dialog.value = "report" }) { Text("Respond now") }
@@ -301,22 +303,22 @@ internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task
 }
 
 @Composable
-internal fun AccountabilityError(vm: AccountabilityViewModel) {
+internal fun AccountabilityError(vm: AccountabilityViewModel, simplifyPrivacy: Boolean = false) {
     val error by vm.error.collectAsStateWithLifecycle()
     error?.let { message ->
         AlertDialog(onDismissRequest = { vm.error.value = null }, title = { Text("Accountability") },
-            text = { Text(message) }, confirmButton = { TextButton(onClick = { vm.error.value = null }) { Text("OK") } })
+            text = { Text(privateLabel(simplifyPrivacy, message, "Accountability operation unavailable.")) }, confirmButton = { TextButton(onClick = { vm.error.value = null }) { Text("OK") } })
     }
 }
 
 @Composable
-private fun ReportSummary(report: ProgressReport, zone: ZoneId) {
+private fun ReportSummary(report: ProgressReport, zone: ZoneId, simplifyPrivacy: Boolean) {
     Text("${report.executionStatus.words()} · ${report.timestamp.localText(zone)}")
     report.progressPercent?.let { Text("Reported progress · $it%") }
     report.remainingMinutes?.let { Text("Remaining · $it min") }
     report.obstacle?.let { Text("Obstacle · ${it.words()}") }
     report.revisedCompletion?.let { Text("Revised estimate · ${it.localText(zone)}") }
-    report.note?.let { Text(it) }
+    if (!simplifyPrivacy) report.note?.let { Text(it) }
 }
 
 internal enum class ReportChoice(val label: String, val status: ProgressExecutionStatus) {

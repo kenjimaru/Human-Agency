@@ -1,7 +1,6 @@
 package app.personalsupervisor.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -30,8 +28,6 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,24 +38,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Color
 import app.personalsupervisor.data.DataExportResult
 import kotlinx.coroutines.launch
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.personalsupervisor.R
 import app.personalsupervisor.domain.Task
 import app.personalsupervisor.domain.ActivityRecord
 import app.personalsupervisor.domain.allocationBetween
 import app.personalsupervisor.domain.defaultCategories
 import app.personalsupervisor.domain.TaskSort
 import app.personalsupervisor.domain.TaskStatus
-import app.personalsupervisor.domain.TaskSummary
 import app.personalsupervisor.domain.forDisplay
-import app.personalsupervisor.domain.summarize
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -80,6 +70,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     operational: OperationalViewModel? = null) {
     val planningRoute by planning.route.collectAsStateWithLifecycle()
     val records by activity.records.collectAsStateWithLifecycle()
+    val activityReady by activity.recordsReady.collectAsStateWithLifecycle()
     val aliases by activity.aliases.collectAsStateWithLifecycle()
     val activityEditor by activity.editor.collectAsStateWithLifecycle()
     val activityHistory by activity.history.collectAsStateWithLifecycle()
@@ -88,18 +79,32 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val taskReadError by viewModel.taskReadError.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
     val revisionsForStale by planning.revisions.collectAsStateWithLifecycle()
-    val staleTasks = tasks
-    androidx.compose.runtime.LaunchedEffect(staleTasks, revisionsForStale) {
-        if (staleTasks != null) planning.qualifyStale(staleTasks, zone)
+    val planningSettings by planning.settings.collectAsStateWithLifecycle()
+    val decisionMetadata by planning.decisionMetadata.collectAsStateWithLifecycle()
+    val today = now.atZone(zone).toLocalDate()
+    androidx.compose.runtime.LaunchedEffect(tasks, revisionsForStale, planningSettings, decisionMetadata, records, today, zone) {
+        planning.qualifyStale(tasks, zone)
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var privateMode by rememberSaveable { mutableStateOf(readDashboardPreferences(context).simplifyPrivacy) }
     val themeMode = rememberThemeMode()
     var dedicatedMode by rememberSaveable { mutableStateOf(false) }
     var destination by rememberSaveable { mutableStateOf(AppDestination.CommandCenter) }
+    var reviewOrigin by rememberSaveable { mutableStateOf<String?>(null) }
+    var reviewFromDedicated by rememberSaveable { mutableStateOf(false) }
+    fun openReview(origin: String?) {
+        reviewOrigin = origin
+        reviewFromDedicated = dedicatedMode
+        dedicatedMode = false
+        planning.route.value = "after-action-review"
+    }
+
     fun navigate(next: AppDestination) {
         accountability.closeDialog()
         destination = next
@@ -147,14 +152,29 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                 Box(hostModifier, contentAlignment = Alignment.TopCenter) {
                     val loaded = tasks
                     val editing = editor
+                    val preferences = readDashboardPreferences(context).copy(simplifyPrivacy = privateMode)
+                    val home: @Composable (Boolean) -> Unit = { dedicated ->
+                        AdaptiveCommandCenter(content, layout, loaded.orEmpty(), records, now, zone, busy,
+                            viewModel, activity, planning, accountability, supervision,
+                            strategic = strategic, operational = operational,
+                            onDedicatedChange = { dedicatedMode = it }, preferences = preferences,
+                            tasksLoading = loaded == null && taskReadError == null,
+                            tasksError = taskReadError,
+                            activityReady = activityReady, onAfterActionReview = { openReview(null) },
+                            dedicated = dedicated)
+                    }
+                    val currentActivityEditor = activityEditor
                     when {
-                        dedicatedMode -> DedicatedDashboard(
-                            loaded.orEmpty(), records, activity, planning, accountability, supervision, zone,
-                            readDashboardPreferences(androidx.compose.ui.platform.LocalContext.current),
-                            onExit = { dedicatedMode = false },
-                        )
-                        activityEditor != null -> ActivityForm(content, activity, checkNotNull(activityEditor),
-                            loaded.orEmpty(), categories, zone)
+                        currentActivityEditor != null -> {
+                            if (privateMode && (currentActivityEditor.record != null || currentActivityEditor.task != null)) {
+                                PrivateEditorRoute(content) { activity.editor.value = null }
+                            } else {
+                                ActivityForm(content, activity, currentActivityEditor,
+                                    if (privateMode) emptyList() else loaded.orEmpty(),
+                                    if (privateMode) defaultCategories else categories, zone,
+                                    simplifyPrivacy = privateMode)
+                            }
+                        }
                         activityHistory -> {
                             val commitments by accountability.commitments.collectAsStateWithLifecycle()
                             ActivityHistory(
@@ -165,9 +185,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 categories,
                                 zone,
                                 commitments = commitments,
-                                simplifyPrivacy = readDashboardPreferences(
-                                    androidx.compose.ui.platform.LocalContext.current,
-                                ).simplifyPrivacy,
+                                simplifyPrivacy = privateMode,
                                 layout = layout,
                             )
                         }
@@ -175,8 +193,8 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             close = { planning.route.value = null },
                             editPolicy = { planning.route.value = "accountability-policy" })
                         planningRoute == "analytics" -> AnalyticsScreen(content, analytics, layout, zone,
-                            readDashboardPreferences(androidx.compose.ui.platform.LocalContext.current).simplifyPrivacy,
-                            onAfterActionReview = { planning.route.value = "after-action-review" },
+                            privateMode,
+                            onAfterActionReview = { openReview("analytics") },
                             close = { planning.route.value = null })
                         planningRoute == "after-action-review" -> AfterActionReviewScreen(
                             modifier = content,
@@ -188,18 +206,19 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             operational = operational,
                             now = now,
                             zone = zone,
-                            simplifyPrivacy = readDashboardPreferences(
-                                androidx.compose.ui.platform.LocalContext.current,
-                            ).simplifyPrivacy,
+                            simplifyPrivacy = privateMode,
                             onOpenPlan = {
                                 planning.route.value = null
                                 navigate(AppDestination.DailyPlan)
                             },
                             onOpenDecisionOptions = { planning.route.value = "decision-support" },
                             onOpenPolicy = { planning.route.value = "accountability-policy" },
-                            close = { planning.route.value = "analytics" },
+                            close = {
+                                planning.route.value = reviewOrigin
+                                dedicatedMode = reviewFromDedicated
+                            },
                         )
-                        planningRoute == "decision-support" -> DecisionSupportScreen(
+                        planningRoute in setOf("decision-support", "maintenance") -> DecisionSupportScreen(
                             modifier = content,
                             tasks = loaded.orEmpty(),
                             records = records,
@@ -211,40 +230,43 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             now = now,
                             zone = zone,
                             layout = layout,
-                            simplifyPrivacy = readDashboardPreferences(
-                                androidx.compose.ui.platform.LocalContext.current,
-                            ).simplifyPrivacy,
+                            simplifyPrivacy = privateMode,
                             close = { planning.route.value = null },
+                            decisionInputsReady = loaded != null && taskReadError == null && activityReady,
+                            openMaintenance = planningRoute == "maintenance",
                         )
                         planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
-                            zone, checkNotNull(planningRoute), categories, accountability)
+                            zone, checkNotNull(planningRoute), categories, accountability, privateMode,
+                            tasksAvailable = loaded != null && taskReadError == null)
                         editing != null && loaded != null -> {
                             BackHandler { if (!busy) viewModel.closeEditor() }
                             val task = loaded.firstOrNull { it.id == editing }
-                            if (editing.isEmpty() || task != null) {
+                            if (privateMode && task != null) {
+                                PrivateEditorRoute(content, viewModel::closeEditor)
+                            } else if (editing.isEmpty() || task != null) {
                                 TaskEditor(content, task, zone, busy, viewModel::closeEditor, viewModel::save)
                             } else {
                                 TextButton(onClick = viewModel::closeEditor) { Text("Task unavailable. Return to dashboard") }
                             }
                         }
-                        loaded == null -> Text(
-                            if (error == null) "Loading tasks…" else "Tasks unavailable",
-                            modifier = Modifier.padding(24.dp),
-                        )
                         destination == AppDestination.DailyPlan ->
                             PlanningContent(content, planning, activity, loaded.orEmpty(), zone, "plan", categories,
-                                accountability)
-                        destination == AppDestination.Tasks ->
-                            TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning)
+                                accountability, privateMode, tasksAvailable = loaded != null && taskReadError == null)
+                        destination == AppDestination.Tasks -> if (loaded == null) {
+                            Text(if (error == null) "Loading tasks…" else "Tasks unavailable")
+                        } else {
+                            TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
+                        }
                         destination == AppDestination.Settings ->
                             SettingsContent(content, themeMode,
                                 onAccountability = { planning.route.value = "accountability-policy" },
                                 onNotifications = { planning.route.value = "notification-settings" },
-                                onAnalytics = { planning.route.value = "analytics" })
-                        else -> AdaptiveCommandCenter(content, layout, loaded, records, now, zone, busy,
-                            viewModel, activity, planning, accountability, supervision,
-                            strategic = strategic, operational = operational,
-                            onDedicatedChange = { dedicatedMode = it })
+                                onAnalytics = { planning.route.value = "analytics" },
+                                onPrivacyChange = { privateMode = it })
+                        dedicatedMode -> DedicatedDashboard(preferences, onExit = { dedicatedMode = false }) {
+                            home(true)
+                        }
+                        else -> home(false)
                     }
                 }
             }
@@ -269,14 +291,14 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                 }
             }
         }
-        ActivityMessages(activity)
-        PlanningError(planning)
-        if (!dedicatedMode) AccountabilityError(accountability)
+        ActivityMessages(activity, privateMode)
+        PlanningError(planning, privateMode)
+        if (!dedicatedMode) AccountabilityError(accountability, privateMode)
         error?.let { message ->
             AlertDialog(
                 onDismissRequest = viewModel::dismissError,
                 title = { Text("Task storage") },
-                text = { Text(message) },
+                text = { Text(privateLabel(privateMode, message, "Task operation unavailable.")) },
                 confirmButton = { TextButton(onClick = viewModel::dismissError) { Text("OK") } },
             )
         }
@@ -284,69 +306,11 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
 }
 
 @Composable
-private fun Dashboard(
-    modifier: Modifier,
-    tasks: List<Task>,
-    now: Instant,
-    zone: ZoneId,
-    busy: Boolean,
-    viewModel: DashboardViewModel,
-    activity: ActivityViewModel,
-    records: List<ActivityRecord>,
-    planning: PlanningViewModel,
-) {
-    var filter by rememberSaveable { mutableStateOf<TaskStatus?>(null) }
-    var sort by rememberSaveable { mutableStateOf(TaskSort.Deadline) }
-    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    val visible = tasks.forDisplay(filter, sort)
-    val summary = tasks.summarize(now, zone)
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.labelLarge)
-                Heading("Dashboard")
-                Button(onClick = { viewModel.openEditor() }, enabled = !busy) { Text("New task") }
-            }
-        }
-        item { PlanDashboard(planning, now.atZone(zone).toLocalDate()) }
-        item { ActivityDashboard(activity, records, zone) }
-        item { Summary(summary, zone) }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Heading("Tasks")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Options(filter?.label ?: "All statuses", listOf(null) + TaskStatus.entries,
-                        { it?.label ?: "All statuses" }, { filter = it }, Modifier.weight(1f))
-                    Options("Sort by ${sort.label}", TaskSort.entries, { it.label },
-                        { sort = it }, Modifier.weight(1f))
-                }
-            }
-        }
-        if (visible.isEmpty()) {
-            item { Text(if (tasks.isEmpty()) "No tasks yet. Create a task to get started."
-                else "No tasks match this status.") }
-        }
-        items(visible, key = { it.id }) { task ->
-            val worked = records.filter { it.details.taskId == task.id }
-                .allocationBetween(Long.MIN_VALUE, Long.MAX_VALUE).values.sum()
-            TaskCard(task, now, zone, busy, viewModel, { deleteId = task.id },
-                { activity.start(task) }, worked, { planning.openTask(task) })
-        }
-        item { Box(Modifier.padding(bottom = 16.dp)) }
-    }
-    tasks.firstOrNull { it.id == deleteId }?.let { task ->
-        AlertDialog(
-            onDismissRequest = { deleteId = null },
-            title = { Text("Delete task?") },
-            text = { Text("“${task.details.title}” and its history will be permanently deleted.") },
-            dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Keep task") } },
-            confirmButton = {
-                TextButton(enabled = !busy, onClick = {
-                    viewModel.delete(task.id)
-                    deleteId = null
-                }) { Text("Delete task") }
-            },
-        )
+private fun PrivateEditorRoute(modifier: Modifier, close: () -> Unit) {
+    BackHandler(onBack = close)
+    Column(modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PrivateEditorNotice()
+        TextButton(onClick = close) { Text("Back") }
     }
 }
 
@@ -361,6 +325,7 @@ private fun TaskListContent(
     activity: ActivityViewModel,
     records: List<ActivityRecord>,
     planning: PlanningViewModel,
+    simplifyPrivacy: Boolean,
 ) {
     var filter by rememberSaveable { mutableStateOf<TaskStatus?>(null) }
     var sort by rememberSaveable { mutableStateOf(TaskSort.Deadline) }
@@ -391,7 +356,7 @@ private fun TaskListContent(
             val worked = records.filter { it.details.taskId == task.id }
                 .allocationBetween(Long.MIN_VALUE, Long.MAX_VALUE).values.sum()
             TaskCard(task, now, zone, busy, viewModel, { deleteId = task.id },
-                { activity.start(task) }, worked, { planning.openTask(task) })
+                { activity.start(task) }, worked, { planning.openTask(task) }, simplifyPrivacy)
         }
         item { Box(Modifier.padding(bottom = 16.dp)) }
     }
@@ -399,7 +364,7 @@ private fun TaskListContent(
         AlertDialog(
             onDismissRequest = { deleteId = null },
             title = { Text("Delete task?") },
-            text = { Text("“${task.details.title}” and its history will be permanently deleted.") },
+            text = { Text("“${privateLabel(simplifyPrivacy, task.details.title, "Private task")}” and its history will be permanently deleted.") },
             dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Keep task") } },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = {
@@ -418,6 +383,7 @@ private fun SettingsContent(
     onAccountability: () -> Unit,
     onNotifications: () -> Unit,
     onAnalytics: () -> Unit,
+    onPrivacyChange: (Boolean) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = readDashboardPreferences(context)
@@ -474,6 +440,7 @@ private fun SettingsContent(
                 checked = privacy,
                 onCheckedChange = {
                     privacy = it
+                    onPrivacyChange(it)
                     saveDashboardPreference(context, "dashboard_privacy", it)
                 },
                 modifier = Modifier.semantics {
@@ -586,31 +553,6 @@ private fun PrimaryNavigation(
 }
 
 @Composable
-private fun Summary(summary: TaskSummary, zone: ZoneId) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeading("Task summary")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricDisplay("Pending", summary.pendingCount.toString(), Modifier.weight(1f))
-                MetricDisplay("Completed today", summary.completedToday.toString(), Modifier.weight(1f))
-            }
-            DeadlinePreview("Overdue tasks", summary.overdue, zone)
-            DeadlinePreview("Upcoming deadlines", summary.upcoming, zone)
-        }
-    }
-}
-
-@Composable
-private fun DeadlinePreview(title: String, tasks: List<Task>, zone: ZoneId) {
-    Text("$title (${tasks.size})", style = MaterialTheme.typography.titleSmall)
-    tasks.take(3).forEach { task ->
-        Text("${task.details.title} · ${task.details.deadline?.localText(zone)}",
-            style = MaterialTheme.typography.bodyMedium)
-    }
-    if (tasks.size > 3) Text("+${tasks.size - 3} more in the task list")
-}
-
-@Composable
 private fun TaskCard(
     task: Task,
     now: Instant,
@@ -621,13 +563,16 @@ private fun TaskCard(
     onStart: () -> Unit,
     worked: Long,
     onPlan: () -> Unit,
+    simplifyPrivacy: Boolean,
 ) {
     val details = task.details
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(details.title, style = MaterialTheme.typography.titleMedium)
-            details.description?.let { Text(it) }
-            details.category?.let { Text("Category: $it") }
+            Text(privateLabel(simplifyPrivacy, details.title, "Private task"), style = MaterialTheme.typography.titleMedium)
+            if (!simplifyPrivacy) {
+                details.description?.let { Text(it) }
+                details.category?.let { Text("Category: $it") }
+            }
             Text("Importance: ${details.importance}/10")
             details.estimatedMinutes?.let { Text("Estimate: $it min") }
             details.deadline?.let {

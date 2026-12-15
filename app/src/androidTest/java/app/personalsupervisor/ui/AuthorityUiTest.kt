@@ -117,10 +117,11 @@ class AuthorityUiTest {
                 day = now.atZone(zone).toLocalDate(),
             )
             planning.accept(proposed.id)
+            planning.propose(zone, liveTasks, preferred = otherTaskId, day = now.atZone(zone).toLocalDate())
             activities.start(
                 ActivityDetails(
                     title = "Replacing desk lamp bulb",
-                    category = "Maintenance",
+                    category = "P11 synthetic private category",
                     taskId = otherTaskId,
                     plannedMinutes = 15,
                     description = null,
@@ -138,6 +139,9 @@ class AuthorityUiTest {
         val accountabilityVm = AccountabilityViewModel(accountability, clock)
         val supervisionVm = SupervisionViewModel(interventions, accountability, clock)
         val layout = mutableStateOf(AdaptiveLayout.Compact)
+        val privateMode = mutableStateOf(false)
+        val dedicated = mutableStateOf(false)
+        val originalRevisions = runBlocking { planning.revisions.first() }
 
         val liveRecords = runBlocking { activities.observe().first() }
 
@@ -156,12 +160,14 @@ class AuthorityUiTest {
                     planning = planningVm,
                     accountability = accountabilityVm,
                     supervision = supervisionVm,
+                    preferences = readDashboardPreferences(context).copy(simplifyPrivacy = privateMode.value),
+                    dedicated = dedicated.value,
                 )
             }
         }
 
         ui.waitUntil(10_000) {
-            ui.onAllNodesWithText(DecisionRole.CurrentAction.label).fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithText("Owner-endorsed plan: Draft architecture notes").fetchSemanticsNodes().isNotEmpty()
         }
         ui.onNodeWithText(DecisionRole.CurrentAction.label).assertIsDisplayed()
         ui.onNodeWithText("Owner-endorsed plan: Draft architecture notes").assertExists()
@@ -173,7 +179,95 @@ class AuthorityUiTest {
         ui.onNodeWithText(DecisionRole.CurrentAction.label).assertExists()
         ui.onNodeWithText("Owner-endorsed plan: Draft architecture notes").assertExists()
         ui.onNodeWithText(ActionRelationship.UnrelatedToEndorsed.label).assertExists()
-        runBlocking { assertNotNull(db.activities().active()) }
+        ui.runOnIdle { privateMode.value = true }
+        for (width in AdaptiveLayout.entries) {
+            ui.runOnIdle { layout.value = width }
+            for (unmerged in listOf(false, true)) {
+                for (secret in listOf("Draft architecture notes", "Replacing desk lamp bulb", "P11 synthetic private category")) {
+                    ui.onNodeWithText(secret, substring = true, useUnmergedTree = unmerged).assertDoesNotExist()
+                    ui.onNodeWithContentDescription(secret, substring = true, useUnmergedTree = unmerged).assertDoesNotExist()
+                }
+            }
+            ui.onNodeWithText("Owner-endorsed plan: Private decision").assertExists()
+        }
+        ui.runOnIdle { dedicated.value = true }
+        ui.onNodeWithText("Replacing desk lamp bulb", useUnmergedTree = true).assertDoesNotExist()
+        ui.runOnIdle { privateMode.value = false; dedicated.value = false; layout.value = AdaptiveLayout.Expanded }
+        ui.onNodeWithText("Replacing desk lamp bulb").assertExists()
+        ui.onNodeWithText("Cancel timer").performClick()
+        ui.onNodeWithText("Discard this timer?").assertIsDisplayed()
+        ui.onNodeWithText("Keep").performClick()
+        runBlocking {
+            assertNotNull(db.activities().active())
+            assertEquals(originalRevisions, planning.revisions.first())
+        }
+        ui.onNodeWithText("Cancel timer").performClick()
+        ui.onNodeWithText("Discard timer").performClick()
+        ui.waitUntil(10_000) { runBlocking { db.activities().active() == null } }
+        runBlocking {
+            assertEquals(0, activities.observe().first().size)
+            assertEquals(originalRevisions, planning.revisions.first())
+        }
+    }
+
+    @Test
+    fun planAndActivityHistoryRedactLoadedSiblingContent() {
+        val taskTitle = "P11 synthetic schedule title"
+        val activityTitle = "P11 synthetic saved activity"
+        val activityCategory = "P11 synthetic saved category"
+        val activityDescription = "P11 synthetic saved description"
+        val activityNotes = "P11 synthetic saved notes"
+        val taskId = runBlocking { tasks.create(TaskDetails(taskTitle, estimatedMinutes = 30)) }
+        val taskRows = runBlocking { tasks.observeTasks().first() }
+        val (revision, activityRows) = runBlocking {
+            val revision = planning.propose(zone, taskRows, preferred = taskId, day = now.atZone(zone).toLocalDate())
+            activities.start(
+                ActivityDetails(activityTitle, activityCategory, taskId, null, activityDescription,
+                    Intention.Planned, null, activityNotes),
+                requestedId = UUID.randomUUID().toString(),
+            )
+            activities.stop(checkNotNull(db.activities().active()).id, false)
+            revision to activities.observe().first()
+        }
+        val activityVm = ActivityViewModel(activities, ActivityClock { Reading(now.toEpochMilli(), 10_000L, 1) })
+        val planVm = PlanningViewModel(planning, RecoveryHistoryRepository(db))
+        val accountabilityVm = AccountabilityViewModel(accountability, clock)
+        val privateMode = mutableStateOf(false)
+        val history = mutableStateOf(false)
+        planVm.selection.value = revision.id
+        ui.setContent {
+            SupervisorTheme(ThemeMode.Light) {
+                if (history.value) {
+                    ActivityHistory(Modifier.fillMaxSize(), activityVm, activityRows, taskRows,
+                        listOf(activityCategory), zone, simplifyPrivacy = privateMode.value)
+                } else {
+                    PlanningContent(Modifier.fillMaxSize(), planVm, activityVm, taskRows, zone,
+                        "plan", emptyList(), accountabilityVm, simplifyPrivacy = privateMode.value)
+                }
+            }
+        }
+
+        ui.waitUntil(10_000) {
+            ui.onAllNodesWithText(taskTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.runOnIdle { privateMode.value = true }
+        for (unmerged in listOf(false, true)) {
+            ui.onNodeWithText(taskTitle, substring = true, useUnmergedTree = unmerged).assertDoesNotExist()
+        }
+        ui.onNodeWithText("Private plan objective").assertExists()
+
+        ui.runOnIdle { history.value = true }
+        ui.onNodeWithText("Private activity").assertExists()
+        val secrets = listOf(taskTitle, activityTitle, activityCategory, activityDescription, activityNotes)
+        for (unmerged in listOf(false, true)) {
+            for (secret in secrets) {
+                ui.onNodeWithText(secret, substring = true, useUnmergedTree = unmerged).assertDoesNotExist()
+                ui.onNodeWithContentDescription(secret, substring = true, useUnmergedTree = unmerged).assertDoesNotExist()
+            }
+        }
+        ui.runOnIdle { privateMode.value = false }
+        ui.onNodeWithText(activityTitle).assertExists()
+        ui.onNodeWithText(activityNotes).assertExists()
     }
 
     @Test

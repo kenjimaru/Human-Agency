@@ -4,6 +4,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -74,6 +77,22 @@ class NavigationUiTest {
         composeRule.onNodeWithText("Immediate recovery").assertIsDisplayed()
         composeRule.onNodeWithText("Directionless").performClick()
         composeRule.onNodeWithText("Recommended next action").assertIsDisplayed()
+    }
+
+    @Test
+    fun reviewSkipAndSystemBackReturnToTheirOrigins() {
+        val review = "After-action review"
+        val home = composeRule.onNodeWithTag("command-center")
+        home.performScrollToNode(hasText(review))
+        composeRule.onNodeWithText(review).performClick()
+        composeRule.onNodeWithText("Skip review").performClick()
+        home.assertExists()
+
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithText("Accountability analytics").performScrollTo().performClick()
+        composeRule.onNodeWithText(review).performClick()
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithText("Accountability analytics").assertIsDisplayed()
     }
 
     @Test
