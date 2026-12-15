@@ -308,3 +308,13 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | OPPO Reno2 F (LineageOS) | **BLOCKED / UNAVAILABLE:** Not attached over ADB during this session. |
 | Galaxy A33 5G | Out of scope; untouched. |
 | AOSP API 31 / API 36 emulators | Not run (physical-first policy; prior API 31/36 coverage remains historical only). |
+
+
+## Order 008F.1 (Unlocked physical QUAL qualification on Acer & OPPO)
+
+| Environment | Result |
+| --- | --- |
+| Acer Iconia P10-11 (`EvolutionX-15.0-20250330--10.3.1-Vanilla-Unofficial`, Android 15 / API 35, `1200x2000` @ `240dpi`) | Unlocked (`isKeyguardShowing=false`). Initial UI run caught a real duplicate `Owner-endorsed plan` label in Expanded layout (`AuthorityUiTest#activeTimerAndEndorsedPlanAreBothSurfacedInCompactAndExpandedLayouts`), resolved by removing the redundant line from `IntegratedAgencyOverviewCard`. Final QUAL results: **`data` 81 discovered (78 passed, 3 opt-in skipped, 0 failed, `73.193s`) + `ui` 22 discovered (19 passed, 3 opt-in skipped, 0 failed, `43.293s`) = 103 discovered (97 passed, 6 opt-in skipped, 0 failed)**. Live QUAL `am force-stop` + cold Activity relaunch: `Status: ok`, `2491 ms` / `2504 ms`; battery `100%`, temp `20.6°C`. Live `app.personalsupervisor` (`appId=10595`, `ceDataInode=2338861`) verified 100% untouched before & after. |
+| OPPO Reno2 F (`LineageOS 23.2-20261016-GAPPS-EXT4-GSI`, Android 16 / API 36, `BP4A.251205.006`, `1080x2340` @ `480dpi`) | Unlocked (`isKeyguardShowing=false`). Installed isolated `app.personalsupervisor.qual` (`appId=10243`, `ceDataInode=2277389`). **`data` QUAL suite: 81 discovered — 78 passed, 3 opt-in skipped, 0 failed (`84.204s`)**. Live QUAL `am force-stop` + cold Activity relaunch: `Status: ok`, `2994 ms` / `2903 ms` / `2100 ms`; battery `100%`, temp `24.1°C`. **`ui` QUAL suite (22 discovered): BLOCKED by Espresso harness incompatibility** (`NoSuchMethodException: android.hardware.input.InputManager.getInstance []` in `Espresso.onIdle` on LineageOS API 36 GSI despite `espresso-core:3.6.1`; not an app fault, not counted as a pass). Live `app.personalsupervisor` (`appId=10238`, `ceDataInode=2269420`) verified 100% untouched before & after. |
+| Galaxy A33 5G | Out of scope; untouched. |
+| AOSP API 31 / API 36 emulators | Not run (physical-first policy; prior API 31/36 coverage remains historical only). |

@@ -217,3 +217,10 @@ Added schema 7 intervention storage and transactional lifecycle updates. See doc
 - Added pure-Kotlin `domain/IntegratedCommandCenter.kt` (`deriveIntegratedCommandCenterSnapshot`) consolidating all six Directive §7 questions from existing projections without duplicating timers, lifecycles, or persistence under Room schema 10.
 - Wired `IntegratedAgencyOverviewCard` into `AdaptiveCommandCenter.kt` & `SupervisorApp.kt` across Compact, Medium, and Expanded layouts with direct owner-invoked navigation (`"Mission & options"`, `"After-action review"`, `"Recovery"`), full visual & semantic privacy redaction, and zero hidden writes.
 - Added `IntegratedCommandCenterTest` (+3 JVM) and `IntegratedCommandCenterUiTest` (Compose); verified 143 JVM tests, 0 lint errors (debug & qual), all 4 APKs, and full 81-test `app.personalsupervisor.data` QUAL suite on physical Acer Iconia P10-11 (`78/81`, live `app.personalsupervisor` untouched). Interactive unlocked Acer UI/SAF/relaunch and OPPO Reno2 F remain explicitly blocked before pilot readiness.
+
+
+## Order 008F.1 — Integrated physical qualification closure
+
+- Removed redundant `Owner-endorsed plan` line from `IntegratedAgencyOverviewCard` (`AdaptiveCommandCenter.kt`) after unlocked physical Acer UI testing caught duplicate labels in Expanded layout (`AuthorityUiTest`).
+- Completed unlocked physical QUAL qualification on **Acer Iconia P10-11 (Evolution X API 35)**: **97 passed, 6 opt-in skipped, 0 failed** (`78/81` data + `19/22` UI) + live QUAL cold relaunch (`2491–2504 ms`, `20.6°C`).
+- Completed physical QUAL data & live launch qualification on **OPPO Reno2 F (LineageOS 23.2 / Android 16 / API 36)**: `78/81` data (`0` failures, `84.204s`) + live QUAL cold relaunch (`2100–2994 ms`, `24.1°C`); OPPO Compose UI suite (`22` cases) blocked by Espresso `InputManager.getInstance()` harness incompatibility on LineageOS API 36 GSI. Live `app.personalsupervisor` remained 100% untouched on both devices.

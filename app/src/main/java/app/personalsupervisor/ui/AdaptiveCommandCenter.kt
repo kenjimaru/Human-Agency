@@ -94,14 +94,6 @@ internal fun IntegratedAgencyOverviewCard(
                     Text("State unavailable: ${ds.message}", style = MaterialTheme.typography.bodySmall)
                 CommandCenterDataState.Ready -> {
                     Text("Mission: $missionLabel", style = MaterialTheme.typography.bodyMedium)
-                    snapshot.whatMatters.endorsedDecisionTitle?.let { title ->
-                        val endorsedText = if (simplifyPrivacy) "Private owner-endorsed plan" else title
-                        Text(
-                            "${snapshot.whatMatters.endorsedDecisionSource ?: DecisionRole.OwnerEndorsed.label}: $endorsedText" +
-                                if (snapshot.whatMatters.endorsedDecisionStale) " (stale)" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
                     Text(
                         "${DecisionRole.Suggestion.label}: $nextLabel" +
                             if (snapshot.whatNext.feasibleOptions.size > 1) " (+${snapshot.whatNext.feasibleOptions.size - 1} more)" else "",

@@ -605,3 +605,17 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
   - `app-qual.apk`: `31,015,577` B, SHA-256 `66F7024E6B8C6D56BE0E46833EAB3995941A90A02E3D073D6BAA0208B93969E6`.
   - `app-qual-androidTest.apk`: `3,899,530` B, SHA-256 `ADB9A7C869D57F976C3E7C55D68EA2D25680167E5553EF944EEC7EEA016CEE59`.
 - Physical QUAL verification on Acer Iconia P10-11 (Evolution X 15.0 / API 35): full `app.personalsupervisor.data` **81 discovered — 78 passed, 3 opt-in skipped, 0 failed**; live `app.personalsupervisor` untouched; interactive UI tests not repeated behind locked keyguard; OPPO Reno2 F not attached.
+
+
+## Order 008F.1
+
+- Starting CP-008F candidate: `2596d5b6b25b5fe6f647072c6769a5782fad9506`.
+- Unlocked physical Acer UI run caught a real duplicate `Owner-endorsed plan` label in Expanded layout (`AuthorityUiTest#activeTimerAndEndorsedPlanAreBothSurfacedInCompactAndExpandedLayouts`); removed the redundant line from `IntegratedAgencyOverviewCard` in `ui/AdaptiveCommandCenter.kt`.
+- Rebuilt & verified offline (`:app:testDebugUnitTest :app:assembleDebug :app:assembleQual :app:lintDebug :app:lintQual --offline`): JVM **143/143 passed**, lint debug **0 errors / 12 warnings**, lint qual **0 errors / 8 warnings**, Room schema 10 & 5 permissions unchanged.
+  - `app-debug.apk`: `33,438,489` B, SHA-256 `F8C1761F83CB971D638B2593916E1AA3A3529D0E24333EC356AC080ABF728EE5`.
+  - `app-debug-androidTest.apk`: `3,593,166` B, SHA-256 `B5FBFE401C348521A56AEADB0D36F4AE6D0F25654EB44D4B0A8E02EA10AAE10F`.
+  - `app-qual.apk`: `31,014,493` B, SHA-256 `E6D607AA1BF24A0E04D42CCF758E18294891DE3EE43733E5A5DCDB309A094CDA`.
+  - `app-qual-androidTest.apk`: `3,899,530` B, SHA-256 `ADB9A7C869D57F976C3E7C55D68EA2D25680167E5553EF944EEC7EEA016CEE59`.
+- Unlocked physical qualification results:
+  - **Acer Iconia P10-11 (Evolution X 15.0 / API 35):** `data` **78/81** (+3 skips, `73.193s`) + `ui` **19/22** (+3 skips, **0 failures**, `43.293s`); live QUAL cold relaunch `2491 ms` / `2504 ms`, temp `20.6°C`; live `app.personalsupervisor` untouched.
+  - **OPPO Reno2 F (LineageOS 23.2 / API 36):** `data` **78/81** (+3 skips, **0 failures**, `84.204s`); live QUAL cold relaunch `2994 ms` / `2903 ms` / `2100 ms`, temp `24.1°C`; `ui` (22 cases) blocked by Espresso `InputManager.getInstance()` reflection incompatibility on LineageOS API 36 GSI; live `app.personalsupervisor` untouched.
