@@ -50,12 +50,17 @@ internal fun supervisionNotificationTag(interventionId: String): String {
 }
 
 /**
- * Process-wide lock serializing shared notification-budget checks and claim reservations
- * across ReminderCoordinator and SupervisionCoordinator without holding a lock across OS IPC.
- * Lock order: coordinator.lock -> NotificationDeliveryLock.mutex -> Room transaction.
+ * Process-wide locks serializing live supervisory notification delivery and shared notification-budget
+ * checks across ReminderCoordinator and SupervisionCoordinator without holding any SQLite transaction
+ * across supervisory OS IPC.
+ * Strict acyclic lock order:
+ *   coordinator.lock -> NotificationDeliveryLock.liveDeliveryMutex -> NotificationDeliveryLock.mutex -> Room transaction.
  */
 internal object NotificationDeliveryLock {
+    val liveDeliveryMutex = Mutex()
     val mutex = Mutex()
+    @Volatile
+    var liveSupervisionPostAt: Instant? = null
 }
 
 internal class SupervisionCoordinator(
@@ -194,29 +199,38 @@ internal class SupervisionCoordinator(
             if (!withinFrequencyLimits(now, options.limits, freshPolicy)) continue
 
             val urgency = interventionUrgency(type)
-            val claimToken = NotificationDeliveryLock.mutex.withLock {
-                if (delivery.isActive(tag)) {
-                    repository.recordNotificationPosted(candidate.id, now)
+            val postedId = NotificationDeliveryLock.liveDeliveryMutex.withLock {
+                val claimToken = NotificationDeliveryLock.mutex.withLock {
+                    if (repository.isNotified(candidate.id) || delivery.isActive(tag)) {
+                        repository.recordNotificationPosted(candidate.id, now)
+                        return@withLock null
+                    }
+                    if (delivery.restriction(channel) != null || !withinFrequencyLimits(now, options.limits, freshPolicy)) {
+                        return@withLock null
+                    }
+                    repository.tryClaimNotificationDelivery(candidate.id, now)?.also {
+                        NotificationDeliveryLock.liveSupervisionPostAt = now
+                    }
+                } ?: return@withLock null
+                if (!repository.holdsNotificationClaim(candidate.id, claimToken)) {
+                    NotificationDeliveryLock.liveSupervisionPostAt = null
                     return@withLock null
                 }
-                if (delivery.restriction(channel) != null || !withinFrequencyLimits(now, options.limits, freshPolicy)) {
+                try {
+                    delivery.post(tag, candidate.id, type, urgency, expires)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    NotificationDeliveryLock.liveSupervisionPostAt = null
+                    throw cancelled
+                } catch (_: Exception) {
+                    NotificationDeliveryLock.liveSupervisionPostAt = null
+                    repository.releaseNotificationDeliveryClaim(candidate.id, claimToken)
                     return@withLock null
                 }
-                repository.tryClaimNotificationDelivery(candidate.id, now)
-            } ?: continue
-            if (!repository.holdsNotificationClaim(candidate.id, claimToken)) {
-                continue
+                val finalized = repository.completeNotificationDelivery(candidate.id, claimToken, now)
+                NotificationDeliveryLock.liveSupervisionPostAt = null
+                if (finalized) candidate.id else null
             }
-            try {
-                delivery.post(tag, candidate.id, type, urgency, expires)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                repository.releaseNotificationDeliveryClaim(candidate.id, claimToken)
-                return null
-            }
-            val finalized = repository.completeNotificationDelivery(candidate.id, claimToken, now)
-            return if (finalized) candidate.id else null
+            if (postedId != null) return postedId
         }
         return null
     }
@@ -231,7 +245,8 @@ internal class SupervisionCoordinator(
         val lastSupervision = repository.lastNotificationTime()
         if (lastSupervision != null && lastSupervision.isAfter(now.minusSeconds(unsolicitedIntervalSeconds))) return false
         val supervisionPosts = repository.recentNotificationTimes(now.minusSeconds(lookbackSeconds)) +
-            repository.activeClaimTimes(now)
+            repository.activeClaimTimes(now) +
+            listOfNotNull(NotificationDeliveryLock.liveSupervisionPostAt)
         val reminderPosts = db.reminders().current(now.minusSeconds(lookbackSeconds).toEpochMilli())
             .mapNotNull { it.posted?.let(Instant::ofEpochMilli) }
         val allRecent = (reminderPosts + supervisionPosts + listOfNotNull(lastSupervision)).distinct()

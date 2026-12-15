@@ -195,7 +195,8 @@ internal class ReminderCoordinator(
                 parent?.state() == DeliveryState.Posted
             val supervisionPosts = (
                 db.interventions().recentNotificationTimes(now.minusSeconds(lookbackSeconds).toEpochMilli()) +
-                    db.interventions().activeClaimTimes(now.toEpochMilli() - SUPERVISION_CLAIM_TTL_MILLIS)
+                    db.interventions().activeClaimTimes(now.toEpochMilli() - SUPERVISION_CLAIM_TTL_MILLIS) +
+                    listOfNotNull(NotificationDeliveryLock.liveSupervisionPostAt?.toEpochMilli())
                 ).map { "supervision" to Instant.ofEpochMilli(it) }
             val reason = reminderRestriction(slot, now, clock, zone(), planning.settings.first(), policy,
                 options.enabled && slot.channel in options.channels && restrictions == null && followUpAllowed,

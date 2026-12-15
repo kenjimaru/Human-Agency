@@ -1058,6 +1058,74 @@ class ProactiveSupervisionIntegrationTest {
         }
     }
 
+    @Test
+    fun p3_suspendedLiveClaimantBeyondLeaseTtlDoesNotDoublePostOrBypassSharedBudget() = runBlocking {
+        val (name, db) = openDb()
+        val dbSecondHandle = Room.databaseBuilder(context, TaskDatabase::class.java, name).build()
+        try {
+            val clock = AdjustableClock(startInstant)
+            val enteredPost = CompletableDeferred<Unit>()
+            val allowFinishPost = CompletableDeferred<Unit>()
+            val delivery = FakeSupervisionDelivery().apply {
+                onPostEnter = {
+                    if (enteredPost.complete(Unit)) {
+                        runBlocking { allowFinishPost.await() }
+                    }
+                }
+            }
+            val oneSlotPrefs = MutableStateFlow(
+                ReminderPreferences(
+                    enabled = true,
+                    limits = ReminderLimits(followUps = 0, gapMinutes = 15, hourly = 1),
+                ),
+            )
+            PlanningRepository(db, clock).save(daytimeSettings)
+            AccountabilityRepository(db, clock).savePolicy(structuredPolicy)
+            RoomTaskRepository(db, clock).create(TaskDetails("Synthetic live-lease task", estimatedMinutes = 30))
+
+            val coordA = SupervisionCoordinator(
+                db = db,
+                repository = InterventionRepository(db, clock),
+                preferences = oneSlotPrefs,
+                queue = FakeSupervisionQueue(),
+                delivery = delivery,
+                clock = clock,
+                zone = { utc },
+            )
+            val coordB = SupervisionCoordinator(
+                db = dbSecondHandle,
+                repository = InterventionRepository(dbSecondHandle, clock),
+                preferences = oneSlotPrefs,
+                queue = FakeSupervisionQueue(),
+                delivery = delivery,
+                clock = clock,
+                zone = { utc },
+            )
+
+            // Start coordA; it claims and suspends inside delivery.post(...).
+            val jobA = async(Dispatchers.IO) { coordA.evaluateAndNotify() }
+            enteredPost.await()
+
+            // Advance injected clock PAST the 60-second DB claim TTL while coordA is still live in delivery.post.
+            clock.value = startInstant.plusMillis(SUPERVISION_CLAIM_TTL_MILLIS + 5_000L)
+
+            // Launch coordB concurrently while coordA is suspended past TTL.
+            val jobB = async(Dispatchers.IO) { coordB.evaluateAndNotify() }
+            // Release coordA; liveDeliveryMutex ensures coordB waits and sees finalized notification.
+            allowFinishPost.complete(Unit)
+
+            val resA = jobA.await()
+            val resB = jobB.await()
+            assertEquals(1, delivery.posts.size)
+            assertNotNull(resA.notifiedId)
+            assertNull(resB.notifiedId)
+            assertNull(NotificationDeliveryLock.liveSupervisionPostAt)
+        } finally {
+            dbSecondHandle.close()
+            closeDb(name, db)
+        }
+    }
+
     private class AdjustableClock(var value: Instant) : Clock() {
         override fun instant(): Instant = value
         override fun getZone(): ZoneId = ZoneOffset.UTC
