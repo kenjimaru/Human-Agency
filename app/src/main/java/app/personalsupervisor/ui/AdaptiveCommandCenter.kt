@@ -223,7 +223,7 @@ internal fun AdaptiveCommandCenter(
         }
     } else {
         Row(modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            LazyColumn(Modifier.weight(1.15f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(Modifier.weight(1.15f).fillMaxHeight().testTag("command-center"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { execution() } }
                 item { choices() }
             }
