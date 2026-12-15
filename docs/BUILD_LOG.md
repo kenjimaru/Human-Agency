@@ -629,3 +629,11 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
   - Combined: **103 discovered — 97 passed, 6 opt-in skipped, 0 failed**.
   - Awake cold launch `1139 ms`, warm re-delivery `10 ms`, charging battery `43% → 52%`, temp `35.2°C → 40.0°C`; `app.personalsupervisor` absent/untouched (`app.personalsupervisor.qual` `appId=10185`, `ceDataInode=1876198`).
 - **Nokia 6.1 Plus** deferred to later session per owner instruction (`"nokia later"`). **Acer Iconia P10-11** retains ratified CP-008F `97/103` automated evidence (`app.personalsupervisor` untouched). **OPPO Reno2 F** reassigned to entertainment/experimental hardware.
+
+
+## Order 008G — G0/T02 Sony Xperia XZ3 Manual Readiness & Pilot Handoff (Docs-Only)
+
+- Executed G0/T02 manual readiness walkthrough on awake, unlocked **Sony Xperia XZ3 SOV39** (`app.personalsupervisor.qual`, `appId=10185`, `AC powered: true`, `100%`, `28.2°C`; `app.personalsupervisor` absent):
+  - Verified manual timer start without mission (`G0 synthetic timer`), daily mission save (`G0 synthetic mission`), and **`am force-stop app.personalsupervisor.qual` + cold relaunch** (`663 ms`) preserving live active timer (`Measured`) and saved mission in the UI.
+  - Verified `Stop and save`, `After-action review` (`Weekly review` → `Skip review`), live Privacy Mode toggle (`Mission: Private daily mission (Selected)`), Settings FR-10 SAF export (`Exported 2275 bytes (UTF-8 JSON, schema 10).`) & SAF cancel (`Export cancelled. No file was written.`), and in-app deletion of all synthetic test records.
+  - Authored `docs/OWNER_OPERATING_GUIDE.md` covering normal use, manual FR-10 JSON export for AI-assisted analysis, and the voluntary G1 behavioral pilot handoff.

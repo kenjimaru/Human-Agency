@@ -144,3 +144,8 @@ Authored `docs/INTEGRATED_COMMAND_CENTER_CONTRACT.md`, implemented pure `domain/
 ## Order 008G — Device Amendment 01
 
 Completed full automated QUAL qualification (`97 passed, 6 opt-in skipped, 0 failed` across `data` 78/81 + `ui` 19/22 + awake cold launch `1139 ms`) on primary permanent pocket device **Sony Xperia XZ3 SOV39** (LineageOS 22.2 / Android 15 / API 35) using ratified CP-008F (`0eccb651`) with zero code changes. **Nokia 6.1 Plus** (LineageOS 21 / API 34) deferred per owner (`"nokia later"`). **Acer Iconia P10-11** retains ratified `97/103` automated evidence. **OPPO Reno2 F** reassigned to entertainment/experimental. Manual G0 SAF/state-continuity/dedicated-keep-awake checks remain open prior to any voluntary real-data pilot.
+
+
+## Order 008G — Sony Xperia XZ3 G0/T02 Manual Readiness & Pilot Handoff
+
+Completed G0/T02 synthetic manual readiness walkthrough on **Sony Xperia XZ3 SOV39** (`app.personalsupervisor.qual`, `app.personalsupervisor` absent): verified manual timer + mission save, `am force-stop` + relaunch state continuity (`663 ms`, `Timing confidence: Measured`), `After-action review` + `Skip review`, live Privacy Mode redaction, Settings FR-10 SAF export (`2275 bytes`) + cancel, and synthetic record cleanup. Authored `docs/OWNER_OPERATING_GUIDE.md` for normal use, manual JSON export for AI-assisted analysis, and voluntary G1 pilot handoff. Nokia 6.1 Plus remains deferred; real-data collection has **not** started.

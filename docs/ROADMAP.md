@@ -90,3 +90,8 @@ Order 008F consolidates Orders 008A–008E into one shared six-question `Integra
 ## Order 008G — Device Amendment 01
 
 Primary permanent pocket device **Sony Xperia XZ3 SOV39** (LineageOS 22.2 / API 35) passed full automated QUAL qualification (**`97/103`**, `0` failures) on ratified CP-008F (`0eccb651`), matching **Acer Iconia P10-11** (`97/103`). **OPPO Reno2 F** is reassigned to experimental/entertainment hardware. **Nokia 6.1 Plus** (LineageOS 21 / API 34) qualification and manual G0 SAF/state-continuity checks remain open before voluntary real-data field evaluation (008G).
+
+
+## Order 008G — Ready for Voluntary Pocket Pilot (Sony Xperia XZ3)
+
+**Sony Xperia XZ3 SOV39** (`app.personalsupervisor.qual`, Room schema 10) completed G0/T02 manual readiness (force-stop/relaunch continuity, FR-10 SAF export/cancel, live privacy redaction, review/skip, synthetic cleanup) and [Owner Operating Guide](OWNER_OPERATING_GUIDE.md) is ready. Voluntary real-data pilot start remains at owner discretion; **Nokia 6.1 Plus** remains deferred until attached. Order 008H is not started.
