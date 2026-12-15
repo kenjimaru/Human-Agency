@@ -33,8 +33,10 @@ internal class RoomTaskRepository(
         it.withStatus(status, clock.instant())
     }
 
-    override suspend fun delete(id: String) {
+    override suspend fun delete(id: String) = database.withTransaction {
         check(dao.delete(id) == 1) { "Task is no longer available." }
+        database.operational().deleteSpec(id)
+        Unit
     }
 
     private suspend fun change(id: String, transform: (Task) -> Task) {

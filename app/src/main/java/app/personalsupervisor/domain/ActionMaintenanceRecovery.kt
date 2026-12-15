@@ -6,7 +6,102 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-internal const val ACTION_MAINTENANCE_CONTRACT_VERSION = 1
+internal const val ACTION_MAINTENANCE_CONTRACT_VERSION = 2
+
+internal class StaleOperationalRevisionException(message: String) : IllegalStateException(message)
+
+internal data class TaskExecutionSpec(
+    val taskId: String,
+    val nextAction: String? = null,
+    val completionCriterion: String? = null,
+    val revision: Int = 1,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
+    init {
+        require(taskId.isNotBlank()) { "Task ID must not be blank." }
+        require(nextAction == null || nextAction.length <= 240) { "Next action must be at most 240 characters." }
+        require(completionCriterion == null || completionCriterion.length <= 240) {
+            "Completion criterion must be at most 240 characters."
+        }
+        require(revision >= 1) { "Revision must be at least 1." }
+    }
+}
+
+enum class RecurrenceRuleStatus { Active, Paused, Archived }
+
+internal data class RecurrenceRule(
+    val id: String,
+    val taskId: String? = null,
+    val label: String,
+    val cadenceDays: Int,
+    val anchorDate: LocalDate,
+    val zoneId: String,
+    val status: RecurrenceRuleStatus = RecurrenceRuleStatus.Active,
+    val revision: Int = 1,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
+    init {
+        require(id.isNotBlank()) { "Rule ID must not be blank." }
+        require(label.isNotBlank()) { "Rule label must not be blank." }
+        require(label.length <= 160) { "Rule label must be at most 160 characters." }
+        require(cadenceDays in 1..3650) { "Cadence days must be between 1 and 3650." }
+        require(zoneId.isNotBlank()) { "Zone ID must not be blank." }
+        require(revision >= 1) { "Revision must be at least 1." }
+    }
+}
+
+enum class OccurrenceStatus { Open, Completed, Skipped, Deferred, Unknown }
+
+internal data class RecurrenceOccurrence(
+    val id: String,
+    val ruleId: String,
+    val scheduledLocalDate: LocalDate,
+    val zoneId: String,
+    val status: OccurrenceStatus = OccurrenceStatus.Open,
+    val outcomeNote: String? = null,
+    val linkedTaskId: String? = null,
+    val linkedActivityId: String? = null,
+    val resolvedAt: Instant? = null,
+    val revision: Int = 1,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
+    init {
+        require(id.isNotBlank()) { "Occurrence ID must not be blank." }
+        require(ruleId.isNotBlank()) { "Rule ID must not be blank." }
+        require(zoneId.isNotBlank()) { "Zone ID must not be blank." }
+        require(outcomeNote == null || outcomeNote.length <= 300) { "Outcome note must be at most 300 characters." }
+        require(revision >= 1) { "Revision must be at least 1." }
+    }
+}
+
+internal data class ActivityFunctionalContext(
+    val activityId: String,
+    val functionalCategory: FunctionalCategory = FunctionalCategory.Unknown,
+    val functionalIntent: FunctionalIntent = FunctionalIntent.Unknown,
+    val revision: Int = 1,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
+    init {
+        require(activityId.isNotBlank()) { "Activity ID must not be blank." }
+        require(revision >= 1) { "Revision must be at least 1." }
+    }
+}
+
+/**
+ * Computes the single current canonical occurrence date for an active rule on [today] without
+ * generating stacked overdue backfill. Returns null if [today] precedes the rule's anchor date.
+ */
+internal fun currentCanonicalOccurrenceDate(rule: RecurrenceRule, today: LocalDate): LocalDate? {
+    if (rule.status != RecurrenceRuleStatus.Active) return null
+    if (today.isBefore(rule.anchorDate)) return null
+    val elapsedDays = ChronoUnit.DAYS.between(rule.anchorDate, today)
+    val completedCycles = elapsedDays / rule.cadenceDays.toLong()
+    return rule.anchorDate.plusDays(completedCycles * rule.cadenceDays.toLong())
+}
 
 // --- D1: Concrete action and observable outcome ---
 

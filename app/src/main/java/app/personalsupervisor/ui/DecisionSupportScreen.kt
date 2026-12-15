@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.personalsupervisor.data.OperationalRepository
 import app.personalsupervisor.data.StrategicMissionRepository
 import app.personalsupervisor.data.plan
 import app.personalsupervisor.domain.*
@@ -132,6 +133,88 @@ internal class StrategicMissionViewModel(
     }
 }
 
+internal class OperationalViewModel(
+    private val repository: OperationalRepository,
+) : ViewModel() {
+    val busy = MutableStateFlow(false)
+    val error = MutableStateFlow<String?>(null)
+    val specs = repository.specs
+        .catch { error.value = "Could not load execution specs." }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val rules = repository.rules
+        .catch { error.value = "Could not load recurrence rules." }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val occurrences = repository.occurrences
+        .catch { error.value = "Could not load recurrence occurrences." }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val activityContexts = repository.activityContexts
+        .catch { error.value = "Could not load activity contexts." }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun dismissError() { error.value = null }
+
+    fun saveSpec(taskId: String, nextAction: String?, criterion: String?, expectedRevision: Int?) = runAction {
+        repository.saveExecutionSpec(taskId, nextAction, criterion, expectedRevision)
+    }
+
+    fun clearSpec(taskId: String) = runAction {
+        repository.clearExecutionSpec(taskId)
+    }
+
+    fun createRule(label: String, cadenceDays: Int, anchorDate: LocalDate, zone: ZoneId, taskId: String? = null) = runAction {
+        repository.createRecurrenceRule(label, cadenceDays, anchorDate, zone, taskId)
+        repository.ensureCurrentOccurrences(zone)
+    }
+
+    fun updateRuleStatus(rule: RecurrenceRule, status: RecurrenceRuleStatus) = runAction {
+        repository.updateRecurrenceRule(rule.id, rule.revision, rule.label, rule.cadenceDays, status)
+    }
+
+    fun deleteRule(id: String, deleteOccurrences: Boolean = true) = runAction {
+        repository.deleteRecurrenceRule(id, deleteOccurrences)
+    }
+
+    fun refreshOccurrences(zone: ZoneId) = runAction {
+        repository.ensureCurrentOccurrences(zone)
+    }
+
+    fun setOccurrenceStatus(occ: RecurrenceOccurrence, status: OccurrenceStatus, note: String? = null) = runAction {
+        repository.setOccurrenceStatus(occ.id, occ.revision, status, note)
+    }
+
+    fun deleteOccurrence(id: String) = runAction {
+        repository.deleteOccurrence(id)
+    }
+
+    fun saveActivityContext(activityId: String, category: FunctionalCategory, intent: FunctionalIntent, expectedRevision: Int?) = runAction {
+        repository.saveActivityContext(activityId, category, intent, expectedRevision)
+    }
+
+    fun clearActivityContext(activityId: String) = runAction {
+        repository.clearActivityContext(activityId)
+    }
+
+    private fun runAction(block: suspend () -> Unit) {
+        if (!busy.compareAndSet(false, true)) return
+        error.value = null
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (stale: StaleOperationalRevisionException) {
+                error.value = stale.message ?: "Record changed concurrently. Refresh and retry."
+            } catch (invalid: IllegalArgumentException) {
+                error.value = invalid.message ?: "Check the entered details."
+            } catch (_: Exception) {
+                error.value = "Could not save operational changes."
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DecisionSupportScreen(
@@ -142,6 +225,7 @@ internal fun DecisionSupportScreen(
     accountability: AccountabilityViewModel,
     activity: ActivityViewModel,
     strategic: StrategicMissionViewModel? = null,
+    operational: OperationalViewModel? = null,
     now: Instant,
     zone: ZoneId,
     layout: AdaptiveLayout,
@@ -159,6 +243,12 @@ internal fun DecisionSupportScreen(
     val missions = strategic?.missions?.collectAsStateWithLifecycle()?.value ?: emptyList()
     val strategicBusy = strategic?.busy?.collectAsStateWithLifecycle()?.value ?: false
     val strategicError = strategic?.error?.collectAsStateWithLifecycle()?.value
+    val savedSpecs = operational?.specs?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val savedRules = operational?.rules?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val savedOccurrences = operational?.occurrences?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val savedActivityContexts = operational?.activityContexts?.collectAsStateWithLifecycle()?.value ?: emptyList()
+    val opBusy = operational?.busy?.collectAsStateWithLifecycle()?.value ?: false
+    val opError = operational?.error?.collectAsStateWithLifecycle()?.value
 
     var metadata by remember { mutableStateOf<Map<String, TaskPlanning>>(emptyMap()) }
     LaunchedEffect(tasks) {
@@ -714,52 +804,194 @@ internal fun DecisionSupportScreen(
                             Text(line, style = MaterialTheme.typography.bodySmall)
                         }
                         if (!simplifyPrivacy) {
+                            val savedSpec = savedSpecs.firstOrNull { it.taskId == executionReview.taskId }
+                            if (savedSpec != null) {
+                                Text(
+                                    "Saved execution spec (rev ${savedSpec.revision}): " +
+                                        (savedSpec.nextAction ?: "No next action") + " · " +
+                                        (savedSpec.completionCriterion ?: "No criterion"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                             OutlinedTextField(
                                 value = nextActionDraft,
                                 onValueChange = { nextActionDraft = it },
-                                label = { Text("Smallest next action (session-only draft)") },
+                                label = { Text("Smallest next action") },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                             )
                             OutlinedTextField(
                                 value = executionCriterionDraft,
                                 onValueChange = { executionCriterionDraft = it },
-                                label = { Text("Completion criterion (session-only draft)") },
+                                label = { Text("Completion criterion") },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                             )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (operational != null) {
+                                    Button(
+                                        enabled = !opBusy && (nextActionDraft.isNotBlank() || executionCriterionDraft.isNotBlank()),
+                                        onClick = {
+                                            operational.saveSpec(
+                                                executionReview.taskId,
+                                                nextActionDraft,
+                                                executionCriterionDraft,
+                                                savedSpec?.revision,
+                                            )
+                                        },
+                                    ) { Text(if (savedSpec == null) "Save execution spec" else "Update spec") }
+                                    if (savedSpec != null) {
+                                        TextButton(
+                                            enabled = !opBusy,
+                                            onClick = {
+                                                operational.clearSpec(executionReview.taskId)
+                                                nextActionDraft = ""
+                                                executionCriterionDraft = ""
+                                            },
+                                        ) { Text("Clear spec") }
+                                    }
+                                }
+                            }
                             Text(
-                                "Drafts stay in this session only; they do not alter tasks, commitments, or timers.",
+                                "Unsaved edits remain drafts until saved; saving never creates a commitment or starts a timer.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                     }
 
-                    // D2: Maintenance & recurrence (read-only over schema 9 TaskPlanning.recurrenceDays)
-                    SectionHeading("Maintenance responsibilities (${maintenanceOverview.items.size})")
-                    Text(
-                        "Schema 9 tracks cadence days only (no per-occurrence table yet). Items never accumulate stacked overdue debt.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (maintenanceOverview.items.isEmpty()) {
+                    // D2: Durable recurrence rules & occurrences (Room schema 10)
+                    SectionHeading("Maintenance & recurring responsibilities (${savedRules.size})")
+                    opError?.let { WarningNotice(it) }
+                    var newRuleLabel by rememberSaveable { mutableStateOf("") }
+                    var newRuleDays by rememberSaveable { mutableStateOf("7") }
+                    if (operational != null && !simplifyPrivacy) {
+                        OutlinedTextField(
+                            value = newRuleLabel,
+                            onValueChange = { newRuleLabel = it },
+                            label = { Text("New recurring responsibility") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = newRuleDays,
+                                onValueChange = { newRuleDays = it.filter(Char::isDigit).take(4) },
+                                label = { Text("Every N days") },
+                                singleLine = true,
+                            )
+                            Button(
+                                enabled = !opBusy && newRuleLabel.isNotBlank() && (newRuleDays.toIntOrNull() ?: 0) in 1..3650,
+                                onClick = {
+                                    operational.createRule(
+                                        label = newRuleLabel,
+                                        cadenceDays = newRuleDays.toInt(),
+                                        anchorDate = today,
+                                        zone = zone,
+                                    )
+                                    newRuleLabel = ""
+                                },
+                            ) { Text("Save rule") }
+                            OutlinedButton(
+                                enabled = !opBusy,
+                                onClick = { operational.refreshOccurrences(zone) },
+                            ) { Text("Check due occurrences") }
+                        }
+                    }
+                    if (savedRules.isEmpty() && maintenanceOverview.items.isEmpty()) {
                         Text(
-                            "No tasks currently have a recurrence cadence set in Daily Plan metadata.",
+                            "No recurring responsibilities saved yet.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     } else {
-                        maintenanceOverview.items.take(5).forEach { item ->
+                        savedRules.take(6).forEach { rule ->
+                            val latestOcc = savedOccurrences.firstOrNull { it.ruleId == rule.id }
+                            OutlinedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        (if (simplifyPrivacy) "Private recurring responsibility" else rule.label) +
+                                            " · every ${rule.cadenceDays}d · ${rule.status.name} (rev ${rule.revision})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    latestOcc?.let { occ ->
+                                        Text(
+                                            "Occurrence ${occ.scheduledLocalDate} (${occ.zoneId}): ${occ.status.name}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        if (operational != null && occ.status == OccurrenceStatus.Open) {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                TextButton(
+                                                    enabled = !opBusy,
+                                                    onClick = { operational.setOccurrenceStatus(occ, OccurrenceStatus.Completed) },
+                                                ) { Text("Complete") }
+                                                TextButton(
+                                                    enabled = !opBusy,
+                                                    onClick = { operational.setOccurrenceStatus(occ, OccurrenceStatus.Skipped) },
+                                                ) { Text("Skip") }
+                                                TextButton(
+                                                    enabled = !opBusy,
+                                                    onClick = { operational.setOccurrenceStatus(occ, OccurrenceStatus.Deferred) },
+                                                ) { Text("Defer") }
+                                            }
+                                        }
+                                    }
+                                    if (operational != null) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (rule.status == RecurrenceRuleStatus.Active) {
+                                                TextButton(
+                                                    enabled = !opBusy,
+                                                    onClick = { operational.updateRuleStatus(rule, RecurrenceRuleStatus.Paused) },
+                                                ) { Text("Pause") }
+                                            } else if (rule.status == RecurrenceRuleStatus.Paused) {
+                                                TextButton(
+                                                    enabled = !opBusy,
+                                                    onClick = { operational.updateRuleStatus(rule, RecurrenceRuleStatus.Active) },
+                                                ) { Text("Resume") }
+                                            }
+                                            if (rule.status != RecurrenceRuleStatus.Archived) {
+                                                TextButton(
+                                                    enabled = !opBusy,
+                                                    onClick = { operational.updateRuleStatus(rule, RecurrenceRuleStatus.Archived) },
+                                                ) { Text("Archive") }
+                                            }
+                                            TextButton(
+                                                enabled = !opBusy,
+                                                onClick = { operational.deleteRule(rule.id, deleteOccurrences = true) },
+                                            ) { Text("Delete") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (maintenanceOverview.items.isNotEmpty()) {
                             Text(
-                                (if (simplifyPrivacy) "Private maintenance task" else item.title) +
-                                    " · ${item.state.name} (every ${item.recurrenceDays}d)",
+                                "Legacy task cadences (${maintenanceOverview.items.size} — adopt explicitly to track occurrences):",
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            if (!simplifyPrivacy) {
-                                Text(item.explanation, style = MaterialTheme.typography.bodySmall)
+                            maintenanceOverview.items.take(3).forEach { item ->
+                                Text(
+                                    (if (simplifyPrivacy) "Private legacy cadence" else item.title) +
+                                        " · ${item.state.name} (every ${item.recurrenceDays}d)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                if (operational != null && savedRules.none { it.taskId == item.taskId }) {
+                                    TextButton(
+                                        enabled = !opBusy,
+                                        onClick = {
+                                            operational.createRule(
+                                                label = item.title,
+                                                cadenceDays = item.recurrenceDays,
+                                                anchorDate = item.lastAnchorDate ?: today,
+                                                zone = zone,
+                                                taskId = item.taskId,
+                                            )
+                                        },
+                                    ) { Text("Adopt as durable rule") }
+                                }
                             }
                         }
                     }
 
-                    // D3: Recovery, intentional recreation & optional functional context
+                    // D3: Recovery, intentional recreation & durable optional functional context
                     SectionHeading("Recovery, recreation & activity context")
                     Text(
                         "Protected recovery blocks today: ${recoverySummary.protectedRecoveryCount} · " +
@@ -790,18 +1022,21 @@ internal fun DecisionSupportScreen(
                     }) {
                         Text("Review recovery options")
                     }
+                    val targetActivity = active ?: records.maxByOrNull { it.start }
+                    val savedCtx = targetActivity?.let { act -> savedActivityContexts.firstOrNull { it.activityId == act.id } }
                     Text(
-                        "Optional functional context (preview only — legacy records remain Unknown; unplanned is not displacement):",
+                        "Optional functional context (legacy records remain Unknown; unplanned is not displacement):",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    if (targetActivity != null) {
+                        Text(
+                            "Target activity: " + (if (simplifyPrivacy) "Private activity" else targetActivity.details.title) +
+                                " · Saved: " + (savedCtx?.let { "${it.functionalCategory.label} / ${it.functionalIntent.label}" } ?: "Unknown"),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            FunctionalCategory.Execution,
-                            FunctionalCategory.Maintenance,
-                            FunctionalCategory.Recovery,
-                            FunctionalCategory.Recreation,
-                            FunctionalCategory.Unknown,
-                        ).forEach { cat ->
+                        FunctionalCategory.entries.forEach { cat ->
                             TextButton(onClick = { previewCategory = cat.name }) {
                                 Text(if (previewCategory == cat.name) "[${cat.label}]" else cat.label)
                             }
@@ -814,10 +1049,32 @@ internal fun DecisionSupportScreen(
                             }
                         }
                     }
-                    Text(
-                        "Selected preview: $previewCategory / $previewIntent (not written to database).",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    if (operational != null && targetActivity != null) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = !opBusy,
+                                onClick = {
+                                    operational.saveActivityContext(
+                                        activityId = targetActivity.id,
+                                        category = FunctionalCategory.valueOf(previewCategory),
+                                        intent = FunctionalIntent.valueOf(previewIntent),
+                                        expectedRevision = savedCtx?.revision,
+                                    )
+                                },
+                            ) { Text("Save context") }
+                            if (savedCtx != null) {
+                                TextButton(
+                                    enabled = !opBusy,
+                                    onClick = { operational.clearActivityContext(targetActivity.id) },
+                                ) { Text("Clear context") }
+                            }
+                        }
+                    } else {
+                        Text(
+                            "Selected preview: $previewCategory / $previewIntent (no activity available to attach).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
         }

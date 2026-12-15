@@ -13,6 +13,7 @@ import app.personalsupervisor.ui.SupervisorApp
 import app.personalsupervisor.ui.PlanningViewModel
 import app.personalsupervisor.ui.AccountabilityViewModel
 import app.personalsupervisor.ui.AnalyticsViewModel
+import app.personalsupervisor.ui.OperationalViewModel
 import app.personalsupervisor.ui.StrategicMissionViewModel
 import app.personalsupervisor.ui.SupervisionViewModel
 
@@ -47,11 +48,14 @@ class MainActivity : ComponentActivity() {
         val strategicFactory = viewModelFactory {
             initializer { StrategicMissionViewModel(supervisor.strategic) }
         }
+        val operationalFactory = viewModelFactory {
+            initializer { OperationalViewModel(supervisor.operational) }
+        }
         setContent {
             SupervisorApp(viewModel(factory = factory), viewModel(factory = activityFactory),
                 viewModel(factory = planningFactory), viewModel(factory = accountabilityFactory),
                 viewModel(factory = supervisionFactory), viewModel(factory = analyticsFactory),
-                viewModel(factory = strategicFactory))
+                viewModel(factory = strategicFactory), viewModel(factory = operationalFactory))
         }
     }
 }

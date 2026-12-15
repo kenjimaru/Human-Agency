@@ -236,4 +236,26 @@ class ActionMaintenanceRecoveryTest {
         assertEquals(60, summary.recreationBudgetMinutes)
         assertEquals(20L, summary.recreationRecordedMinutes)
     }
+
+    @Test
+    fun p1CanonicalOccurrenceDateStepsWithoutBackfillAndRespectsStatus() {
+        val rule = RecurrenceRule(
+            id = "r-1",
+            label = "Weekly backup",
+            cadenceDays = 7,
+            anchorDate = LocalDate.of(2026, 3, 15),
+            zoneId = "Europe/Berlin",
+            status = RecurrenceRuleStatus.Active,
+            createdAt = now,
+            updatedAt = now,
+        )
+        assertNull(currentCanonicalOccurrenceDate(rule, LocalDate.of(2026, 3, 14)))
+        assertEquals(LocalDate.of(2026, 3, 15), currentCanonicalOccurrenceDate(rule, LocalDate.of(2026, 3, 15)))
+        assertEquals(LocalDate.of(2026, 3, 15), currentCanonicalOccurrenceDate(rule, LocalDate.of(2026, 3, 21)))
+        // DST spring-forward week (2026-03-29): steps cleanly by 7 local calendar days without duplicate debt.
+        assertEquals(LocalDate.of(2026, 3, 29), currentCanonicalOccurrenceDate(rule, LocalDate.of(2026, 3, 29)))
+        assertEquals(LocalDate.of(2026, 3, 29), currentCanonicalOccurrenceDate(rule, LocalDate.of(2026, 4, 2)))
+        assertNull(currentCanonicalOccurrenceDate(rule.copy(status = RecurrenceRuleStatus.Paused), LocalDate.of(2026, 3, 29)))
+        assertNull(currentCanonicalOccurrenceDate(rule.copy(status = RecurrenceRuleStatus.Archived), LocalDate.of(2026, 3, 29)))
+    }
 }

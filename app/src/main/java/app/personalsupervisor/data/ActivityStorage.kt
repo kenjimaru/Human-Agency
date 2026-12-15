@@ -129,8 +129,17 @@ internal class RoomActivityRepository(
         dao.update(result.row())
     }
 
-    override suspend fun cancel(id: String) = dao.cancel(id)
-    override suspend fun delete(id: String) = dao.delete(id)
+    override suspend fun cancel(id: String) = database.withTransaction {
+        dao.cancel(id)
+        database.operational().deleteActivityContext(id)
+        Unit
+    }
+
+    override suspend fun delete(id: String) = database.withTransaction {
+        dao.delete(id)
+        database.operational().deleteActivityContext(id)
+        Unit
+    }
 
     override suspend fun save(record: ActivityRecord?, details: ActivityDetails, start: Long, end: Long,
         duration: Long, acceptOverlap: Boolean, requestedId: String) = database.withTransaction {
