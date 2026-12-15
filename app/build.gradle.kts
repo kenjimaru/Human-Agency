@@ -19,6 +19,16 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildTypes {
+        create("qual") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".qual"
+            matchingFallbacks += listOf("debug")
+        }
+    }
+
+    testBuildType = project.findProperty("testBuildType")?.toString() ?: "debug"
+
     buildFeatures {
         compose = true
     }
@@ -54,4 +64,5 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.8.3")
     debugImplementation("androidx.compose.ui:ui-test-manifest:1.8.3")
+    add("qualImplementation", "androidx.compose.ui:ui-test-manifest:1.8.3")
 }
