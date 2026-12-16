@@ -1,32 +1,54 @@
 package app.personalsupervisor.ui
 
+import android.app.Activity
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 
 enum class ThemeMode(val label: String) {
     System("System"),
@@ -90,16 +112,85 @@ enum class StatusKind(val label: String, val symbol: String) {
 }
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF176352),
-    secondary = Color(0xFF52655F),
-    tertiary = Color(0xFF4D6077),
+    primary = Color(0xFF0F5C4D),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD2F2E7),
+    onPrimaryContainer = Color(0xFF07332A),
+    secondary = Color(0xFF47635C),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD8E7E2),
+    onSecondaryContainer = Color(0xFF162E28),
+    tertiary = Color(0xFF3A5A78),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFD6E7F7),
+    onTertiaryContainer = Color(0xFF102940),
+    background = Color(0xFFF4F7F6),
+    onBackground = Color(0xFF141D1B),
+    surface = Color(0xFFF4F7F6),
+    onSurface = Color(0xFF141D1B),
+    surfaceVariant = Color(0xFFE5ECEA),
+    onSurfaceVariant = Color(0xFF4E5E5A),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFEDF2F1),
+    surfaceContainer = Color(0xFFE5ECEA),
+    surfaceContainerHigh = Color(0xFFDCE5E3),
+    surfaceContainerHighest = Color(0xFFD2DDDA),
+    outline = Color(0xFF7A8B87),
+    outlineVariant = Color(0xFFCDD8D5),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFA0D7BF),
-    secondary = Color(0xFFB6CCC5),
-    tertiary = Color(0xFFB2C8E8),
+    primary = Color(0xFF6EE7C8),
+    onPrimary = Color(0xFF00382C),
+    primaryContainer = Color(0xFF0E3B33),
+    onPrimaryContainer = Color(0xFFC6F7E9),
+    secondary = Color(0xFF9FB8B1),
+    onSecondary = Color(0xFF162C27),
+    secondaryContainer = Color(0xFF223531),
+    onSecondaryContainer = Color(0xFFD6EAE4),
+    tertiary = Color(0xFF9CC3E6),
+    onTertiary = Color(0xFF0F2D45),
+    tertiaryContainer = Color(0xFF1C344A),
+    onTertiaryContainer = Color(0xFFD2E7FA),
+    background = Color(0xFF0D1214),
+    onBackground = Color(0xFFE6EEEC),
+    surface = Color(0xFF0D1214),
+    onSurface = Color(0xFFE6EEEC),
+    surfaceVariant = Color(0xFF182125),
+    onSurfaceVariant = Color(0xFF9EAEA9),
+    surfaceContainerLowest = Color(0xFF090D0F),
+    surfaceContainerLow = Color(0xFF131A1D),
+    surfaceContainer = Color(0xFF182125),
+    surfaceContainerHigh = Color(0xFF202B30),
+    surfaceContainerHighest = Color(0xFF28363C),
+    outline = Color(0xFF46565B),
+    outlineVariant = Color(0xFF273439),
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
+    errorContainer = Color(0xFF4C1B1A),
+    onErrorContainer = Color(0xFFFCDAD7),
 )
+
+private val BaseTypography = Typography()
+private val AppTypography = Typography(
+    displayLarge = BaseTypography.displayLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+    displaySmall = BaseTypography.displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.25).sp, fontFeatureSettings = "tnum"),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+    headlineSmall = BaseTypography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp, fontFeatureSettings = "tnum"),
+    titleLarge = BaseTypography.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
+    titleMedium = BaseTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = BaseTypography.labelLarge.copy(fontWeight = FontWeight.Medium),
+    labelMedium = BaseTypography.labelMedium.copy(fontWeight = FontWeight.Medium),
+)
+
+private val AppShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+internal fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 @Composable
 fun rememberThemeMode(): MutableState<ThemeMode> {
@@ -121,9 +212,20 @@ fun rememberThemeMode(): MutableState<ThemeMode> {
 fun SupervisorTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val dark = themeMode == ThemeMode.Dark || (themeMode == ThemeMode.System && systemDark)
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     androidx.compose.material3.MaterialTheme(
         colorScheme = if (dark) DarkColors else LightColors,
-        typography = androidx.compose.material3.Typography(),
+        typography = AppTypography,
+        shapes = AppShapes,
         content = content,
     )
 }
@@ -137,7 +239,7 @@ fun adaptiveLayout(maxWidthDp: Float): AdaptiveLayout = when {
 @Composable
 fun SectionHeading(title: String, description: String? = null) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
+        Modifier.fillMaxWidth().padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
@@ -145,7 +247,97 @@ fun SectionHeading(title: String, description: String? = null) {
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
         )
-        description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        description?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+internal fun SurfaceCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+internal fun HeroCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ScreenTopBar(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TextButton(onClick = onBack) {
+            Icon(AppIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Back")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+    }
+}
+
+@Composable
+internal fun SettingsGroupCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    SurfaceCard(modifier = modifier) {
+        SectionHeading(title)
+        content()
+    }
+}
+
+@Composable
+internal fun SettingsActionRow(
+    label: String,
+    onClick: () -> Unit,
+    showDivider: Boolean = true,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Icon(
+                AppIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
     }
 }
 
@@ -172,20 +364,25 @@ fun StatusIndicator(kind: StatusKind, modifier: Modifier = Modifier) {
 
 @Composable
 fun MetricDisplay(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Card(
+        modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall)
-            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(value, style = MaterialTheme.typography.headlineSmall.tabular())
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 fun EmptyState(title: String, detail: String, modifier: Modifier = Modifier) {
-    OutlinedCard(modifier) {
+    OutlinedCard(modifier, shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, style = MaterialTheme.typography.bodyMedium)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -194,12 +391,12 @@ fun EmptyState(title: String, detail: String, modifier: Modifier = Modifier) {
 fun WarningNotice(message: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
     ) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("!", style = MaterialTheme.typography.titleMedium)
+            Icon(AppIcons.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(message, style = MaterialTheme.typography.bodyMedium)
         }
     }

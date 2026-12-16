@@ -94,8 +94,7 @@ internal fun AfterActionReviewScreen(
         modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = close) { Text("Back") }
+        ScreenTopBar(onBack = close) {
             TextButton(onClick = close) { Text("Skip review") }
         }
         Heading("After-action review")
@@ -103,6 +102,7 @@ internal fun AfterActionReviewScreen(
             "Agency Feedback v${snapshot.coverage.feedbackVersion} · Read-only reflection over recorded local evidence. " +
                 "Viewing, skipping, or closing never changes tasks, plans, commitments, timers, or policies.",
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         if (simplifyPrivacy) {

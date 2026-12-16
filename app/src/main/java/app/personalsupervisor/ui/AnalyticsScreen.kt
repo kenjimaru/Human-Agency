@@ -108,8 +108,7 @@ internal fun AnalyticsScreen(
         modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = close) { Text("Back") }
+        ScreenTopBar(onBack = close) {
             if (onAfterActionReview != null) {
                 OutlinedButton(onClick = onAfterActionReview) { Text("After-action review") }
             }
@@ -118,6 +117,7 @@ internal fun AnalyticsScreen(
         Text(
             "Offline deterministic summaries grounded strictly in recorded local data. Analytics never modify policies or schedules.",
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (simplifyPrivacy) {
             Card(Modifier.fillMaxWidth()) {

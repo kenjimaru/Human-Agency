@@ -2,6 +2,9 @@ package app.personalsupervisor.ui
 
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -211,23 +214,26 @@ internal fun ActivityForm(
                 Text(if (showOptional) "Hide optional details" else "Optional details (category, plan, notes)")
             }
         }
-        if (showOptional) {
-            ActivityField(description, { description = it }, "Description")
-            Options("Choose category", categories, { it }, { category = it })
-            ActivityField(category, { category = it }, "Category")
-            if (!simplifyPrivacy) Options(taskName(task), taskChoices, taskName, { task = it })
-            ActivityField(planned, { planned = it }, "Planned minutes", numeric = true)
-            Options(intention.name, Intention.entries, { it.name }, { intention = it })
-            if (!form.timer) {
-                Text("Enter local date and time as YYYY-MM-DDTHH:MM. Include the UTC offset when a time occurs twice.")
-                ActivityField(start, { start = it }, "Start date and time")
-                ActivityField(end, { end = it }, "End date and time")
-                ActivityField(estimate, { estimate = it }, "Estimated minutes (optional)", numeric = true)
-                Text(if (record == null) "A blank estimate uses the time between start and end."
-                    else "A blank estimate preserves the duration if the timestamps are unchanged.")
-                Options(ratingLabel(rating), listOf(null, 2, 1, 0, -1, -2), ::ratingLabel, { rating = it })
+        Column(Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showOptional) {
+                ActivityField(description, { description = it }, "Description")
+                Options("Choose category", categories, { it }, { category = it })
+                ActivityField(category, { category = it }, "Category")
+                if (!simplifyPrivacy) Options(taskName(task), taskChoices, taskName, { task = it })
+                ActivityField(planned, { planned = it }, "Planned minutes", numeric = true)
+                Options(intention.name, Intention.entries, { it.name }, { intention = it })
+                if (!form.timer) {
+                    Text("Enter local date and time as YYYY-MM-DDTHH:MM. Include the UTC offset when a time occurs twice.")
+                    ActivityField(start, { start = it }, "Start date and time")
+                    ActivityField(end, { end = it }, "End date and time")
+                    ActivityField(estimate, { estimate = it }, "Estimated minutes (optional)", numeric = true)
+                    Text(if (record == null) "A blank estimate uses the time between start and end."
+                        else "A blank estimate preserves the duration if the timestamps are unchanged.")
+                    Options(ratingLabel(rating), listOf(null, 2, 1, 0, -1, -2), ::ratingLabel, { rating = it })
+                }
+                ActivityField(notes, { notes = it }, "Notes", imeAction = ImeAction.Done)
             }
-            ActivityField(notes, { notes = it }, "Notes", imeAction = ImeAction.Done)
         }
         if (!form.timer) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

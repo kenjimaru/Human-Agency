@@ -1,6 +1,9 @@
 package app.personalsupervisor.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -390,8 +393,7 @@ internal fun DecisionSupportScreen(
         modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = close) { Text("Back") }
+        ScreenTopBar(onBack = close) {
             TextButton(onClick = { planning.route.value = "plan" }) { Text("Daily plan") }
             TextButton(onClick = { planning.route.value = "recovery" }) { Text("I'm losing direction") }
         }
@@ -399,6 +401,7 @@ internal fun DecisionSupportScreen(
         Text(
             "Owner-invoked decision support (v${snapshot.version}). Viewing options, typing a draft, or saving a daily mission never creates a commitment, changes plans, or stops active timers.",
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (simplifyPrivacy) {
             Card(Modifier.fillMaxWidth()) {

@@ -2,20 +2,37 @@ package app.personalsupervisor.ui
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -24,7 +41,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -140,14 +160,16 @@ internal fun AdaptiveCommandCenter(
             acceptedPlan?.next?.window?.end?.isAfter(now) == false -> "Accepted plan window ended"
             else -> null
         }
-        HomeIntent(snapshot, privateMode, missions != null, acceptedPlan, planFinding)
-        snapshot.whereAmI.actionRelationship.takeIf { active != null && it != ActionRelationship.None }?.let {
-            Text(it.label, style = MaterialTheme.typography.bodySmall)
+        SurfaceCard {
+            HomeIntent(snapshot, privateMode, missions != null, acceptedPlan, planFinding)
+            snapshot.whereAmI.actionRelationship.takeIf { active != null && it != ActionRelationship.None }?.let {
+                Text(it.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         HomeTimer(active, activityReady, activity, privateMode, dedicated, zone, preferences.clock)
     }
     val choices: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SurfaceCard {
             SectionHeading("Next decision")
             when {
                 snapshot.dataState is CommandCenterDataState.Error -> Text("Tasks unavailable")
@@ -159,8 +181,12 @@ internal fun AdaptiveCommandCenter(
                     snapshot.whatNext.feasibleOptions.isEmpty() ->
                     Text(snapshot.whatNext.neutralGuidance ?: "No feasible option right now")
             }
-            if (settings != null && snapshot.whereAmI.insideProtectedPeriod) Text("Protected rest or commitment is active")
-            if (settings != null && snapshot.whereAmI.assistancePaused) Text("Planning assistance is paused")
+            if (settings != null && snapshot.whereAmI.insideProtectedPeriod) {
+                Text("Protected rest or commitment is active", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (settings != null && snapshot.whereAmI.assistancePaused) {
+                Text("Planning assistance is paused", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             HomeLinks(
                 onDecision = { planning.route.value = "decision-support" },
                 onReview = onAfterActionReview,
@@ -173,67 +199,88 @@ internal fun AdaptiveCommandCenter(
         }
     }
     val contextPanel: @Composable () -> Unit = {
-        if (settings != null && metadata != null && activityReady && snapshot.dataState == CommandCenterDataState.Ready &&
-            !snapshot.whereAmI.assistancePaused) {
-            SectionHeading("Resources")
-            Text("${snapshot.resources.availableMinutes} min available · Capacity: " +
-                (snapshot.resources.knownCapacity?.let { "$it/10" } ?: "Unknown"))
-            Text("Recreation: ${snapshot.resources.recreationRecordedMinutes} / ${snapshot.resources.recreationBudgetMinutes} min recorded")
-        }
-        SectionHeading("What changed")
-        if (activityReady) Text("Recorded today: ${durationText(windowState.recordedMs)}")
-        if (activityReady && snapshot.dataState == CommandCenterDataState.Ready && occurrences != null) {
-            Text("Recorded outcomes today: ${snapshot.whatChanged.affirmativeOccurrenceOutcomes} maintenance · " +
-                "${snapshot.whatChanged.affirmativeCommitmentOutcomes} commitment")
-        } else {
-            Text("Today's outcome evidence is unavailable or still loading.")
-        }
-        if (snapshot.whatChanged.hasDeletedHistory) Text("Historical deletion recorded; coverage is partial.")
-        TextButton(onClick = { planning.route.value = "analytics" }) { Text("Accountability analytics") }
-        SectionHeading("Protect and maintain")
-        Text(if (occurrences == null) "Maintenance information unavailable or still loading" else
-            "${snapshot.protectAndMaintain.openDueOccurrenceCount} open recurring responsibilities")
-        TextButton(onClick = { planning.route.value = "maintenance" }) { Text("Review maintenance") }
-        AccountabilitySummary(accountability, zone, now, privateMode, dedicated = dedicated, records = records,
-            showAuthority = false) { planning.route.value = "accountability" }
-        SupervisionPanel(supervision, zone, privateMode, dedicated = dedicated) { id ->
-            accountability.selection.value = id
-            planning.route.value = "accountability"
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (settings != null && metadata != null && activityReady && snapshot.dataState == CommandCenterDataState.Ready &&
+                !snapshot.whereAmI.assistancePaused) {
+                SurfaceCard {
+                    SectionHeading("Resources")
+                    Text("${snapshot.resources.availableMinutes} min available · Capacity: " +
+                        (snapshot.resources.knownCapacity?.let { "$it/10" } ?: "Unknown"))
+                    Text(
+                        "Recreation: ${snapshot.resources.recreationRecordedMinutes} / ${snapshot.resources.recreationBudgetMinutes} min recorded",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            SurfaceCard {
+                SectionHeading("What changed")
+                if (activityReady) Text("Recorded today: ${durationText(windowState.recordedMs)}", style = MaterialTheme.typography.bodyLarge.tabular())
+                if (activityReady && snapshot.dataState == CommandCenterDataState.Ready && occurrences != null) {
+                    Text(
+                        "Recorded outcomes today: ${snapshot.whatChanged.affirmativeOccurrenceOutcomes} maintenance · " +
+                            "${snapshot.whatChanged.affirmativeCommitmentOutcomes} commitment",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text("Today's outcome evidence is unavailable or still loading.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (snapshot.whatChanged.hasDeletedHistory) Text("Historical deletion recorded; coverage is partial.")
+                TextButton(onClick = { planning.route.value = "analytics" }) { Text("Accountability analytics") }
+            }
+            SurfaceCard {
+                SectionHeading("Protect and maintain")
+                Text(
+                    if (occurrences == null) "Maintenance information unavailable or still loading" else
+                        "${snapshot.protectAndMaintain.openDueOccurrenceCount} open recurring responsibilities",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { planning.route.value = "maintenance" }) { Text("Review maintenance") }
+            }
+            AccountabilitySummary(accountability, zone, now, privateMode, dedicated = dedicated, records = records,
+                showAuthority = false) { planning.route.value = "accountability" }
+            SupervisionPanel(supervision, zone, privateMode, dedicated = dedicated) { id ->
+                accountability.selection.value = id
+                planning.route.value = "accountability"
+            }
         }
     }
     val schedule: @Composable () -> Unit = {
-        HomeSchedule(acceptedPlan ?: proposedPlan, acceptedPlan != null, zone, privateMode)
-        TextButton(onClick = {
-            planning.selection.value = (accepted ?: proposed)?.id
-            planning.route.value = "plan"
-        }) { Text("Open timeline") }
-        if (acceptedPlan != null && proposedPlan != null) {
-            TextButton(onClick = {
-                planning.selection.value = proposed?.id
-                planning.route.value = "plan"
-            }) { Text("Review newer proposal") }
+        SurfaceCard {
+            HomeSchedule(acceptedPlan ?: proposedPlan, acceptedPlan != null, zone, privateMode)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    planning.selection.value = (accepted ?: proposed)?.id
+                    planning.route.value = "plan"
+                }) { Text("Open timeline") }
+                if (acceptedPlan != null && proposedPlan != null) {
+                    TextButton(onClick = {
+                        planning.selection.value = proposed?.id
+                        planning.route.value = "plan"
+                    }) { Text("Review newer proposal") }
+                }
+            }
         }
     }
     if (layout == AdaptiveLayout.Compact || dedicated) {
         LazyColumn(modifier.testTag("command-center"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { execution() } }
+            item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { execution() } }
             item { choices() }
-            item { Column { schedule() } }
-            item { Column { contextPanel() } }
+            item { schedule() }
+            item { contextPanel() }
         }
     } else {
         Row(modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             LazyColumn(Modifier.weight(1.15f).fillMaxHeight().testTag("command-center"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { execution() } }
+                item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { execution() } }
                 item { choices() }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
-                item { Column { schedule() } }
-                if (layout == AdaptiveLayout.Medium) item { Column { contextPanel() } }
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { schedule() }
+                if (layout == AdaptiveLayout.Medium) item { contextPanel() }
             }
             if (layout == AdaptiveLayout.Expanded) {
-                LazyColumn(Modifier.weight(0.9f).fillMaxHeight()) {
-                    item { Column { contextPanel() } }
+                LazyColumn(Modifier.weight(0.9f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { contextPanel() }
                 }
             }
         }
@@ -263,39 +310,75 @@ private fun HomeTimer(
     privateMode: Boolean, dedicated: Boolean, zone: ZoneId, clock: ClockPresentation,
 ) {
     val busy by activity.busy.collectAsStateWithLifecycle()
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (active == null) {
-                Text(if (activityReady) "No active timer" else "Timer status unavailable")
-                Button(enabled = activityReady && !busy, onClick = { activity.start() }) { Text("Start an activity") }
-            } else {
-                val reading by activity.reading.collectAsStateWithLifecycle()
-                val (elapsed, confidence) = active.timing(reading)
-                SectionHeading(DecisionRole.CurrentAction.label)
-                Text(privateLabel(privateMode, active.details.title, "Private activity"),
-                    style = if (dedicated) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge)
-                Text("Category: ${privateLabel(privateMode, active.details.category, "Private category")}")
-                Text("Elapsed ${durationText(elapsed)}",
-                    style = if (dedicated) MaterialTheme.typography.displayLarge else MaterialTheme.typography.bodyLarge)
-                active.details.plannedMinutes?.let {
-                    val remaining = it * 60_000L - elapsed
-                    Text(if (remaining >= 0) "Remaining ${durationText(remaining)}"
-                        else "Overtime ${durationText(-remaining)}")
+    HeroCard(modifier = Modifier.animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))) {
+        AnimatedContent(
+            targetState = active?.id,
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+            label = "HomeTimerState",
+        ) { activeId ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (activeId == null || active == null) {
+                    Text(if (activityReady) "No active timer" else "Timer status unavailable", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = activityReady && !busy, onClick = { activity.start() }) {
+                            Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Start an activity")
+                        }
+                        TextButton(enabled = !busy, onClick = { activity.manual() }) { Text("Log activity") }
+                    }
+                } else {
+                    val reading by activity.reading.collectAsStateWithLifecycle()
+                    val (elapsed, confidence) = active.timing(reading)
+                    val pulse = rememberInfiniteTransition(label = "TimerPulse")
+                    val dotAlpha by pulse.animateFloat(
+                        initialValue = 0.45f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "TimerDotAlpha",
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier.size(8.dp).alpha(dotAlpha).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        SectionHeading(DecisionRole.CurrentAction.label)
+                    }
+                    Text(privateLabel(privateMode, active.details.title, "Private activity"),
+                        style = if (dedicated) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge)
+                    Text("Category: ${privateLabel(privateMode, active.details.category, "Private category")}",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                    Text("Elapsed ${durationText(elapsed)}",
+                        style = (if (dedicated) MaterialTheme.typography.displayLarge else MaterialTheme.typography.headlineLarge).tabular())
+                    active.details.plannedMinutes?.let {
+                        val remaining = it * 60_000L - elapsed
+                        Text(
+                            if (remaining >= 0) "Remaining ${durationText(remaining)}" else "Overtime ${durationText(-remaining)}",
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
+                        )
+                    }
+                    Text("Timing confidence: ${confidence.name}", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !busy, onClick = { activity.stop(active) }) {
+                            Icon(AppIcons.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Stop and save")
+                        }
+                        TimerDiscardAction(activity, active, busy)
+                        TextButton(enabled = !busy, onClick = { activity.manual(active) }) { Text("Edit/correct") }
+                        TextButton(enabled = !busy, onClick = { activity.manual() }) { Text("Log activity") }
+                    }
                 }
-                Text("Timing confidence: ${confidence.name}")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = !busy, onClick = { activity.stop(active) }) { Text("Stop and save") }
-                    TimerDiscardAction(activity, active, busy)
-                    TextButton(enabled = !busy, onClick = { activity.manual(active) }) { Text("Edit/correct") }
+                if (dedicated) {
+                    val reading by activity.reading.collectAsStateWithLifecycle()
+                    val pattern = if (clock == ClockPresentation.TwelveHour) "h:mm a" else "HH:mm"
+                    Text(
+                        "Local time: " + java.time.format.DateTimeFormatter.ofPattern(pattern)
+                            .format(Instant.ofEpochMilli(reading.wall).atZone(zone)),
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                    )
                 }
             }
-            if (dedicated) {
-                val reading by activity.reading.collectAsStateWithLifecycle()
-                val pattern = if (clock == ClockPresentation.TwelveHour) "h:mm a" else "HH:mm"
-                Text("Local time: " + java.time.format.DateTimeFormatter.ofPattern(pattern)
-                    .format(Instant.ofEpochMilli(reading.wall).atZone(zone)))
-            }
-            TextButton(enabled = !busy, onClick = { activity.manual() }) { Text("Log activity") }
         }
     }
 }

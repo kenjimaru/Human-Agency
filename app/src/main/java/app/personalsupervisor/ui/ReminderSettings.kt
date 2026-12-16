@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,9 +69,12 @@ internal fun ReminderSettings(modifier: Modifier, close: () -> Unit, editPolicy:
     val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
     Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = close) { Text("Back") }
+        ScreenTopBar(onBack = close)
         Heading("Accountability notifications")
-        Text("Allow offline reminders for accepted commitments. Posting times are targets and Android may delay or prevent delivery.")
+        Text(
+            "Allow offline reminders for accepted commitments. Posting times are targets and Android may delay or prevent delivery.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = options.enabled, onCheckedChange = { app.saveReminderOptions(options.copy(enabled = it)) })
             Text("Enable accountability notifications")

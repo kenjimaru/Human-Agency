@@ -361,7 +361,7 @@ internal fun PlanningContent(modifier: Modifier, vm: PlanningViewModel, activity
     BackHandler { if (!busy) vm.route.value = when (route) { "settings" -> "plan"; "accountability-policy" -> "accountability"; else -> null } }
     Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { vm.route.value = when (route) { "settings" -> "plan"; "accountability-policy" -> "accountability"; else -> null } }) { Text("Back") }
+        ScreenTopBar(onBack = { vm.route.value = when (route) { "settings" -> "plan"; "accountability-policy" -> "accountability"; else -> null } })
         if (!tasksAvailable && route !in setOf("settings", "accountability-policy")) {
             Text("Tasks unavailable or still loading. Return or try again when tasks are available.")
             return@Column

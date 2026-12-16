@@ -1,10 +1,18 @@
 package app.personalsupervisor.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,13 +27,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +66,15 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+
+private data class RouteTransitionKey(
+    val activityEditorRequestId: String?,
+    val activityHistory: Boolean,
+    val planningRoute: String?,
+    val editing: String?,
+    val destination: AppDestination,
+    val dedicatedMode: Boolean,
+)
 
 private enum class AppDestination(val label: String) {
     CommandCenter("Command Center"),
@@ -164,109 +185,126 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             dedicated = dedicated)
                     }
                     val currentActivityEditor = activityEditor
-                    when {
-                        currentActivityEditor != null -> {
-                            if (privateMode && (currentActivityEditor.record != null || currentActivityEditor.task != null)) {
-                                PrivateEditorRoute(content) { activity.editor.value = null }
-                            } else {
-                                ActivityForm(content, activity, currentActivityEditor,
-                                    if (privateMode) emptyList() else loaded.orEmpty(),
-                                    if (privateMode) defaultCategories else categories, zone,
-                                    simplifyPrivacy = privateMode)
+                    val routeKey = RouteTransitionKey(
+                        activityEditorRequestId = currentActivityEditor?.requestId,
+                        activityHistory = activityHistory,
+                        planningRoute = planningRoute,
+                        editing = editing?.takeIf { loaded != null },
+                        destination = destination,
+                        dedicatedMode = dedicatedMode,
+                    )
+                    AnimatedContent(
+                        targetState = routeKey,
+                        transitionSpec = {
+                            fadeIn(tween(220, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(tween(220, easing = FastOutSlowInEasing))
+                        },
+                        label = "route_transition",
+                    ) { key ->
+                        when {
+                            key.activityEditorRequestId != null && currentActivityEditor != null -> {
+                                if (privateMode && (currentActivityEditor.record != null || currentActivityEditor.task != null)) {
+                                    PrivateEditorRoute(content) { activity.editor.value = null }
+                                } else {
+                                    ActivityForm(content, activity, currentActivityEditor,
+                                        if (privateMode) emptyList() else loaded.orEmpty(),
+                                        if (privateMode) defaultCategories else categories, zone,
+                                        simplifyPrivacy = privateMode)
+                                }
                             }
-                        }
-                        activityHistory -> {
-                            val commitments by accountability.commitments.collectAsStateWithLifecycle()
-                            ActivityHistory(
-                                content,
-                                activity,
-                                records,
-                                loaded.orEmpty(),
-                                categories,
-                                zone,
-                                commitments = commitments,
+                            key.activityHistory -> {
+                                val commitments by accountability.commitments.collectAsStateWithLifecycle()
+                                ActivityHistory(
+                                    content,
+                                    activity,
+                                    records,
+                                    loaded.orEmpty(),
+                                    categories,
+                                    zone,
+                                    commitments = commitments,
+                                    simplifyPrivacy = privateMode,
+                                    layout = layout,
+                                )
+                            }
+                            key.planningRoute == "notification-settings" -> ReminderSettings(content,
+                                close = { planning.route.value = null },
+                                editPolicy = { planning.route.value = "accountability-policy" })
+                            key.planningRoute == "analytics" -> AnalyticsScreen(content, analytics, layout, zone,
+                                privateMode,
+                                onAfterActionReview = { openReview("analytics") },
+                                close = { planning.route.value = null })
+                            key.planningRoute == "after-action-review" -> AfterActionReviewScreen(
+                                modifier = content,
+                                tasks = loaded.orEmpty(),
+                                records = records,
+                                planning = planning,
+                                accountability = accountability,
+                                strategic = strategic,
+                                operational = operational,
+                                now = now,
+                                zone = zone,
                                 simplifyPrivacy = privateMode,
-                                layout = layout,
+                                onOpenPlan = {
+                                    planning.route.value = null
+                                    navigate(AppDestination.DailyPlan)
+                                },
+                                onOpenDecisionOptions = { planning.route.value = "decision-support" },
+                                onOpenPolicy = { planning.route.value = "accountability-policy" },
+                                close = {
+                                    planning.route.value = reviewOrigin
+                                    dedicatedMode = reviewFromDedicated
+                                },
                             )
-                        }
-                        planningRoute == "notification-settings" -> ReminderSettings(content,
-                            close = { planning.route.value = null },
-                            editPolicy = { planning.route.value = "accountability-policy" })
-                        planningRoute == "analytics" -> AnalyticsScreen(content, analytics, layout, zone,
-                            privateMode,
-                            onAfterActionReview = { openReview("analytics") },
-                            close = { planning.route.value = null })
-                        planningRoute == "after-action-review" -> AfterActionReviewScreen(
-                            modifier = content,
-                            tasks = loaded.orEmpty(),
-                            records = records,
-                            planning = planning,
-                            accountability = accountability,
-                            strategic = strategic,
-                            operational = operational,
-                            now = now,
-                            zone = zone,
-                            simplifyPrivacy = privateMode,
-                            onOpenPlan = {
-                                planning.route.value = null
-                                navigate(AppDestination.DailyPlan)
-                            },
-                            onOpenDecisionOptions = { planning.route.value = "decision-support" },
-                            onOpenPolicy = { planning.route.value = "accountability-policy" },
-                            close = {
-                                planning.route.value = reviewOrigin
-                                dedicatedMode = reviewFromDedicated
-                            },
-                        )
-                        planningRoute in setOf("decision-support", "maintenance") -> DecisionSupportScreen(
-                            modifier = content,
-                            tasks = loaded.orEmpty(),
-                            records = records,
-                            planning = planning,
-                            accountability = accountability,
-                            activity = activity,
-                            strategic = strategic,
-                            operational = operational,
-                            now = now,
-                            zone = zone,
-                            layout = layout,
-                            simplifyPrivacy = privateMode,
-                            close = { planning.route.value = null },
-                            decisionInputsReady = loaded != null && taskReadError == null && activityReady,
-                            openMaintenance = planningRoute == "maintenance",
-                        )
-                        planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
-                            zone, checkNotNull(planningRoute), categories, accountability, privateMode,
-                            tasksAvailable = loaded != null && taskReadError == null)
-                        editing != null && loaded != null -> {
-                            BackHandler { if (!busy) viewModel.closeEditor() }
-                            val task = loaded.firstOrNull { it.id == editing }
-                            if (privateMode && task != null) {
-                                PrivateEditorRoute(content, viewModel::closeEditor)
-                            } else if (editing.isEmpty() || task != null) {
-                                TaskEditor(content, task, zone, busy, viewModel::closeEditor, viewModel::save)
-                            } else {
-                                TextButton(onClick = viewModel::closeEditor) { Text("Task unavailable. Return to dashboard") }
+                            key.planningRoute in setOf("decision-support", "maintenance") -> DecisionSupportScreen(
+                                modifier = content,
+                                tasks = loaded.orEmpty(),
+                                records = records,
+                                planning = planning,
+                                accountability = accountability,
+                                activity = activity,
+                                strategic = strategic,
+                                operational = operational,
+                                now = now,
+                                zone = zone,
+                                layout = layout,
+                                simplifyPrivacy = privateMode,
+                                close = { planning.route.value = null },
+                                decisionInputsReady = loaded != null && taskReadError == null && activityReady,
+                                openMaintenance = key.planningRoute == "maintenance",
+                            )
+                            key.planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
+                                zone, checkNotNull(key.planningRoute), categories, accountability, privateMode,
+                                tasksAvailable = loaded != null && taskReadError == null)
+                            key.editing != null && loaded != null -> {
+                                BackHandler { if (!busy) viewModel.closeEditor() }
+                                val task = loaded.firstOrNull { it.id == key.editing }
+                                if (privateMode && task != null) {
+                                    PrivateEditorRoute(content, viewModel::closeEditor)
+                                } else if (key.editing.isEmpty() || task != null) {
+                                    TaskEditor(content, task, zone, busy, viewModel::closeEditor, viewModel::save)
+                                } else {
+                                    TextButton(onClick = viewModel::closeEditor) { Text("Task unavailable. Return to dashboard") }
+                                }
                             }
+                            key.destination == AppDestination.DailyPlan ->
+                                PlanningContent(content, planning, activity, loaded.orEmpty(), zone, "plan", categories,
+                                    accountability, privateMode, tasksAvailable = loaded != null && taskReadError == null)
+                            key.destination == AppDestination.Tasks -> if (loaded == null) {
+                                Text(if (error == null) "Loading tasks…" else "Tasks unavailable")
+                            } else {
+                                TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
+                            }
+                            key.destination == AppDestination.Settings ->
+                                SettingsContent(content, themeMode,
+                                    onAccountability = { planning.route.value = "accountability-policy" },
+                                    onNotifications = { planning.route.value = "notification-settings" },
+                                    onAnalytics = { planning.route.value = "analytics" },
+                                    onPrivacyChange = { privateMode = it })
+                            key.dedicatedMode -> DedicatedDashboard(preferences, onExit = { dedicatedMode = false }) {
+                                home(true)
+                            }
+                            else -> home(false)
                         }
-                        destination == AppDestination.DailyPlan ->
-                            PlanningContent(content, planning, activity, loaded.orEmpty(), zone, "plan", categories,
-                                accountability, privateMode, tasksAvailable = loaded != null && taskReadError == null)
-                        destination == AppDestination.Tasks -> if (loaded == null) {
-                            Text(if (error == null) "Loading tasks…" else "Tasks unavailable")
-                        } else {
-                            TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
-                        }
-                        destination == AppDestination.Settings ->
-                            SettingsContent(content, themeMode,
-                                onAccountability = { planning.route.value = "accountability-policy" },
-                                onNotifications = { planning.route.value = "notification-settings" },
-                                onAnalytics = { planning.route.value = "analytics" },
-                                onPrivacyChange = { privateMode = it })
-                        dedicatedMode -> DedicatedDashboard(preferences, onExit = { dedicatedMode = false }) {
-                            home(true)
-                        }
-                        else -> home(false)
                     }
                 }
             }
@@ -376,6 +414,7 @@ private fun TaskListContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsContent(
     modifier: Modifier,
@@ -393,126 +432,159 @@ private fun SettingsContent(
     var metrics by rememberSaveable { mutableStateOf(preferences.showMetrics) }
     var density by rememberSaveable { mutableStateOf(preferences.density) }
     var clock by rememberSaveable { mutableStateOf(preferences.clock) }
+    val supervisorApp = context.applicationContext as app.personalsupervisor.platform.SupervisorApplication
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var showExportConfirm by rememberSaveable { mutableStateOf(false) }
+    var exportStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) {
+            exportStatus = "Export cancelled. No file was written."
+        } else {
+            exportStatus = "Exporting snapshot…"
+            scope.launch {
+                when (val result = supervisorApp.dataExport.exportToUri(uri, ZoneId.systemDefault())) {
+                    is DataExportResult.Success ->
+                        exportStatus = "Exported ${result.bytesWritten} bytes (UTF-8 JSON, schema 10)."
+                    DataExportResult.Cancelled ->
+                        exportStatus = "Export cancelled."
+                    is DataExportResult.Failed ->
+                        exportStatus = "Export failed: ${result.reason}"
+                }
+            }
+        }
+    }
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Heading("Settings")
 
-        SectionHeading("Privacy & Display")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Switch(
-                checked = privacy,
-                onCheckedChange = {
-                    privacy = it
-                    onPrivacyChange(it)
-                    saveDashboardPreference(context, "dashboard_privacy", it)
-                },
-                modifier = Modifier.semantics {
-                    contentDescription = "Simplify task titles and sensitive details"
-                },
-            )
-            Text("Simplify task titles and sensitive details")
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Switch(checked = metrics, onCheckedChange = {
-                metrics = it
-                saveDashboardPreference(context, "dashboard_metrics", it)
-            })
-            Text("Show daily metrics")
-        }
-        Options("Density: ${density.label}", DashboardDensity.entries, { it.label }, {
-            density = it
-            saveDashboardPreference(context, "dashboard_density", it.name)
-        })
-        Options("Clock: ${clock.label}", ClockPresentation.entries, { it.label }, {
-            clock = it
-            saveDashboardPreference(context, "dashboard_clock", it.name)
-        })
-        Text("Appearance", style = MaterialTheme.typography.titleMedium)
-        ThemeMode.entries.forEach { mode ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                androidx.compose.material3.RadioButton(
-                    selected = themeMode.value == mode,
-                    onClick = { themeMode.value = mode },
+        SettingsGroupCard("Privacy & Display") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Switch(
+                    checked = privacy,
+                    onCheckedChange = {
+                        privacy = it
+                        onPrivacyChange(it)
+                        saveDashboardPreference(context, "dashboard_privacy", it)
+                    },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Simplify task titles and sensitive details"
+                    },
                 )
-                Text(mode.label)
+                Text("Simplify task titles and sensitive details")
             }
-        }
-        Text("Theme preference is stored on this device.", style = MaterialTheme.typography.bodySmall)
-
-        SectionHeading("Assistance & Notifications")
-        TextButton(onClick = onAccountability) { Text("Accountability policy") }
-        TextButton(onClick = onNotifications) { Text("Accountability notifications") }
-        TextButton(onClick = onAnalytics) { Text("Accountability analytics") }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Switch(checked = dedicated, onCheckedChange = {
-                dedicated = it
-                saveDashboardPreference(context, "dashboard_enabled", it)
-            })
-            Text("Enable dedicated dashboard mode")
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Switch(checked = keepAwake, onCheckedChange = {
-                keepAwake = it
-                saveDashboardPreference(context, "dashboard_keep_awake", it)
-            })
-            Text("Keep screen awake while dashboard is visible")
-        }
-        Text("Disabled by default. Uses only the active window and is released on exit.", style = MaterialTheme.typography.bodySmall)
-
-        SectionHeading("Data & Local Export")
-        Text("Local data export (FR-10)", style = MaterialTheme.typography.titleMedium)
-        val supervisorApp = context.applicationContext as app.personalsupervisor.platform.SupervisorApplication
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        var showExportConfirm by rememberSaveable { mutableStateOf(false) }
-        var exportStatus by rememberSaveable { mutableStateOf<String?>(null) }
-        val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
-        ) { uri ->
-            if (uri == null) {
-                exportStatus = "Export cancelled. No file was written."
-            } else {
-                exportStatus = "Exporting snapshot…"
-                scope.launch {
-                    when (val result = supervisorApp.dataExport.exportToUri(uri, ZoneId.systemDefault())) {
-                        is DataExportResult.Success ->
-                            exportStatus = "Exported ${result.bytesWritten} bytes (UTF-8 JSON, schema 10)."
-                        DataExportResult.Cancelled ->
-                            exportStatus = "Export cancelled."
-                        is DataExportResult.Failed ->
-                            exportStatus = "Export failed: ${result.reason}"
-                    }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Switch(checked = metrics, onCheckedChange = {
+                    metrics = it
+                    saveDashboardPreference(context, "dashboard_metrics", it)
+                })
+                Text("Show daily metrics")
+            }
+            Text("Density: ${density.label}", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DashboardDensity.entries.forEach { option ->
+                    FilterChip(
+                        selected = density == option,
+                        onClick = {
+                            density = option
+                            saveDashboardPreference(context, "dashboard_density", option.name)
+                        },
+                        label = { Text(option.label) },
+                    )
                 }
             }
+            Text("Clock: ${clock.label}", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ClockPresentation.entries.forEach { option ->
+                    FilterChip(
+                        selected = clock == option,
+                        onClick = {
+                            clock = option
+                            saveDashboardPreference(context, "dashboard_clock", option.name)
+                        },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            Text("Appearance", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = themeMode.value == mode,
+                        onClick = { themeMode.value = mode },
+                        label = { Text(mode.label) },
+                    )
+                }
+            }
+            Text(
+                "Theme preference is stored on this device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        androidx.compose.material3.OutlinedButton(onClick = { showExportConfirm = true }) {
-            Text("Export local data (JSON)")
-        }
-        exportStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
-        SectionHeading("App & Build Info")
-        val pkgInfo = androidx.compose.runtime.remember(context) {
-            runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        SettingsGroupCard("Assistance & Notifications") {
+            SettingsActionRow("Accountability policy", onClick = onAccountability)
+            SettingsActionRow("Accountability notifications", onClick = onNotifications)
+            SettingsActionRow("Accountability analytics", onClick = onAnalytics, showDivider = false)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Switch(checked = dedicated, onCheckedChange = {
+                    dedicated = it
+                    saveDashboardPreference(context, "dashboard_enabled", it)
+                })
+                Text("Enable dedicated dashboard mode")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Switch(checked = keepAwake, onCheckedChange = {
+                    keepAwake = it
+                    saveDashboardPreference(context, "dashboard_keep_awake", it)
+                })
+                Text("Keep screen awake while dashboard is visible")
+            }
+            Text(
+                "Disabled by default. Uses only the active window and is released on exit.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Text(
-            "${androidx.compose.ui.res.stringResource(app.personalsupervisor.R.string.app_name)} · " +
-                context.packageName,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            "Version ${pkgInfo?.versionName ?: "0.5.0"} (${pkgInfo?.longVersionCode ?: 5L}) · " +
-                "Room schema 10 · Offline-first local records",
-            style = MaterialTheme.typography.bodySmall,
-        )
+
+        SettingsGroupCard("Data & Local Export") {
+            Text("Local data export (FR-10)", style = MaterialTheme.typography.titleMedium)
+            androidx.compose.material3.OutlinedButton(onClick = { showExportConfirm = true }) {
+                Text("Export local data (JSON)")
+            }
+            exportStatus?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        SettingsGroupCard("App & Build Info") {
+            val pkgInfo = androidx.compose.runtime.remember(context) {
+                runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+            }
+            Text(
+                "${androidx.compose.ui.res.stringResource(app.personalsupervisor.R.string.app_name)} · " +
+                    context.packageName,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                "Version ${pkgInfo?.versionName ?: "0.5.0"} (${pkgInfo?.longVersionCode ?: 5L}) · " +
+                    "Room schema 10 · Offline-first local records",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         if (showExportConfirm) {
             AlertDialog(
@@ -540,6 +612,14 @@ private fun SettingsContent(
     }
 }
 
+private fun AppDestination.icon() = when (this) {
+    AppDestination.CommandCenter -> AppIcons.CommandCenter
+    AppDestination.DailyPlan -> AppIcons.DailyPlan
+    AppDestination.Tasks -> AppIcons.Tasks
+    AppDestination.ActivityHistory -> AppIcons.ActivityHistory
+    AppDestination.Settings -> AppIcons.Settings
+}
+
 @Composable
 private fun PrimaryNavigation(
     destination: AppDestination,
@@ -548,14 +628,29 @@ private fun PrimaryNavigation(
 ) {
     val items = AppDestination.entries
     val labels = items.associateWith { it.label }
+    val navBarColors = NavigationBarItemDefaults.colors(
+        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val navRailColors = NavigationRailItemDefaults.colors(
+        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     if (layout == AdaptiveLayout.Compact) {
         NavigationBar {
             items.forEach { item ->
                 NavigationBarItem(
                     selected = destination == item,
                     onClick = { onNavigate(item) },
-                    icon = { Text(item.label.take(1), style = MaterialTheme.typography.labelLarge) },
+                    icon = { Icon(item.icon(), contentDescription = item.label) },
                     label = { Text(labels.getValue(item), maxLines = 1) },
+                    colors = navBarColors,
                 )
             }
         }
@@ -565,8 +660,9 @@ private fun PrimaryNavigation(
                 NavigationRailItem(
                     selected = destination == item,
                     onClick = { onNavigate(item) },
-                    icon = { Text(item.label.take(1), style = MaterialTheme.typography.titleMedium) },
+                    icon = { Icon(item.icon(), contentDescription = item.label) },
                     label = { Text(item.label) },
+                    colors = navRailColors,
                 )
             }
         }
@@ -587,35 +683,41 @@ private fun TaskCard(
     simplifyPrivacy: Boolean,
 ) {
     val details = task.details
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(privateLabel(simplifyPrivacy, details.title, "Private task"), style = MaterialTheme.typography.titleMedium)
-            if (!simplifyPrivacy) {
-                details.description?.let { Text(it) }
-                details.category?.let { Text("Category: $it") }
+    SurfaceCard(Modifier.fillMaxWidth()) {
+        Text(privateLabel(simplifyPrivacy, details.title, "Private task"), style = MaterialTheme.typography.titleMedium)
+        if (!simplifyPrivacy) {
+            details.description?.let {
+                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Importance: ${details.importance}/10")
-            details.estimatedMinutes?.let { Text("Estimate: $it min") }
-            details.deadline?.let {
-                Text("Deadline: ${it.localText(zone)}")
+            details.category?.let {
+                Text("Category: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (worked > 0) Text("Recorded time ${durationText(worked)}")
-            TextButton(onClick = onPlan) { Text("Task planning") }
-            TextButton(onClick = onStart) { Text("Start activity for task") }
-            val status = when {
-                task.isOverdue(now) -> StatusKind.Overdue
-                task.status == TaskStatus.Completed -> StatusKind.Completed
-                task.status == TaskStatus.InProgress -> StatusKind.Active
-                task.status == TaskStatus.Deferred -> StatusKind.Pending
-                else -> StatusKind.Pending
-            }
-            StatusIndicator(status)
-            Options(task.status.label, TaskStatus.entries, { it.label },
-                { viewModel.setStatus(task.id, it) }, enabled = !busy)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !busy, onClick = { viewModel.openEditor(task.id) }) { Text("Edit") }
-                TextButton(enabled = !busy, onClick = onDelete) { Text("Delete") }
-            }
+        }
+        Text("Importance: ${details.importance}/10", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        details.estimatedMinutes?.let {
+            Text("Estimate: $it min", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        details.deadline?.let {
+            Text("Deadline: ${it.localText(zone)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (worked > 0) {
+            Text("Recorded time ${durationText(worked)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onPlan) { Text("Task planning") }
+        TextButton(onClick = onStart) { Text("Start activity for task") }
+        val status = when {
+            task.isOverdue(now) -> StatusKind.Overdue
+            task.status == TaskStatus.Completed -> StatusKind.Completed
+            task.status == TaskStatus.InProgress -> StatusKind.Active
+            task.status == TaskStatus.Deferred -> StatusKind.Pending
+            else -> StatusKind.Pending
+        }
+        StatusIndicator(status)
+        Options(task.status.label, TaskStatus.entries, { it.label },
+            { viewModel.setStatus(task.id, it) }, enabled = !busy)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(enabled = !busy, onClick = { viewModel.openEditor(task.id) }) { Text("Edit") }
+            TextButton(enabled = !busy, onClick = onDelete) { Text("Delete") }
         }
     }
 }

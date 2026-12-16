@@ -35,9 +35,8 @@ internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, no
     }
     val reports by reportsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val pending = checkpoints.filter { it.commitmentId == current?.id && it.derivedStatus(now).open() }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Accountability", style = MaterialTheme.typography.titleMedium)
+    SurfaceCard(Modifier.fillMaxWidth()) {
+        Text("Accountability", style = MaterialTheme.typography.titleMedium)
             if (showAuthority) {
                 Text(current?.let { privateLabel(simplified, it.objective, "Private commitment") } ?: "No current commitment")
                 current?.let { Text("${resolveCommitmentRole(it.status).label} · ${it.status.words()}") }
@@ -82,7 +81,7 @@ internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, no
             }
         }
     }
-}
+
 
 @Composable
 internal fun AccountabilityContent(vm: AccountabilityViewModel, tasks: List<Task>, activity: ActivityViewModel,
