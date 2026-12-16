@@ -165,7 +165,7 @@ internal class AndroidSupervisionDelivery(
         )
         val publicNotification = NotificationCompat.Builder(context, channel.id())
             .setSmallIcon(R.drawable.ic_reminder)
-            .setContentTitle("Personal AI Supervisor")
+            .setContentTitle(context.getString(R.string.app_name))
             .setContentText("Supervisory attention requested.")
             .build()
         val notification = NotificationCompat.Builder(context, channel.id())

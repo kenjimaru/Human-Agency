@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,8 +134,30 @@ internal fun ReminderSettings(modifier: Modifier, close: () -> Unit, editPolicy:
         val restricted = rows.count { it.state == DeliveryState.Suppressed.name || it.state == DeliveryState.Expired.name }
         if (restricted > 0) Text("$restricted reminders suppressed or expired. Review open checkpoints in Accountability.")
 
-        TextButton(enabled = latest != null, onClick = { scope.launch { app.reminders.deleteHistory() } }) {
+        var confirmDeleteHistory by rememberSaveable { mutableStateOf(false) }
+        TextButton(enabled = latest != null, onClick = { confirmDeleteHistory = true }) {
             Text("Delete notification delivery history")
+        }
+        if (confirmDeleteHistory) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteHistory = false },
+                title = { Text("Delete notification delivery history?") },
+                text = {
+                    Text(
+                        "This clears local reminder delivery logs. Active commitments, analytics coverage markers, " +
+                            "and decline or cooldown restrictions remain intact.",
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteHistory = false }) { Text("Keep") }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDeleteHistory = false
+                        scope.launch { app.reminders.deleteHistory() }
+                    }) { Text("Delete delivery history") }
+                },
+            )
         }
     }
 }

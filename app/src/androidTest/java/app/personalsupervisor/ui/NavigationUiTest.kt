@@ -175,6 +175,60 @@ class NavigationUiTest {
         composeRule.onNodeWithTag("command-center").assertExists()
     }
 
+    @Test
+    fun settingsSectionsAndDeliveryHistoryConfirmationPreserveState() {
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithText("Privacy & Display").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Simplify task titles and sensitive details").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Assistance & Notifications").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Data & Local Export").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Export local data (JSON)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("App & Build Info").performScrollTo().assertIsDisplayed()
+
+        // Seed a reminder delivery row and verify Keep vs Delete delivery history confirmation.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val now = Instant.now().toEpochMilli()
+        val rowId = "p13-delivery-${UUID.randomUUID()}"
+        val db = TaskDatabase.open(context)
+        runBlocking {
+            db.reminders().insert(
+                app.personalsupervisor.data.ReminderRow(
+                    id = rowId,
+                    subject = "commitment:p13",
+                    commitmentId = "p13",
+                    checkpointId = null,
+                    purpose = "Check reminder",
+                    due = now - 10_000_000L,
+                    expires = now - 9_000_000L,
+                    followUp = false,
+                    state = "Posted",
+                    updated = now - 10_000_000L,
+                    posted = now - 10_000_000L,
+                    reason = null,
+                    hidden = false,
+                ),
+            )
+        }
+
+        composeRule.onNodeWithText("Accountability notifications").performScrollTo().performClick()
+        composeRule.onNodeWithText("Delete notification delivery history").performScrollTo().performClick()
+        composeRule.onNodeWithText("Delete notification delivery history?").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep").performClick()
+        runBlocking {
+            org.junit.Assert.assertFalse(db.reminders().find(rowId)?.hidden ?: true)
+        }
+
+        composeRule.onNodeWithText("Delete notification delivery history").performScrollTo().performClick()
+        composeRule.onNodeWithText("Delete delivery history").performClick()
+        composeRule.waitUntil(10_000) {
+            runBlocking {
+                val row = db.reminders().find(rowId)
+                row == null || row.hidden
+            }
+        }
+        db.close()
+    }
+
     private fun syntheticPlanPayload(taskId: String): String {
         val block = JSONObject()
             .put("title", "Synthetic objective")

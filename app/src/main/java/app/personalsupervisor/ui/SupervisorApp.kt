@@ -398,42 +398,8 @@ private fun SettingsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Heading("Settings")
-        TextButton(onClick = onAccountability) { Text("Accountability policy") }
-        TextButton(onClick = onNotifications) { Text("Accountability notifications") }
-        TextButton(onClick = onAnalytics) { Text("Accountability analytics") }
-        Text("Appearance", style = MaterialTheme.typography.titleMedium)
-        ThemeMode.entries.forEach { mode ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                androidx.compose.material3.RadioButton(
-                    selected = themeMode.value == mode,
-                    onClick = { themeMode.value = mode },
-                )
-                Text(mode.label)
-            }
-        }
-        Text("Theme preference is stored on this device.")
-        SectionHeading("Dedicated dashboard")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Switch(checked = dedicated, onCheckedChange = {
-                dedicated = it
-                saveDashboardPreference(context, "dashboard_enabled", it)
-            })
-            Text("Enable dedicated dashboard mode")
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Switch(checked = keepAwake, onCheckedChange = {
-                keepAwake = it
-                saveDashboardPreference(context, "dashboard_keep_awake", it)
-            })
-            Text("Keep screen awake while dashboard is visible")
-        }
-        Text("Disabled by default. Uses only the active window and is released on exit.")
+
+        SectionHeading("Privacy & Display")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Switch(
@@ -465,6 +431,45 @@ private fun SettingsContent(
             clock = it
             saveDashboardPreference(context, "dashboard_clock", it.name)
         })
+        Text("Appearance", style = MaterialTheme.typography.titleMedium)
+        ThemeMode.entries.forEach { mode ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.RadioButton(
+                    selected = themeMode.value == mode,
+                    onClick = { themeMode.value = mode },
+                )
+                Text(mode.label)
+            }
+        }
+        Text("Theme preference is stored on this device.", style = MaterialTheme.typography.bodySmall)
+
+        SectionHeading("Assistance & Notifications")
+        TextButton(onClick = onAccountability) { Text("Accountability policy") }
+        TextButton(onClick = onNotifications) { Text("Accountability notifications") }
+        TextButton(onClick = onAnalytics) { Text("Accountability analytics") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = dedicated, onCheckedChange = {
+                dedicated = it
+                saveDashboardPreference(context, "dashboard_enabled", it)
+            })
+            Text("Enable dedicated dashboard mode")
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = keepAwake, onCheckedChange = {
+                keepAwake = it
+                saveDashboardPreference(context, "dashboard_keep_awake", it)
+            })
+            Text("Keep screen awake while dashboard is visible")
+        }
+        Text("Disabled by default. Uses only the active window and is released on exit.", style = MaterialTheme.typography.bodySmall)
+
+        SectionHeading("Data & Local Export")
         Text("Local data export (FR-10)", style = MaterialTheme.typography.titleMedium)
         val supervisorApp = context.applicationContext as app.personalsupervisor.platform.SupervisorApplication
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -493,6 +498,22 @@ private fun SettingsContent(
             Text("Export local data (JSON)")
         }
         exportStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+
+        SectionHeading("App & Build Info")
+        val pkgInfo = androidx.compose.runtime.remember(context) {
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        }
+        Text(
+            "${androidx.compose.ui.res.stringResource(app.personalsupervisor.R.string.app_name)} · " +
+                context.packageName,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            "Version ${pkgInfo?.versionName ?: "0.5.0"} (${pkgInfo?.longVersionCode ?: 5L}) · " +
+                "Room schema 10 · Offline-first local records",
+            style = MaterialTheme.typography.bodySmall,
+        )
+
         if (showExportConfirm) {
             AlertDialog(
                 onDismissRequest = { showExportConfirm = false },

@@ -148,7 +148,7 @@ internal class AndroidReminderDelivery(private val context: Context, private val
     private fun notification(channel: ReminderChannel, text: String): NotificationCompat.Builder {
         val public = NotificationCompat.Builder(context, channel.id())
             .setSmallIcon(R.drawable.ic_reminder)
-            .setContentTitle("Personal AI Supervisor")
+            .setContentTitle(context.getString(R.string.app_name))
             .setContentText("An accountability reminder is available.")
             .build()
         return NotificationCompat.Builder(context, channel.id())
