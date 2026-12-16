@@ -154,3 +154,8 @@ Completed G0/T02 synthetic manual readiness walkthrough on **Sony Xperia XZ3 SOV
 ## Order 008F.2 — CP-008F.2 Corrective Command Center Polish & Universal Deployment
 
 Completed Phases P1.1–P1.3b and P2.1–P2.2b on `polish/008f2-p1.1`..`p1.3`, fast-forward merged into `main` (`ffc0f0cd`), and deployed `Human Agency` (`app-debug.apk`, `0.5.0`/`5`, Room schema 10) to **Sony Xperia XZ3 SOV39** (`QUAL` removed) and **Acer Iconia P10-11** (`QUAL` retained untouched). Host verification: 148/148 JVM tests, 0 lint errors; physical UI QUAL: 24/27 (+3 opt-in skips, 0 failures) on both devices. Voluntary 008G field evaluation remains `NOT STARTED / NOT ASSESSED`; 008H.1 one-way sync not started.
+
+
+## Order 008F.3, 008H.1 & 008I.1 — `CP-008I.1` Design System, Local Sync, Sleep Logs & Maintenance Tab
+
+Fast-forward merged `008F.3` (Calm Precision design system + D1.2 micro-polish), `008H.1` (deterministic SAF snapshot sync export/import overwrite), and `008I.1` (Room schema 10→11 `sleep_logs` + `MIGRATION_10_11`, Sleep Logs & Analysis, Dedicated Maintenance Tab, Sync v11) into `main` (`dcbe771f`, `156/156` JVM, `0` lint errors, `SleepMigrationTest` `1/1` & `24/27` UI QUAL on Acer). In-place upgraded `Human Agency` (`E898B56C...`) on **Acer Iconia P10-11** (`ceDataInode=2338861` preserved, clean launch `3645 ms`); **Sony Xperia XZ3 SOV39** (`QV713TCL1L`) is pending reconnection for its in-place upgrade.

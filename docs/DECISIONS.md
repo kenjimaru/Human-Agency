@@ -208,3 +208,9 @@ Execute owner-authorized additive Room `AutoMigration(from = 8, to = 9)` adding 
 
 - **Product identity & QUAL separation:** Production builds (`app.personalsupervisor`) use the `Human Agency` label and deep-teal/mint adaptive launcher icon (`ic_launcher`), while `app.personalsupervisor.qual` retains `Supervisor — QUAL` with a distinct slate/amber `Q` icon for off-device testing on Acer.
 - **Option 1 sideload & hands-off boundary:** Accepted debug-signed `app-debug.apk` (`47E33053...`) for universal sideload to Sony Xperia XZ3 and Acer Iconia P10-11 while release keystore signing remains deferred; both production installs are strictly hands-off and independent until Order `008H.1` sync.
+
+
+## Order 008H.1 & 008I.1 — Local Snapshot Sync & Sleep/Maintenance (`CP-008I.1`)
+
+- **Offline SAF snapshot sync (`008H.1`):** Device-to-device transfer uses a deterministic pure-Kotlin JSON envelope (`formatVersion=1`, `schemaVersion=11`, `payloadSha256`) and atomic Room `withTransaction` overwrite import with explicit owner confirmation (`Replace local data`), preserving zero network permissions (`INTERNET` absent).
+- **Schema 10 → 11 (`008I.1`):** Added `sleep_logs` via explicit `MIGRATION_10_11` (verified against exported `10.json` in `SleepMigrationTest`) alongside dedicated `MaintenanceScreen` built on existing `OperationalRepository` recurrence rules/occurrences (separate from personal habits). Production upgrades strictly use `adb install -r` to preserve `ceDataInode`/`deDataInode`.

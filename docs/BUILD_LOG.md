@@ -646,3 +646,6 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
   - **Sony Xperia XZ3 SOV39:** Installed cleanly (`appId=10187`), single cold launch `1495 ms`, removed `app.personalsupervisor.qual` & `.qual.test`.
   - **Acer Iconia P10-11:** Upgraded in-place (`appId=10595`), single cold launch `3067 ms` (Expanded 3-column layout), retained isolated `app.personalsupervisor.qual` (`appId=10601`).
 - See `docs/008F2_P3_DEPLOYMENT_CHECKPOINT.md` for full checkpoint and retained boundaries.
+
+
+- `2026-12-16` (`CP-008I.1`, `main` / code `dcbe771f`): Ratified `008F.3` (Calm Precision design system), `008H.1` (Local Snapshot Sync), and `008I.1` (Sleep Logs & Analysis schema 10→11 + Dedicated Maintenance Tab). `156/156` JVM unit tests, `0` lint errors (`12` debug / `8` QUAL warnings), `SleepMigrationTest` `1/1` passed on Acer QUAL, `24/27` (`3` opt-in skipped) UI QUAL on Acer. Debug APK `33,438,916` bytes (`E898B56C269644F142D724046536BC61A80070D42984EF05FC74965750403C7E`) installed in-place (`adb install -r`) on Acer (`ceDataInode=2338861` preserved, cold launch `3645 ms`); Sony Xperia XZ3 (`QV713TCL1L`) pending reconnection.

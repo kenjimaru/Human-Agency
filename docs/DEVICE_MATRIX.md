@@ -338,3 +338,11 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | **Sony Xperia XZ3 SOV39** *(Primary permanent pocket device)* | **UI QUAL (`a8dbffd`):** `27` discovered — **`24 passed, 3 opt-in skipped, 0 failed`** (`42.859s`). **Production P3:** Deployed `Human Agency` (`app.personalsupervisor`, `app-debug.apk` SHA-256 `47E33053...`, `appId=10187`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-16 17:40:14`); single clean cold launch `1495 ms`; `app.personalsupervisor.qual` and `.qual.test` uninstalled. Strictly hands-off. |
 | **Acer Iconia P10-11** *(Expanded strategic command station)* | **UI QUAL (`a8dbffd`):** `27` discovered — **`24 passed, 3 opt-in skipped, 0 failed`** (`57.522s`). **Production P3:** Upgraded `app.personalsupervisor` in-place (`-r`, `appId=10595`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-16 18:02:06`); single clean cold launch `3067 ms` (Expanded 3-column layout); isolated `app.personalsupervisor.qual` (`appId=10601`) retained untouched for future off-device testing. Strictly hands-off. |
 | **Nokia 6.1 Plus / OPPO Reno2 F / Galaxy A33** | Nokia deferred; OPPO non-gating; Galaxy A33 out of scope. |
+
+
+## Order 008I.1 — `CP-008I.1` Production In-Place Upgrade (`Human Agency`, Code `dcbe771f`, Schema 11)
+
+| Environment | Result |
+| --- | --- |
+| **Acer Iconia P10-11** *(Expanded strategic command station)* | **In-place upgraded (`adb install -r`)** to `app-debug.apk` (`33,438,916` bytes, SHA-256 `E898B56C269644F142D724046536BC61A80070D42984EF05FC74965750403C7E`). `appId=10595`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-16 23:54:26`, `ceDataInode=2338861` & `deDataInode=2224403` unchanged; clean cold launch `Status: ok` (`3645 ms`). `app.personalsupervisor.qual` (`appId=10601`, `ceDataInode=2355123`) untouched. |
+| **Sony Xperia XZ3 SOV39** *(Primary permanent pocket device)* | **PENDING / OFFLINE** (not present in `adb devices -l` during D2 run). Reconnect & unlock to execute in-place `adb install -r` (`E898B56C...`) and verify `ceDataInode`/`deDataInode` preservation. |
