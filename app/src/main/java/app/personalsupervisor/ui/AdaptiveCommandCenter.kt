@@ -118,6 +118,7 @@ internal fun AdaptiveCommandCenter(
     tasksError: String? = null,
     activityReady: Boolean = true,
     onAfterActionReview: () -> Unit = { planning.route.value = "after-action-review" },
+    onMaintenance: () -> Unit = { planning.route.value = "maintenance" },
     dedicated: Boolean = false,
 ) {
     val settings by planning.settings.collectAsStateWithLifecycle()
@@ -227,7 +228,10 @@ internal fun AdaptiveCommandCenter(
                     Text("Today's outcome evidence is unavailable or still loading.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (snapshot.whatChanged.hasDeletedHistory) Text("Historical deletion recorded; coverage is partial.")
-                FlushActionLink("Accountability analytics", onClick = { planning.route.value = "analytics" })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlushActionLink("Accountability analytics", onClick = { planning.route.value = "analytics" })
+                    FlushActionLink("Sleep logs", onClick = { planning.route.value = "sleep" })
+                }
             }
             SurfaceCard {
                 SectionHeading("Protect and maintain")
@@ -236,7 +240,7 @@ internal fun AdaptiveCommandCenter(
                         "${snapshot.protectAndMaintain.openDueOccurrenceCount} open recurring responsibilities",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FlushActionLink("Review maintenance", onClick = { planning.route.value = "maintenance" })
+                FlushActionLink("Review maintenance", onClick = onMaintenance)
             }
             AccountabilitySummary(accountability, zone, now, privateMode, dedicated = dedicated, records = records,
                 showAuthority = false) { planning.route.value = "accountability" }

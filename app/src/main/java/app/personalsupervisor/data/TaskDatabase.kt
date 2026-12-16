@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import app.personalsupervisor.data.RecoveryHistoryRow
 import app.personalsupervisor.data.CommitmentRow
@@ -62,8 +64,8 @@ internal interface TaskDao {
         AccountabilityPolicyRow::class, ReminderRow::class, InterventionRow::class, InterventionRestriction::class,
         StrategicObjectiveRow::class, DailyMissionRow::class,
         TaskExecutionSpecRow::class, RecurrenceRuleRow::class, RecurrenceOccurrenceRow::class,
-        ActivityFunctionalContextRow::class],
-    version = 10,
+        ActivityFunctionalContextRow::class, SleepLogEntity::class],
+    version = 11,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
@@ -82,12 +84,23 @@ internal abstract class TaskDatabase : RoomDatabase() {
     abstract fun interventions(): InterventionDao
     abstract fun strategic(): StrategicMissionDao
     abstract fun operational(): OperationalDao
+    abstract fun sleepLogs(): SleepLogDao
 
     companion object {
         const val NAME = "supervisor-tasks.db"
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sleep_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `localDate` TEXT NOT NULL, `bedtimeEpochMillis` INTEGER NOT NULL, `sleepEpochMillis` INTEGER NOT NULL, `wakeEpochMillis` INTEGER NOT NULL, `note` TEXT, `createdAtEpochMillis` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sleep_logs_localDate` ON `sleep_logs` (`localDate`)")
+            }
+        }
+
         fun open(context: Context, name: String = NAME): TaskDatabase =
             Room.databaseBuilder(context.applicationContext, TaskDatabase::class.java, name)
+                .addMigrations(MIGRATION_10_11)
                 .build()
     }
 }

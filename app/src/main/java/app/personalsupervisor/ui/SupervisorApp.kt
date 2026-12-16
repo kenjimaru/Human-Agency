@@ -57,6 +57,7 @@ import app.personalsupervisor.data.SyncSnapshotValidationResult
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.personalsupervisor.domain.Task
@@ -85,6 +86,7 @@ private enum class AppDestination(val label: String) {
     DailyPlan("Daily Plan"),
     Tasks("Tasks"),
     ActivityHistory("Activity History"),
+    Maintenance("Maintenance"),
     Settings("Settings"),
 }
 
@@ -117,6 +119,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    val sleepViewModel = androidx.compose.runtime.remember(context) {
+        SleepViewModel((context.applicationContext as app.personalsupervisor.platform.SupervisorApplication).sleep)
+    }
     var privateMode by rememberSaveable { mutableStateOf(readDashboardPreferences(context).simplifyPrivacy) }
     val themeMode = rememberThemeMode()
     var dedicatedMode by rememberSaveable { mutableStateOf(false) }
@@ -187,6 +192,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             tasksLoading = loaded == null && taskReadError == null,
                             tasksError = taskReadError,
                             activityReady = activityReady, onAfterActionReview = { openReview(null) },
+                            onMaintenance = { navigate(AppDestination.Maintenance) },
                             dedicated = dedicated)
                     }
                     val currentActivityEditor = activityEditor
@@ -238,6 +244,15 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 privateMode,
                                 onAfterActionReview = { openReview("analytics") },
                                 close = { planning.route.value = null })
+                            key.planningRoute == "sleep" -> SleepScreen(
+                                modifier = singleColumnContent,
+                                vm = sleepViewModel,
+                                now = now,
+                                zone = zone,
+                                clock = preferences.clock,
+                                simplifyPrivacy = privateMode,
+                                close = { planning.route.value = null },
+                            )
                             key.planningRoute == "after-action-review" -> AfterActionReviewScreen(
                                 modifier = singleColumnContent,
                                 tasks = loaded.orEmpty(),
@@ -299,6 +314,8 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             } else {
                                 TaskListContent(singleColumnContent, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
                             }
+                            key.destination == AppDestination.Maintenance ->
+                                MaintenanceScreen(singleColumnContent, operational, now, zone, privateMode)
                             key.destination == AppDestination.Settings ->
                                 SettingsContent(singleColumnContent, themeMode,
                                     onAccountability = { planning.route.value = "accountability-policy" },
@@ -726,6 +743,7 @@ private fun AppDestination.icon() = when (this) {
     AppDestination.DailyPlan -> AppIcons.DailyPlan
     AppDestination.Tasks -> AppIcons.Tasks
     AppDestination.ActivityHistory -> AppIcons.ActivityHistory
+    AppDestination.Maintenance -> AppIcons.Maintenance
     AppDestination.Settings -> AppIcons.Settings
 }
 
@@ -758,7 +776,7 @@ private fun PrimaryNavigation(
                     selected = destination == item,
                     onClick = { onNavigate(item) },
                     icon = { Icon(item.icon(), contentDescription = item.label) },
-                    label = { Text(labels.getValue(item), maxLines = 1) },
+                    label = { Text(labels.getValue(item), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     colors = navBarColors,
                 )
             }

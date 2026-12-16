@@ -4,7 +4,7 @@ import java.security.MessageDigest
 import java.util.TreeMap
 
 internal const val SYNC_SNAPSHOT_FORMAT_VERSION = 1
-internal const val SYNC_SNAPSHOT_SCHEMA_VERSION = 10
+internal const val SYNC_SNAPSHOT_SCHEMA_VERSION = 11
 
 internal val SYNC_SNAPSHOT_TABLES: List<String> = listOf(
     "tasks",
@@ -26,6 +26,7 @@ internal val SYNC_SNAPSHOT_TABLES: List<String> = listOf(
     "recurrence_rules",
     "recurrence_occurrences",
     "activity_functional_context",
+    "sleep_logs",
 )
 
 internal val SYNC_CLEAR_TABLES: List<String> = listOf("reminder_delivery") + SYNC_SNAPSHOT_TABLES.reversed()
