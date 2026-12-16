@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.personalsupervisor.domain.*
@@ -174,48 +177,64 @@ internal fun ActivityForm(
     }
     var estimate by rememberSaveable(form.requestId) { mutableStateOf("") }
     var error by rememberSaveable(form.requestId) { mutableStateOf<String?>(null) }
+    var showOptional by rememberSaveable(form.requestId) { mutableStateOf(!form.timer) }
     BackHandler { if (!busy) vm.editor.value = null }
     Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Heading(if (form.timer) "Start activity" else if (record == null) "Log activity" else "Edit activity")
-        ActivityField(title, { title = it }, "Activity title")
-        ActivityField(description, { description = it }, "Description")
-        Options("Choose category", categories, { it }, { category = it })
-        ActivityField(category, { category = it }, "Category")
+        ActivityField(title, { title = it }, "Activity title", imeAction = if (form.timer && !showOptional) ImeAction.Done else ImeAction.Next)
         val taskChoices = (listOf(null) + tasks.map { it.id } + listOfNotNull(task)).distinct()
         val taskName: (String?) -> String = { id ->
             if (id == null) "No associated task" else tasks.find { it.id == id }?.details?.title ?: "Deleted task"
         }
-        if (!simplifyPrivacy) Options(taskName(task), taskChoices, taskName, { task = it })
-        ActivityField(planned, { planned = it }, "Planned minutes")
-        Options(intention.name, Intention.entries, { it.name }, { intention = it })
-        if (!form.timer) {
-            Text("Enter local date and time as YYYY-MM-DDTHH:MM. Include the UTC offset when a time occurs twice.")
-            ActivityField(start, { start = it }, "Start date and time")
-            ActivityField(end, { end = it }, "End date and time")
-            ActivityField(estimate, { estimate = it }, "Estimated minutes (optional)")
-            Text(if (record == null) "A blank estimate uses the time between start and end."
-                else "A blank estimate preserves the duration if the timestamps are unchanged.")
-            Options(ratingLabel(rating), listOf(null, 2, 1, 0, -1, -2), ::ratingLabel, { rating = it })
+        val submitForm = {
+            try {
+                val input = ActivityDetails(title.trim(), category.trim(), task, minutes(planned),
+                    description.trim().ifEmpty { null }, intention, rating, notes.trim().ifEmpty { null })
+                val from = if (form.timer) 0 else parseActivityTime(start, zone)
+                val to = if (form.timer) 0 else parseActivityTime(end, zone)
+                require(form.timer || to <= System.currentTimeMillis()) { "End must be in the past." }
+                val actual = minutes(estimate)?.times(60_000L)
+                    ?: record?.actual?.takeIf { from == record.start && to == record.end } ?: (to - from)
+                vm.submit(form, input, from, to, actual)
+            } catch (failure: IllegalArgumentException) {
+                error = failure.message
+            }
         }
-        ActivityField(notes, { notes = it }, "Notes")
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Row {
-            Button(enabled = !busy, onClick = {
-                try {
-                    val input = ActivityDetails(title.trim(), category.trim(), task, minutes(planned),
-                        description.trim().ifEmpty { null }, intention, rating, notes.trim().ifEmpty { null })
-                    val from = if (form.timer) 0 else parseActivityTime(start, zone)
-                    val to = if (form.timer) 0 else parseActivityTime(end, zone)
-                    require(form.timer || to <= System.currentTimeMillis()) { "End must be in the past." }
-                    val actual = minutes(estimate)?.times(60_000L)
-                        ?: record?.actual?.takeIf { from == record.start && to == record.end } ?: (to - from)
-                    vm.submit(form, input, from, to, actual)
-                } catch (failure: IllegalArgumentException) {
-                    error = failure.message
-                }
-            }) { Text(if (form.timer) "Start timer" else "Save activity") }
-            TextButton(enabled = !busy, onClick = { vm.editor.value = null }) { Text("Back") }
+        if (form.timer) {
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy, onClick = submitForm) { Text("Start timer") }
+                TextButton(enabled = !busy, onClick = { vm.editor.value = null }) { Text("Back") }
+            }
+            TextButton(onClick = { showOptional = !showOptional }) {
+                Text(if (showOptional) "Hide optional details" else "Optional details (category, plan, notes)")
+            }
+        }
+        if (showOptional) {
+            ActivityField(description, { description = it }, "Description")
+            Options("Choose category", categories, { it }, { category = it })
+            ActivityField(category, { category = it }, "Category")
+            if (!simplifyPrivacy) Options(taskName(task), taskChoices, taskName, { task = it })
+            ActivityField(planned, { planned = it }, "Planned minutes", numeric = true)
+            Options(intention.name, Intention.entries, { it.name }, { intention = it })
+            if (!form.timer) {
+                Text("Enter local date and time as YYYY-MM-DDTHH:MM. Include the UTC offset when a time occurs twice.")
+                ActivityField(start, { start = it }, "Start date and time")
+                ActivityField(end, { end = it }, "End date and time")
+                ActivityField(estimate, { estimate = it }, "Estimated minutes (optional)", numeric = true)
+                Text(if (record == null) "A blank estimate uses the time between start and end."
+                    else "A blank estimate preserves the duration if the timestamps are unchanged.")
+                Options(ratingLabel(rating), listOf(null, 2, 1, 0, -1, -2), ::ratingLabel, { rating = it })
+            }
+            ActivityField(notes, { notes = it }, "Notes", imeAction = ImeAction.Done)
+        }
+        if (!form.timer) {
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy, onClick = submitForm) { Text("Save activity") }
+                TextButton(enabled = !busy, onClick = { vm.editor.value = null }) { Text("Back") }
+            }
         }
     }
 }
@@ -245,8 +264,24 @@ private fun ConfirmActivity(title: String, action: String, dismiss: () -> Unit, 
 }
 
 @Composable
-private fun ActivityField(value: String, change: (String) -> Unit, label: String) {
-    OutlinedTextField(value, change, modifier = Modifier.fillMaxWidth(), label = { Text(label) })
+private fun ActivityField(
+    value: String,
+    change: (String) -> Unit,
+    label: String,
+    numeric: Boolean = false,
+    imeAction: ImeAction = ImeAction.Next,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = change,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+            imeAction = imeAction,
+        ),
+    )
 }
 
 private fun minutes(input: String): Int? {

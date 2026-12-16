@@ -168,4 +168,88 @@ class DecisionSupportUiTest {
             assertNotNull(db.activities().active())
         }
     }
+
+    @Test
+    fun p12_prefilledMissionEditDraftRetentionAndDeleteConfirmation() {
+        val today = now.atZone(zone).toLocalDate()
+        val strategicRepo = StrategicMissionRepository(db, clock)
+        runBlocking {
+            strategicRepo.saveDailyMission(
+                localDate = today,
+                zone = zone,
+                intention = "Initial mission",
+                completionCriterion = "Initial criterion",
+            )
+        }
+        val strategicVm = StrategicMissionViewModel(strategicRepo)
+        val planningVm = PlanningViewModel(planning, RecoveryHistoryRepository(db))
+        val accountabilityVm = AccountabilityViewModel(accountability, clock)
+        val activityVm = ActivityViewModel(activities, ActivityClock { Reading(now.toEpochMilli(), 10_000L, 1) })
+        val privacy = mutableStateOf(false)
+
+        ui.setContent {
+            SupervisorTheme(ThemeMode.Light) {
+                DecisionSupportScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    tasks = emptyList(),
+                    records = emptyList(),
+                    planning = planningVm,
+                    accountability = accountabilityVm,
+                    activity = activityVm,
+                    strategic = strategicVm,
+                    now = now,
+                    zone = zone,
+                    layout = AdaptiveLayout.Compact,
+                    simplifyPrivacy = privacy.value,
+                    close = {},
+                )
+            }
+        }
+
+        // Prefilled mission edit when Privacy Mode is OFF.
+        ui.waitUntil(10_000) {
+            ui.onAllNodesWithText("Initial mission").fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithText("Initial criterion").assertExists()
+
+        // Privacy Mode ON blocks editor and hides private mission text in visual & semantic trees.
+        privacy.value = true
+        ui.waitForIdle()
+        ui.onNodeWithText("To edit private details, turn off Privacy Mode explicitly in Settings.").assertExists()
+        ui.onNodeWithText("Initial mission", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        ui.onNodeWithText("Initial criterion", substring = true, useUnmergedTree = true).assertDoesNotExist()
+
+        // Privacy OFF restores prefill; edit draft and trigger a stale-revision conflict -> draft must be retained.
+        privacy.value = false
+        ui.waitForIdle()
+        val draftField = ui.onNode(hasSetTextAction() and hasText("Initial mission"))
+        draftField.performScrollTo().performTextReplacement("Edited draft mission")
+        ui.waitForIdle()
+
+        // Bump revision concurrently in Room while UI holds stale revision 1, then verify draft stays intact.
+        runBlocking {
+            strategicRepo.saveDailyMission(
+                localDate = today,
+                zone = zone,
+                intention = "Concurrent mission",
+                expectedRevision = 1,
+            )
+        }
+        ui.waitForIdle()
+        ui.onNodeWithText("Edited draft mission").assertExists()
+
+        // Delete mission confirmation: Keep cancels with zero writes; Delete mission removes record.
+        ui.onNodeWithText("Delete mission").performScrollTo().performClick()
+        ui.onNodeWithText("Delete daily mission?").assertIsDisplayed()
+        ui.onNodeWithText("Keep").performClick()
+        runBlocking { assertEquals(1, strategicRepo.missions.first().size) }
+
+        ui.onNodeWithText("Delete mission").performScrollTo().performClick()
+        ui.onNodeWithText("Delete daily mission?").assertIsDisplayed()
+        val deleteNodes = ui.onAllNodesWithText("Delete mission")
+        deleteNodes[deleteNodes.fetchSemanticsNodes().lastIndex].performClick()
+        ui.waitUntil(10_000) {
+            runBlocking { strategicRepo.missions.first().isEmpty() }
+        }
+    }
 }

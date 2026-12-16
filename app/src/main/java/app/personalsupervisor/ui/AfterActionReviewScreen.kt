@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.personalsupervisor.domain.*
@@ -88,7 +91,7 @@ internal fun AfterActionReviewScreen(
     }
 
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,24 +277,28 @@ internal fun AfterActionReviewScreen(
                             value = qChanged,
                             onValueChange = { qChanged = it },
                             label = { Text("What changed?") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = qInitiation,
                             onValueChange = { qInitiation = it },
                             label = { Text("What helped or hindered initiation (if known)?") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = qImportant,
                             onValueChange = { qImportant = it },
                             label = { Text("What remains important?") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = qDifferent,
                             onValueChange = { qDifferent = it },
                             label = { Text("What will I choose differently?") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }

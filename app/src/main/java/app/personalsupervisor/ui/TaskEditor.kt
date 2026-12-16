@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.personalsupervisor.domain.Task
@@ -79,7 +80,7 @@ internal fun TaskEditor(
             steps = 9,
             enabled = !busy,
         )
-        Field(estimate, { estimate = it }, "Estimated minutes", busy, numeric = true)
+        Field(estimate, { estimate = it }, "Estimated minutes", busy, numeric = true, imeAction = ImeAction.Done)
         Text(deadline?.let { "Deadline: ${it.localText(zone)}" } ?: "No deadline")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = !busy, onClick = {
@@ -137,6 +138,7 @@ private fun Field(
     busy: Boolean,
     singleLine: Boolean = true,
     numeric: Boolean = false,
+    imeAction: ImeAction = ImeAction.Next,
 ) {
     OutlinedTextField(
         value = value,
@@ -145,7 +147,10 @@ private fun Field(
         modifier = Modifier.fillMaxWidth(),
         enabled = !busy,
         singleLine = singleLine,
-        keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+            imeAction = imeAction,
+        ),
     )
 }
 

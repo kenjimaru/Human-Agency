@@ -4,6 +4,8 @@ import app.personalsupervisor.data.PlanRevision
 import app.personalsupervisor.domain.ActivityDetails
 import app.personalsupervisor.domain.ActivityRecord
 import app.personalsupervisor.domain.Confidence
+import app.personalsupervisor.domain.DailyMission
+import app.personalsupervisor.domain.DailyMissionStatus
 import app.personalsupervisor.domain.Intention
 import app.personalsupervisor.domain.Recording
 import app.personalsupervisor.domain.Task
@@ -148,6 +150,85 @@ class CommandCenterTest {
         assertNull(acceptedPlanForHome(listOf(future, laterProposal), today))
         assertEquals(accepted, acceptedPlanForHome(revisions, today.plusDays(1)))
         assertTrue(isStaleAcceptedPlan(accepted, today.plusDays(1), today.plusDays(1).atStartOfDay(zone).toInstant()))
+    }
+
+    @Test
+    fun missionDraftPrefillsExistingMissionWhenPrivacyOffAndNotDirty() {
+        val mission = DailyMission(
+            id = "m1",
+            localDate = LocalDate.parse("2026-12-16"),
+            zoneId = "UTC",
+            intention = "Finish qualification",
+            completionCriterion = "All tests green",
+            objectiveId = "obj-1",
+            taskId = "task-1",
+            status = DailyMissionStatus.Selected,
+            revision = 2,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val loaded = syncMissionDraft(MissionDraftState(), mission, simplifyPrivacy = false)
+        assertEquals("Finish qualification", loaded.intention)
+        assertEquals("All tests green", loaded.criterion)
+        assertEquals("obj-1", loaded.objectiveId)
+        assertEquals("task-1", loaded.taskId)
+        assertFalse(loaded.dirty)
+        assertEquals("m1:2", loaded.prefilledKey)
+    }
+
+    @Test
+    fun missionDraftDoesNotPrefillOrExposeTextWhenPrivacyOn() {
+        val mission = DailyMission(
+            id = "m1",
+            localDate = LocalDate.parse("2026-12-16"),
+            zoneId = "UTC",
+            intention = "Private mission",
+            completionCriterion = "Private criterion",
+            objectiveId = null,
+            taskId = null,
+            status = DailyMissionStatus.Selected,
+            revision = 1,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val loaded = syncMissionDraft(MissionDraftState(), mission, simplifyPrivacy = true)
+        assertEquals("", loaded.intention)
+        assertEquals("", loaded.criterion)
+        assertNull(loaded.prefilledKey)
+
+        val clearedOnToggle = syncMissionDraft(
+            MissionDraftState(intention = "Private mission", prefilledKey = "m1:1", dirty = false),
+            mission,
+            simplifyPrivacy = true,
+        )
+        assertEquals("", clearedOnToggle.intention)
+    }
+
+    @Test
+    fun missionDraftIsRetainedWhenDirtyDuringConcurrentRevisionChange() {
+        val updatedMission = DailyMission(
+            id = "m1",
+            localDate = LocalDate.parse("2026-12-16"),
+            zoneId = "UTC",
+            intention = "Concurrent saved mission",
+            completionCriterion = null,
+            objectiveId = null,
+            taskId = null,
+            status = DailyMissionStatus.Selected,
+            revision = 3,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val dirtyDraft = MissionDraftState(
+            intention = "Owner unsaved draft",
+            criterion = "Owner criterion",
+            dirty = true,
+            prefilledKey = "m1:2",
+        )
+        val retained = syncMissionDraft(dirtyDraft, updatedMission, simplifyPrivacy = false)
+        assertEquals("Owner unsaved draft", retained.intention)
+        assertEquals("Owner criterion", retained.criterion)
+        assertTrue(retained.dirty)
     }
 
     private fun task(id: String, status: TaskStatus): Task = Task(

@@ -162,6 +162,19 @@ class NavigationUiTest {
         }
     }
 
+    @Test
+    fun timerOptionalFieldsCollapsedByDefaultAndReviewNoWrite() {
+        composeRule.onNodeWithText("Start an activity").performClick()
+        composeRule.onNodeWithText("Start timer").assertIsDisplayed()
+        composeRule.onNodeWithText("Optional details (category, plan, notes)").assertIsDisplayed()
+        composeRule.onNodeWithText("Notes").assertDoesNotExist()
+        composeRule.onNodeWithText("Optional details (category, plan, notes)").performClick()
+        composeRule.onNodeWithText("Planned minutes").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithTag("command-center").assertExists()
+    }
+
     private fun syntheticPlanPayload(taskId: String): String {
         val block = JSONObject()
             .put("title", "Synthetic objective")

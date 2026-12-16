@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,7 +69,7 @@ internal class StrategicMissionViewModel(
         error.value = null
     }
 
-    fun createObjective(label: String, rationale: String? = null) = runAction {
+    fun createObjective(label: String, rationale: String? = null, onSuccess: () -> Unit = {}) = runAction(onSuccess) {
         repository.createObjective(label, rationale)
     }
 
@@ -90,7 +95,8 @@ internal class StrategicMissionViewModel(
         objectiveId: String? = null,
         taskId: String? = null,
         expectedRevision: Int? = null,
-    ) = runAction {
+        onSuccess: () -> Unit = {},
+    ) = runAction(onSuccess) {
         repository.saveDailyMission(
             localDate = date,
             zone = zone,
@@ -114,12 +120,13 @@ internal class StrategicMissionViewModel(
         repository.deleteMission(id)
     }
 
-    private fun runAction(block: suspend () -> Unit) {
+    private fun runAction(onSuccess: () -> Unit = {}, block: suspend () -> Unit) {
         if (!busy.compareAndSet(false, true)) return
         error.value = null
         viewModelScope.launch {
             try {
                 block()
+                onSuccess()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (stale: StaleMissionRevisionException) {
@@ -218,6 +225,41 @@ internal class OperationalViewModel(
     }
 }
 
+internal data class MissionDraftState(
+    val intention: String = "",
+    val criterion: String = "",
+    val objectiveId: String? = null,
+    val taskId: String? = null,
+    val dirty: Boolean = false,
+    val prefilledKey: String? = null,
+)
+
+internal fun syncMissionDraft(
+    current: MissionDraftState,
+    todayMission: DailyMission?,
+    simplifyPrivacy: Boolean,
+): MissionDraftState {
+    if (simplifyPrivacy) {
+        // Never prefill or retain auto-populated private mission text under Privacy Mode.
+        return if (!current.dirty && current.prefilledKey != null) MissionDraftState() else current
+    }
+    if (todayMission != null) {
+        val key = "${todayMission.id}:${todayMission.revision}"
+        if (current.prefilledKey != key && !current.dirty) {
+            return MissionDraftState(
+                intention = todayMission.intention,
+                criterion = todayMission.completionCriterion.orEmpty(),
+                objectiveId = todayMission.objectiveId,
+                taskId = todayMission.taskId,
+                dirty = false,
+                prefilledKey = key,
+            )
+        }
+        return current
+    }
+    return if (current.prefilledKey != null && !current.dirty) MissionDraftState() else current
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DecisionSupportScreen(
@@ -297,6 +339,12 @@ internal fun DecisionSupportScreen(
     var missionDraft by rememberSaveable(today.toString()) { mutableStateOf("") }
     var criterionDraft by rememberSaveable(today.toString()) { mutableStateOf("") }
     var linkedObjectiveId by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
+    var missionDirty by rememberSaveable(today.toString()) { mutableStateOf(false) }
+    var prefilledMissionKey by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
+    var confirmClearMission by rememberSaveable { mutableStateOf(false) }
+    var confirmDeleteMissionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDeleteObjectiveId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDeleteRuleId by rememberSaveable { mutableStateOf<String?>(null) }
     var showObjectives by rememberSaveable { mutableStateOf(false) }
     var showActionMaintenance by rememberSaveable(openMaintenance) { mutableStateOf(openMaintenance) }
     var nextActionDraft by rememberSaveable(selectedTaskId ?: "none") { mutableStateOf("") }
@@ -306,10 +354,31 @@ internal fun DecisionSupportScreen(
     var newObjectiveLabel by rememberSaveable { mutableStateOf("") }
     var showExcluded by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(todayMission?.id, todayMission?.revision, simplifyPrivacy) {
+        val synced = syncMissionDraft(
+            current = MissionDraftState(
+                intention = missionDraft,
+                criterion = criterionDraft,
+                objectiveId = linkedObjectiveId,
+                taskId = selectedTaskId,
+                dirty = missionDirty,
+                prefilledKey = prefilledMissionKey,
+            ),
+            todayMission = todayMission,
+            simplifyPrivacy = simplifyPrivacy,
+        )
+        missionDraft = synced.intention
+        criterionDraft = synced.criterion
+        linkedObjectiveId = synced.objectiveId
+        selectedTaskId = synced.taskId
+        missionDirty = synced.dirty
+        prefilledMissionKey = synced.prefilledKey
+    }
+
     BackHandler(onBack = close)
 
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -391,7 +460,7 @@ internal fun DecisionSupportScreen(
                             if (todayMission.status != DailyMissionStatus.Cleared) {
                                 TextButton(
                                     enabled = !strategicBusy,
-                                    onClick = { strategic.setMissionStatus(todayMission, DailyMissionStatus.Cleared) },
+                                    onClick = { confirmClearMission = true },
                                 ) { Text("Clear mission") }
                             }
                             if (health.objectiveMissing || health.taskMissing) {
@@ -408,7 +477,7 @@ internal fun DecisionSupportScreen(
                             }
                             TextButton(
                                 enabled = !strategicBusy,
-                                onClick = { strategic.deleteMission(todayMission.id) },
+                                onClick = { confirmDeleteMissionId = todayMission.id },
                             ) { Text("Delete mission") }
                         }
                     }
@@ -432,16 +501,24 @@ internal fun DecisionSupportScreen(
                 if (!simplifyPrivacy && strategic != null && observedMissions != null) {
                     OutlinedTextField(
                         value = missionDraft,
-                        onValueChange = { missionDraft = it },
+                        onValueChange = {
+                            missionDraft = it
+                            missionDirty = true
+                        },
                         label = { Text("Mission intention (unsaved draft)") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = criterionDraft,
-                        onValueChange = { criterionDraft = it },
+                        onValueChange = {
+                            criterionDraft = it
+                            missionDirty = true
+                        },
                         label = { Text("Optional completion criterion") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     val activeObjectives = objectives.filter { it.status == ObjectiveStatus.Active }
@@ -452,10 +529,13 @@ internal fun DecisionSupportScreen(
                             "Link objective: $currentObjLabel",
                             listOf<StrategicObjective?>(null) + activeObjectives,
                             { it?.label ?: "No linked objective" },
-                            { linkedObjectiveId = it?.id },
+                            {
+                                linkedObjectiveId = it?.id
+                                missionDirty = true
+                            },
                         )
                     }
-                    if (missionDraft.isNotBlank()) {
+                    if (missionDirty && missionDraft.isNotBlank()) {
                         Text("Unsaved draft — tap Save daily mission to persist.", style = MaterialTheme.typography.bodySmall)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -470,13 +550,34 @@ internal fun DecisionSupportScreen(
                                     objectiveId = linkedObjectiveId,
                                     taskId = selectedTaskId,
                                     expectedRevision = todayMission?.revision,
+                                    onSuccess = {
+                                        missionDirty = false
+                                        prefilledMissionKey = null
+                                        missionDraft = ""
+                                        criterionDraft = ""
+                                    },
                                 )
-                                missionDraft = ""
-                                criterionDraft = ""
                             },
                         ) { Text(if (todayMission == null) "Save daily mission" else "Replace daily mission") }
-                        if (missionDraft.isNotBlank() || criterionDraft.isNotBlank()) {
-                            TextButton(onClick = { missionDraft = ""; criterionDraft = "" }) { Text("Discard draft") }
+                        if (missionDirty && todayMission != null) {
+                            TextButton(
+                                onClick = {
+                                    missionDraft = todayMission.intention
+                                    criterionDraft = todayMission.completionCriterion.orEmpty()
+                                    linkedObjectiveId = todayMission.objectiveId
+                                    selectedTaskId = todayMission.taskId
+                                    missionDirty = false
+                                    prefilledMissionKey = "${todayMission.id}:${todayMission.revision}"
+                                },
+                            ) { Text("Reset to saved") }
+                        } else if (missionDraft.isNotBlank() || criterionDraft.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    missionDraft = ""
+                                    criterionDraft = ""
+                                    missionDirty = false
+                                },
+                            ) { Text("Discard draft") }
                         }
                     }
                 }
@@ -502,13 +603,13 @@ internal fun DecisionSupportScreen(
                                 onValueChange = { newObjectiveLabel = it },
                                 label = { Text("New strategic objective (optional)") },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Button(
                                 enabled = !strategicBusy && newObjectiveLabel.isNotBlank(),
                                 onClick = {
-                                    strategic.createObjective(newObjectiveLabel)
-                                    newObjectiveLabel = ""
+                                    strategic.createObjective(newObjectiveLabel, onSuccess = { newObjectiveLabel = "" })
                                 },
                             ) { Text("Add objective") }
                             objectives.forEach { obj ->
@@ -536,7 +637,7 @@ internal fun DecisionSupportScreen(
                                             }
                                             TextButton(
                                                 enabled = !strategicBusy,
-                                                onClick = { strategic.deleteObjective(obj.id) },
+                                                onClick = { confirmDeleteObjectiveId = obj.id },
                                             ) { Text("Delete") }
                                         }
                                     }
@@ -879,6 +980,7 @@ internal fun DecisionSupportScreen(
                             value = newRuleLabel,
                             onValueChange = { newRuleLabel = it },
                             label = { Text("New recurring responsibility") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
@@ -887,6 +989,7 @@ internal fun DecisionSupportScreen(
                                 value = newRuleDays,
                                 onValueChange = { newRuleDays = it.filter(Char::isDigit).take(4) },
                                 label = { Text("Every N days") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                                 singleLine = true,
                             )
                             Button(
@@ -965,7 +1068,7 @@ internal fun DecisionSupportScreen(
                                             }
                                             TextButton(
                                                 enabled = !opBusy,
-                                                onClick = { operational.deleteRule(rule.id, deleteOccurrences = true) },
+                                                onClick = { confirmDeleteRuleId = rule.id },
                                             ) { Text("Delete") }
                                         }
                                     }
@@ -1087,6 +1190,81 @@ internal fun DecisionSupportScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (confirmClearMission && todayMission != null && strategic != null) {
+        AlertDialog(
+            onDismissRequest = { confirmClearMission = false },
+            title = { Text("Clear daily mission?") },
+            text = { Text("Clearing marks today's mission as cleared. You can set a new one anytime.") },
+            dismissButton = { TextButton(onClick = { confirmClearMission = false }) { Text("Keep") } },
+            confirmButton = {
+                TextButton(
+                    enabled = !strategicBusy,
+                    onClick = {
+                        confirmClearMission = false
+                        strategic.setMissionStatus(todayMission, DailyMissionStatus.Cleared)
+                    },
+                ) { Text("Clear mission") }
+            },
+        )
+    }
+    confirmDeleteMissionId?.let { id ->
+        if (strategic != null) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteMissionId = null },
+                title = { Text("Delete daily mission?") },
+                text = { Text("This removes today's saved daily mission without creating missed-day debt.") },
+                dismissButton = { TextButton(onClick = { confirmDeleteMissionId = null }) { Text("Keep") } },
+                confirmButton = {
+                    TextButton(
+                        enabled = !strategicBusy,
+                        onClick = {
+                            confirmDeleteMissionId = null
+                            strategic.deleteMission(id)
+                        },
+                    ) { Text("Delete mission") }
+                },
+            )
+        }
+    }
+    confirmDeleteObjectiveId?.let { id ->
+        if (strategic != null) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteObjectiveId = null },
+                title = { Text("Delete strategic objective?") },
+                text = { Text("Linked daily missions will show a missing-link warning until detached.") },
+                dismissButton = { TextButton(onClick = { confirmDeleteObjectiveId = null }) { Text("Keep") } },
+                confirmButton = {
+                    TextButton(
+                        enabled = !strategicBusy,
+                        onClick = {
+                            confirmDeleteObjectiveId = null
+                            strategic.deleteObjective(id)
+                        },
+                    ) { Text("Delete objective") }
+                },
+            )
+        }
+    }
+    confirmDeleteRuleId?.let { id ->
+        if (operational != null) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteRuleId = null },
+                title = { Text("Delete recurring rule?") },
+                text = { Text("This deletes the recurring rule and its tracked occurrences.") },
+                dismissButton = { TextButton(onClick = { confirmDeleteRuleId = null }) { Text("Keep") } },
+                confirmButton = {
+                    TextButton(
+                        enabled = !opBusy,
+                        onClick = {
+                            confirmDeleteRuleId = null
+                            operational.deleteRule(id, deleteOccurrences = true)
+                        },
+                    ) { Text("Delete rule") }
+                },
+            )
         }
     }
 }
