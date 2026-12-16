@@ -137,26 +137,24 @@ private fun TimelineSection(
 
 @Composable
 private fun TimelineSummaryCard(summary: TimelineSummary) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Daily comparison", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricDisplay("Planned work", durationText(summary.plannedWorkingMs), Modifier.weight(1f))
-                MetricDisplay("Recorded work", durationText(summary.actualWorkingMs), Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricDisplay("Planned recreation", durationText(summary.plannedRecreationMs), Modifier.weight(1f))
-                MetricDisplay("Actual recreation", durationText(summary.actualRecreationMs), Modifier.weight(1f))
-            }
-            Text("Completed planned objectives: ${summary.completedPlanned}")
-            Text("Uncompleted planned objectives: ${summary.uncompletedPlanned}")
-            Text("Total recorded: ${durationText(summary.recordedMs)}")
-            Text("Unrecorded elapsed: ${durationText(summary.unrecordedMs)}")
-            Text("Unrecorded time is missing from this view, not classified as wasted time.")
-            Text("Measured: ${durationText(summary.measuredMs)} · " +
-                "Estimated: ${durationText(summary.estimatedMs)} · " +
-                "Uncertain: ${durationText(summary.uncertainMs)}")
+    SurfaceCard(Modifier.fillMaxWidth()) {
+        Text("Daily comparison", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricDisplay("Planned work", durationText(summary.plannedWorkingMs), Modifier.weight(1f))
+            MetricDisplay("Recorded work", durationText(summary.actualWorkingMs), Modifier.weight(1f))
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricDisplay("Planned recreation", durationText(summary.plannedRecreationMs), Modifier.weight(1f))
+            MetricDisplay("Actual recreation", durationText(summary.actualRecreationMs), Modifier.weight(1f))
+        }
+        Text("Completed planned objectives: ${summary.completedPlanned}")
+        Text("Uncompleted planned objectives: ${summary.uncompletedPlanned}")
+        Text("Total recorded: ${durationText(summary.recordedMs)}")
+        Text("Unrecorded elapsed: ${durationText(summary.unrecordedMs)}")
+        Text("Unrecorded time is missing from this view, not classified as wasted time.")
+        Text("Measured: ${durationText(summary.measuredMs)} · " +
+            "Estimated: ${durationText(summary.estimatedMs)} · " +
+            "Uncertain: ${durationText(summary.uncertainMs)}")
     }
 }
 
@@ -168,34 +166,32 @@ private fun TimelineTrack(
     simplifyPrivacy: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (events.isEmpty()) {
-                EmptyState(
-                    "No $title items",
-                    if (title.startsWith("Actual")) "No records intersect this local day."
-                    else "No planned blocks are available for this date.",
-                )
-            } else {
-                events.forEach { event ->
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(event.start.localText(zone), style = MaterialTheme.typography.labelLarge)
-                        Text(privateLabel(simplifyPrivacy, event.title, "Private entry"), style = MaterialTheme.typography.titleSmall)
-                        Text("${privateLabel(simplifyPrivacy, event.category ?: "Unclassified", "Private category")} · ${event.status}")
-                        Text(
-                            "${durationText(event.end.toEpochMilli() - event.start.toEpochMilli())}",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        event.taskTitle?.let { Text("Task: ${privateLabel(simplifyPrivacy, it, "Private task")}") }
-                        event.method?.let { Text("Recording: $it") }
-                        event.confidence?.let { Text("Confidence: ${it.name}") }
-                        event.evaluation?.let { Text("Evaluation: $it") }
-                        if (!simplifyPrivacy) event.detail?.let { Text(it) }
-                    }
+    SurfaceCard(modifier) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        if (events.isEmpty()) {
+            EmptyState(
+                "No $title items",
+                if (title.startsWith("Actual")) "No records intersect this local day."
+                else "No planned blocks are available for this date.",
+            )
+        } else {
+            events.forEach { event ->
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(event.start.localText(zone), style = MaterialTheme.typography.labelLarge)
+                    Text(privateLabel(simplifyPrivacy, event.title, "Private entry"), style = MaterialTheme.typography.titleSmall)
+                    Text("${privateLabel(simplifyPrivacy, event.category ?: "Unclassified", "Private category")} · ${event.status}")
+                    Text(
+                        "${durationText(event.end.toEpochMilli() - event.start.toEpochMilli())}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    event.taskTitle?.let { Text("Task: ${privateLabel(simplifyPrivacy, it, "Private task")}") }
+                    event.method?.let { Text("Recording: $it") }
+                    event.confidence?.let { Text("Confidence: ${it.name}") }
+                    event.evaluation?.let { Text("Evaluation: $it") }
+                    if (!simplifyPrivacy) event.detail?.let { Text(it) }
                 }
             }
         }
@@ -315,21 +311,19 @@ internal fun PlanDashboard(vm: PlanningViewModel, date: LocalDate) {
     val revision = revisions.firstOrNull { it.date == date.toString() && it.state == "Accepted" }
         ?: revisions.firstOrNull { it.date == date.toString() && it.state == "Proposed" }
     val plan = remember(revision) { revision?.plan() }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Next action", style = MaterialTheme.typography.titleLarge)
-            when {
-                settings?.paused == true -> Text("Planning assistance paused")
-                revision != null && plan != null -> {
-                    Text(plan.next.title)
-                    Text(plan.next.reason, style = MaterialTheme.typography.bodyMedium)
-                    Text("Saved ${revision.state.lowercase()} plan", style = MaterialTheme.typography.labelMedium)
-                }
-                else -> Text("Generate a proposal using your tasks and available time.")
+    SurfaceCard(Modifier.fillMaxWidth()) {
+        Text("Next action", style = MaterialTheme.typography.titleLarge)
+        when {
+            settings?.paused == true -> Text("Planning assistance paused")
+            revision != null && plan != null -> {
+                Text(plan.next.title)
+                Text(plan.next.reason, style = MaterialTheme.typography.bodyMedium)
+                Text("Saved ${revision.state.lowercase()} plan", style = MaterialTheme.typography.labelMedium)
             }
-            TextButton(onClick = { vm.selection.value = revision?.id; vm.route.value = "plan" }) {
-                Text("Daily planning")
-            }
+            else -> Text("Generate a proposal using your tasks and available time.")
+        }
+        TextButton(onClick = { vm.selection.value = revision?.id; vm.route.value = "plan" }) {
+            Text("Daily planning")
         }
     }
 }

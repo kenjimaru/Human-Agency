@@ -69,14 +69,12 @@ internal fun AccountabilitySummary(vm: AccountabilityViewModel, zone: ZoneId, no
                 })
             }
             if (open != null || openAnalytics != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (open != null) TextButton(onClick = {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (open != null) FlushActionLink("Open accountability", onClick = {
                         vm.selection.value = current?.id
                         open()
-                    }) { Text("Open accountability") }
-                    if (openAnalytics != null && !dedicated) TextButton(onClick = openAnalytics) {
-                        Text("Accountability analytics")
-                    }
+                    })
+                    if (openAnalytics != null && !dedicated) FlushActionLink("Accountability analytics", onClick = openAnalytics)
                 }
             }
         }

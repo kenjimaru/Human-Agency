@@ -241,47 +241,45 @@ internal fun SupervisionPanel(vm: SupervisionViewModel, zone: ZoneId, privateMod
         if (row != null && ready && !privateMode && !dedicated && !state.busy &&
             row.status != InterventionStatus.Presented.name) vm.presented(zone, row.id)
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionHeading("Supervision")
-            Text(when {
-                state.unavailable -> "Supervision unavailable"
-                state.paused -> "Supervision paused"
-                state.accepted != null -> "Assignment accepted"
-                policy.level == AccountabilityLevel.Level0Disabled && row == null -> "Unsolicited supervision disabled"
-                state.state == ReconciliationState.Suppressed -> "Assignment temporarily unavailable"
-                state.state == ReconciliationState.Snoozed -> "Assignment snoozed"
-                state.state == ReconciliationState.Expired -> "Assignment expired"
-                state.state == ReconciliationState.Superseded -> "Assignment out of date"
-                ready -> "Assignment ready for review"
-                else -> "No assignment to review"
+    SurfaceCard(Modifier.fillMaxWidth()) {
+        SectionHeading("Supervision")
+        Text(when {
+            state.unavailable -> "Supervision unavailable"
+            state.paused -> "Supervision paused"
+            state.accepted != null -> "Assignment accepted"
+            policy.level == AccountabilityLevel.Level0Disabled && row == null -> "Unsolicited supervision disabled"
+            state.state == ReconciliationState.Suppressed -> "Assignment temporarily unavailable"
+            state.state == ReconciliationState.Snoozed -> "Assignment snoozed"
+            state.state == ReconciliationState.Expired -> "Assignment expired"
+            state.state == ReconciliationState.Superseded -> "Assignment out of date"
+            ready -> "Assignment ready for review"
+            else -> "No assignment to review"
+        })
+        if (!privateMode && !dedicated) {
+            Text("Accountability level · " + when (policy.level) {
+                AccountabilityLevel.Level0Disabled -> "Disabled"
+                AccountabilityLevel.Level1Advisory -> "Advisory"
+                AccountabilityLevel.Level2Structured -> "Structured"
+                AccountabilityLevel.Level3High -> "High"
             })
-            if (!privateMode && !dedicated) {
-                Text("Accountability level · " + when (policy.level) {
-                    AccountabilityLevel.Level0Disabled -> "Disabled"
-                    AccountabilityLevel.Level1Advisory -> "Advisory"
-                    AccountabilityLevel.Level2Structured -> "Structured"
-                    AccountabilityLevel.Level3High -> "High"
-                })
-                state.message?.let { Text(it) }
-                state.accepted?.let { id ->
-                    state.acceptedObjective?.let { Text(it) }
-                    TextButton(onClick = { onCommitment(id) }) { Text("View accepted commitment") }
+            state.message?.let { Text(it) }
+            state.accepted?.let { id ->
+                state.acceptedObjective?.let { Text(it) }
+                TextButton(onClick = { onCommitment(id) }) { Text("View accepted commitment") }
+            }
+            if (row != null && (ready || state.state == ReconciliationState.Snoozed)) {
+                if (row.isAssignmentRow()) {
+                    AssignmentDetails(row, zone, policy, vm, ready, state.busy)
+                } else {
+                    AdvisoryDetails(row, zone, policy, vm, ready, state.busy)
                 }
-                if (row != null && (ready || state.state == ReconciliationState.Snoozed)) {
-                    if (row.isAssignmentRow()) {
-                        AssignmentDetails(row, zone, policy, vm, ready, state.busy)
-                    } else {
-                        AdvisoryDetails(row, zone, policy, vm, ready, state.busy)
-                    }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = !state.busy && !state.paused, onClick = { vm.review(zone) }) {
+                    Text("Request supervision review")
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !state.busy && !state.paused, onClick = { vm.review(zone) }) {
-                        Text("Request supervision review")
-                    }
-                    TextButton(enabled = !state.busy, onClick = { vm.pause(zone, !state.paused) }) {
-                        Text(if (state.paused) "Resume supervision" else "Pause supervision")
-                    }
+                TextButton(enabled = !state.busy, onClick = { vm.pause(zone, !state.paused) }) {
+                    Text(if (state.paused) "Resume supervision" else "Pause supervision")
                 }
             }
         }

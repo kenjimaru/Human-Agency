@@ -106,19 +106,17 @@ internal fun AfterActionReviewScreen(
         )
 
         if (simplifyPrivacy) {
-            Card(Modifier.fillMaxWidth()) {
+            SurfaceCard(Modifier.fillMaxWidth()) {
                 Text(
                     "Privacy mode active: personal mission text, titles, and reflection inputs are hidden.",
-                    Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
 
         // Period selector
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeading("Review window")
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            SectionHeading("Review window")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FeedbackPeriodKind.entries.forEach { option ->
                         FilterChip(
@@ -145,54 +143,48 @@ internal fun AfterActionReviewScreen(
                         if (range.isPartialPeriod) " · Partial period (in progress)" else " · Completed period",
                     style = MaterialTheme.typography.bodySmall,
                 )
-            }
         }
 
         // Coverage & uncertainty notices
         if (snapshot.coverage.warnings.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionHeading("Coverage & interpretation")
-                    snapshot.coverage.warnings.forEach { warning ->
-                        Text("• $warning", style = MaterialTheme.typography.bodySmall)
-                    }
+            SurfaceCard(Modifier.fillMaxWidth()) {
+                SectionHeading("Coverage & interpretation")
+                snapshot.coverage.warnings.forEach { warning ->
+                    Text("• $warning", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
 
         // Mission & outcome evidence
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionHeading("Mission & recorded outcomes")
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            SectionHeading("Mission & recorded outcomes")
+            Text(
+                "Missions in range: ${snapshot.missions.selectedCount} selected, " +
+                    "${snapshot.missions.deferredCount} deferred, ${snapshot.missions.clearedCount} cleared.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            snapshot.missions.missionsInRange.take(3).forEach { m ->
+                val label = if (simplifyPrivacy) "Private daily mission" else m.intention
                 Text(
-                    "Missions in range: ${snapshot.missions.selectedCount} selected, " +
-                        "${snapshot.missions.deferredCount} deferred, ${snapshot.missions.clearedCount} cleared.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                snapshot.missions.missionsInRange.take(3).forEach { m ->
-                    val label = if (simplifyPrivacy) "Private daily mission" else m.intention
-                    Text(
-                        "${m.localDate} (${m.zoneId}): $label · ${m.status.name}",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Text(
-                    "Affirmative occurrence outcomes (with note): ${snapshot.outcomes.affirmativeOccurrenceOutcomeIds.size} · " +
-                        "Completed tasks without verified criterion: ${snapshot.outcomes.recordedTaskCompletionsWithoutVerifiedCriterion} · " +
-                        "Duration-only tasks (no outcome recorded): ${snapshot.outcomes.durationOnlyTaskCount}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "Separate domain counts only — no cross-domain milestone total or productivity score.",
+                    "${m.localDate} (${m.zoneId}): $label · ${m.status.name}",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+            Text(
+                "Affirmative occurrence outcomes (with note): ${snapshot.outcomes.affirmativeOccurrenceOutcomeIds.size} · " +
+                    "Completed tasks without verified criterion: ${snapshot.outcomes.recordedTaskCompletionsWithoutVerifiedCriterion} · " +
+                    "Duration-only tasks (no outcome recorded): ${snapshot.outcomes.durationOnlyTaskCount}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "Separate domain counts only — no cross-domain milestone total or productivity score.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
         // Initiation timing & cue provenance
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionHeading("Initiation timing & cue provenance")
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            SectionHeading("Initiation timing & cue provenance")
                 val init = snapshot.initiation
                 Text(
                     "Linked commitment-activity pairs: ${init.linkedPairCount} of ${init.eligibleCommitmentCount} " +
@@ -212,110 +204,101 @@ internal fun AfterActionReviewScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(snapshot.cueProvenance.notice, style = MaterialTheme.typography.bodySmall)
-            }
         }
 
         // Commitments & maintenance
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionHeading("Commitments & recurring responsibilities")
-                val c = snapshot.commitments
-                val rateLabel = c.legacyCompletionRate?.let { "${(it * 100.0).roundToInt()}% (${c.completedCount}/${c.legacyFinalizedDenominator} finalized)" }
-                    ?: "Insufficient evidence (0 finalized)"
-                Text(
-                    "Commitments: $rateLabel · Open: ${c.openCount}, Deferred: ${c.deferredCount}, Cancelled: ${c.cancelledCount}, Superseded: ${c.supersededCount}.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                val m = snapshot.maintenance
-                Text(
-                    "Unique maintenance occurrences: ${m.uniqueOccurrenceCount} " +
-                        "(Completed: ${m.completedCount}, On/before scheduled date: ${m.completedOnOrBeforeScheduledDateCount}, " +
-                        "Skipped: ${m.skippedCount}, Deferred: ${m.deferredCount}, Open: ${m.openCount}).",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            SectionHeading("Commitments & recurring responsibilities")
+            val c = snapshot.commitments
+            val rateLabel = c.legacyCompletionRate?.let { "${(it * 100.0).roundToInt()}% (${c.completedCount}/${c.legacyFinalizedDenominator} finalized)" }
+                ?: "Insufficient evidence (0 finalized)"
+            Text(
+                "Commitments: $rateLabel · Open: ${c.openCount}, Deferred: ${c.deferredCount}, Cancelled: ${c.cancelledCount}, Superseded: ${c.supersededCount}.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val m = snapshot.maintenance
+            Text(
+                "Unique maintenance occurrences: ${m.uniqueOccurrenceCount} " +
+                    "(Completed: ${m.completedCount}, On/before scheduled date: ${m.completedOnOrBeforeScheduledDateCount}, " +
+                    "Skipped: ${m.skippedCount}, Deferred: ${m.deferredCount}, Open: ${m.openCount}).",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
         // Recovery, recreation & functional context
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionHeading("Recovery, recreation & functional context")
-                val fc = snapshot.functionalContext
-                Text(
-                    "Protected recovery blocks: ${fc.protectedRecoveryBlockCount} · " +
-                        "Recreation budget: ${fc.recreationBudgetMinutesPerDay} min/day · " +
-                        "Overlap-free recorded time: ${fc.recordedMinutesTotal} min " +
-                        "(${fc.classifiedActivityCount} classified, ${fc.unknownActivityCount} unknown).",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (fc.categoryMinutes.isNotEmpty()) {
-                    fc.categoryMinutes.forEach { (cat, mins) ->
-                        Text("• ${cat.label}: $mins min", style = MaterialTheme.typography.bodySmall)
-                    }
-                } else {
-                    Text("No recorded activities in this window.", style = MaterialTheme.typography.bodySmall)
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            SectionHeading("Recovery, recreation & functional context")
+            val fc = snapshot.functionalContext
+            Text(
+                "Protected recovery blocks: ${fc.protectedRecoveryBlockCount} · " +
+                    "Recreation budget: ${fc.recreationBudgetMinutesPerDay} min/day · " +
+                    "Overlap-free recorded time: ${fc.recordedMinutesTotal} min " +
+                    "(${fc.classifiedActivityCount} classified, ${fc.unknownActivityCount} unknown).",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (fc.categoryMinutes.isNotEmpty()) {
+                fc.categoryMinutes.forEach { (cat, mins) ->
+                    Text("• ${cat.label}: $mins min", style = MaterialTheme.typography.bodySmall)
                 }
+            } else {
+                Text("No recorded activities in this window.", style = MaterialTheme.typography.bodySmall)
             }
         }
 
         // Optional session-only reflection questions
         if (!simplifyPrivacy) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { showReflection = !showReflection }) {
-                        Text(
-                            if (showReflection) "Hide optional reflection (session-only draft)"
-                            else "Optional reflection questions (session-only draft)",
-                        )
-                    }
-                    if (showReflection) {
-                        Text(
-                            "Draft answers stay in this session only and are never saved to the database.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        OutlinedTextField(
-                            value = qChanged,
-                            onValueChange = { qChanged = it },
-                            label = { Text("What changed?") },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = qInitiation,
-                            onValueChange = { qInitiation = it },
-                            label = { Text("What helped or hindered initiation (if known)?") },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = qImportant,
-                            onValueChange = { qImportant = it },
-                            label = { Text("What remains important?") },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = qDifferent,
-                            onValueChange = { qDifferent = it },
-                            label = { Text("What will I choose differently?") },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+            SurfaceCard(Modifier.fillMaxWidth()) {
+                TextButton(onClick = { showReflection = !showReflection }) {
+                    Text(
+                        if (showReflection) "Hide optional reflection (session-only draft)"
+                        else "Optional reflection questions (session-only draft)",
+                    )
+                }
+                if (showReflection) {
+                    Text(
+                        "Draft answers stay in this session only and are never saved to the database.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = qChanged,
+                        onValueChange = { qChanged = it },
+                        label = { Text("What changed?") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = qInitiation,
+                        onValueChange = { qInitiation = it },
+                        label = { Text("What helped or hindered initiation (if known)?") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = qImportant,
+                        onValueChange = { qImportant = it },
+                        label = { Text("What remains important?") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = qDifferent,
+                        onValueChange = { qDifferent = it },
+                        label = { Text("What will I choose differently?") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
 
         // Explicit owner-directed adjustment links (never automatic)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeading("Optional owner-directed adjustment")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpenDecisionOptions) { Text("Review decision options") }
-                    OutlinedButton(onClick = onOpenPlan) { Text("Adjust daily plan") }
-                    OutlinedButton(onClick = onOpenPolicy) { Text("Adjust policy") }
-                    TextButton(onClick = close) { Text("No change needed") }
-                }
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            SectionHeading("Optional owner-directed adjustment")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenDecisionOptions) { Text("Review decision options") }
+                OutlinedButton(onClick = onOpenPlan) { Text("Adjust daily plan") }
+                OutlinedButton(onClick = onOpenPolicy) { Text("Adjust policy") }
+                TextButton(onClick = close) { Text("No change needed") }
             }
         }
     }

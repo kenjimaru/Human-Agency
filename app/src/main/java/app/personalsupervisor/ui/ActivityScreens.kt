@@ -104,28 +104,26 @@ internal fun ActivityHistory(
             }
         }
         items(visible, key = { it.id }) { record ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(privateLabel(simplifyPrivacy, record.details.title, "Private activity"), style = MaterialTheme.typography.titleLarge)
-                    Text(privateLabel(simplifyPrivacy, record.details.category, "Private category"))
-                    Text("${localActivityTime(record.start, zone)} → ${localActivityTime(record.end!!, zone)}")
-                    Text("${durationText(record.actual ?: 0)} · ${record.method.name} · ${record.confidence.name}")
-                    val portion = (minOf(record.accountedEnd() ?: record.start, dayEnd) -
-                        maxOf(record.start, dayStart)).coerceAtLeast(0)
-                    if (portion != record.actual) Text("${durationText(portion)} on this date before overlap adjustment")
-                    record.details.plannedMinutes?.let { Text("Planned $it min") }
-                    Text("${record.details.intention.name} · ${ratingLabel(record.details.evaluation)}")
-                    record.details.taskId?.let { id ->
-                        Text("Task · ${privateLabel(simplifyPrivacy, tasks.find { it.id == id }?.details?.title ?: "Deleted task", "Private task")}")
-                    }
-                    if (!simplifyPrivacy) {
-                        record.details.description?.let { Text(it) }
-                        record.details.notes?.let { Text(it) }
-                    }
-                    Row {
-                        TextButton(onClick = { vm.manual(record) }) { Text("Edit activity") }
-                        TextButton(onClick = { deleteId = record.id }) { Text("Delete activity") }
-                    }
+            SurfaceCard(Modifier.fillMaxWidth()) {
+                Text(privateLabel(simplifyPrivacy, record.details.title, "Private activity"), style = MaterialTheme.typography.titleLarge)
+                Text(privateLabel(simplifyPrivacy, record.details.category, "Private category"))
+                Text("${localActivityTime(record.start, zone)} → ${localActivityTime(record.end!!, zone)}")
+                Text("${durationText(record.actual ?: 0)} · ${record.method.name} · ${record.confidence.name}")
+                val portion = (minOf(record.accountedEnd() ?: record.start, dayEnd) -
+                    maxOf(record.start, dayStart)).coerceAtLeast(0)
+                if (portion != record.actual) Text("${durationText(portion)} on this date before overlap adjustment")
+                record.details.plannedMinutes?.let { Text("Planned $it min") }
+                Text("${record.details.intention.name} · ${ratingLabel(record.details.evaluation)}")
+                record.details.taskId?.let { id ->
+                    Text("Task · ${privateLabel(simplifyPrivacy, tasks.find { it.id == id }?.details?.title ?: "Deleted task", "Private task")}")
+                }
+                if (!simplifyPrivacy) {
+                    record.details.description?.let { Text(it) }
+                    record.details.notes?.let { Text(it) }
+                }
+                Row {
+                    TextButton(onClick = { vm.manual(record) }) { Text("Edit activity") }
+                    TextButton(onClick = { deleteId = record.id }) { Text("Delete activity") }
                 }
             }
         }
@@ -302,39 +300,37 @@ private fun BehavioralObservationSection(
     simplifyPrivacy: Boolean,
     layout: AdaptiveLayout,
 ) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeading("Behavioral evidence · ${summary.date} (${summary.zone.id})")
+    SurfaceCard(Modifier.fillMaxWidth()) {
+        SectionHeading("Behavioral evidence · ${summary.date} (${summary.zone.id})")
+        Text(
+            "Read-only summary derived from existing local commitments and activities. Inspecting this view never writes records or changes policies. Optional cue, functional intent, and subjective ratings remain private in your manual note.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (simplifyPrivacy) {
             Text(
-                "Read-only summary derived from existing local commitments and activities. Inspecting this view never writes records or changes policies. Optional cue, functional intent, and subjective ratings remain private in your manual note.",
+                "Privacy mode active: action and activity titles are redacted.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            if (simplifyPrivacy) {
-                Text(
-                    "Privacy mode active: action and activity titles are redacted.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (!summary.hasAnyObservation) {
-                EmptyState(
-                    "No behavioral observations for ${summary.date}",
-                    "No owner-endorsed commitments or recorded activities were found for this date.",
-                )
-            } else if (layout == AdaptiveLayout.Expanded && summary.items.size > 1) {
-                summary.items.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        pair.forEach { item ->
-                            Box(Modifier.weight(1f)) {
-                                BehavioralObservationItemCard(item, summary.zone, simplifyPrivacy)
-                            }
+        }
+        if (!summary.hasAnyObservation) {
+            EmptyState(
+                "No behavioral observations for ${summary.date}",
+                "No owner-endorsed commitments or recorded activities were found for this date.",
+            )
+        } else if (layout == AdaptiveLayout.Expanded && summary.items.size > 1) {
+            summary.items.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { item ->
+                        Box(Modifier.weight(1f)) {
+                            BehavioralObservationItemCard(item, summary.zone, simplifyPrivacy)
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
-            } else {
-                summary.items.forEach { item ->
-                    BehavioralObservationItemCard(item, summary.zone, simplifyPrivacy)
-                }
+            }
+        } else {
+            summary.items.forEach { item ->
+                BehavioralObservationItemCard(item, summary.zone, simplifyPrivacy)
             }
         }
     }

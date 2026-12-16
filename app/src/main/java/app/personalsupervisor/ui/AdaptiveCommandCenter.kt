@@ -45,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -225,7 +227,7 @@ internal fun AdaptiveCommandCenter(
                     Text("Today's outcome evidence is unavailable or still loading.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (snapshot.whatChanged.hasDeletedHistory) Text("Historical deletion recorded; coverage is partial.")
-                TextButton(onClick = { planning.route.value = "analytics" }) { Text("Accountability analytics") }
+                FlushActionLink("Accountability analytics", onClick = { planning.route.value = "analytics" })
             }
             SurfaceCard {
                 SectionHeading("Protect and maintain")
@@ -234,7 +236,7 @@ internal fun AdaptiveCommandCenter(
                         "${snapshot.protectAndMaintain.openDueOccurrenceCount} open recurring responsibilities",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = { planning.route.value = "maintenance" }) { Text("Review maintenance") }
+                FlushActionLink("Review maintenance", onClick = { planning.route.value = "maintenance" })
             }
             AccountabilitySummary(accountability, zone, now, privateMode, dedicated = dedicated, records = records,
                 showAuthority = false) { planning.route.value = "accountability" }
@@ -247,16 +249,16 @@ internal fun AdaptiveCommandCenter(
     val schedule: @Composable () -> Unit = {
         SurfaceCard {
             HomeSchedule(acceptedPlan ?: proposedPlan, acceptedPlan != null, zone, privateMode)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlushActionLink("Open timeline", onClick = {
                     planning.selection.value = (accepted ?: proposed)?.id
                     planning.route.value = "plan"
-                }) { Text("Open timeline") }
+                })
                 if (acceptedPlan != null && proposedPlan != null) {
-                    TextButton(onClick = {
+                    FlushActionLink("Review newer proposal", onClick = {
                         planning.selection.value = proposed?.id
                         planning.route.value = "plan"
-                    }) { Text("Review newer proposal") }
+                    })
                 }
             }
         }
@@ -348,8 +350,22 @@ private fun HomeTimer(
                         style = if (dedicated) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge)
                     Text("Category: ${privateLabel(privateMode, active.details.category, "Private category")}",
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
-                    Text("Elapsed ${durationText(elapsed)}",
-                        style = (if (dedicated) MaterialTheme.typography.displayLarge else MaterialTheme.typography.headlineLarge).tabular())
+                    val elapsedStyle = (if (dedicated) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displayMedium).tabular()
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(
+                                MaterialTheme.typography.labelMedium.copy(
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                ).toSpanStyle(),
+                            ) {
+                                append("Elapsed\n")
+                            }
+                            withStyle(elapsedStyle.toSpanStyle()) {
+                                append(durationText(elapsed))
+                            }
+                        },
+                        lineHeight = elapsedStyle.lineHeight,
+                    )
                     active.details.plannedMinutes?.let {
                         val remaining = it * 60_000L - elapsed
                         Text(

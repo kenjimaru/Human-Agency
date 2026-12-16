@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import app.personalsupervisor.data.DataExportResult
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.personalsupervisor.domain.Task
@@ -168,6 +169,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
             val layout = adaptiveLayout(maxWidth.value)
             val content = Modifier.widthIn(max = if (layout == AdaptiveLayout.Expanded) 1120.dp else 720.dp)
                 .fillMaxWidth().padding(horizontal = 16.dp)
+            val singleColumnContent = Modifier.readingWidth().padding(horizontal = 16.dp)
             val contentHost: @Composable (Modifier) -> Unit = { hostModifier ->
                 presentationState.SaveableStateProvider("presentation") {
                 Box(hostModifier, contentAlignment = Alignment.TopCenter) {
@@ -204,9 +206,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                         when {
                             key.activityEditorRequestId != null && currentActivityEditor != null -> {
                                 if (privateMode && (currentActivityEditor.record != null || currentActivityEditor.task != null)) {
-                                    PrivateEditorRoute(content) { activity.editor.value = null }
+                                    PrivateEditorRoute(singleColumnContent) { activity.editor.value = null }
                                 } else {
-                                    ActivityForm(content, activity, currentActivityEditor,
+                                    ActivityForm(singleColumnContent, activity, currentActivityEditor,
                                         if (privateMode) emptyList() else loaded.orEmpty(),
                                         if (privateMode) defaultCategories else categories, zone,
                                         simplifyPrivacy = privateMode)
@@ -215,7 +217,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             key.activityHistory -> {
                                 val commitments by accountability.commitments.collectAsStateWithLifecycle()
                                 ActivityHistory(
-                                    content,
+                                    singleColumnContent,
                                     activity,
                                     records,
                                     loaded.orEmpty(),
@@ -226,15 +228,15 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                     layout = layout,
                                 )
                             }
-                            key.planningRoute == "notification-settings" -> ReminderSettings(content,
+                            key.planningRoute == "notification-settings" -> ReminderSettings(singleColumnContent,
                                 close = { planning.route.value = null },
                                 editPolicy = { planning.route.value = "accountability-policy" })
-                            key.planningRoute == "analytics" -> AnalyticsScreen(content, analytics, layout, zone,
+                            key.planningRoute == "analytics" -> AnalyticsScreen(singleColumnContent, analytics, layout, zone,
                                 privateMode,
                                 onAfterActionReview = { openReview("analytics") },
                                 close = { planning.route.value = null })
                             key.planningRoute == "after-action-review" -> AfterActionReviewScreen(
-                                modifier = content,
+                                modifier = singleColumnContent,
                                 tasks = loaded.orEmpty(),
                                 records = records,
                                 planning = planning,
@@ -256,7 +258,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 },
                             )
                             key.planningRoute in setOf("decision-support", "maintenance") -> DecisionSupportScreen(
-                                modifier = content,
+                                modifier = singleColumnContent,
                                 tasks = loaded.orEmpty(),
                                 records = records,
                                 planning = planning,
@@ -272,30 +274,30 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 decisionInputsReady = loaded != null && taskReadError == null && activityReady,
                                 openMaintenance = key.planningRoute == "maintenance",
                             )
-                            key.planningRoute != null -> PlanningContent(content, planning, activity, loaded.orEmpty(),
+                            key.planningRoute != null -> PlanningContent(singleColumnContent, planning, activity, loaded.orEmpty(),
                                 zone, checkNotNull(key.planningRoute), categories, accountability, privateMode,
                                 tasksAvailable = loaded != null && taskReadError == null)
                             key.editing != null && loaded != null -> {
                                 BackHandler { if (!busy) viewModel.closeEditor() }
                                 val task = loaded.firstOrNull { it.id == key.editing }
                                 if (privateMode && task != null) {
-                                    PrivateEditorRoute(content, viewModel::closeEditor)
+                                    PrivateEditorRoute(singleColumnContent, viewModel::closeEditor)
                                 } else if (key.editing.isEmpty() || task != null) {
-                                    TaskEditor(content, task, zone, busy, viewModel::closeEditor, viewModel::save)
+                                    TaskEditor(singleColumnContent, task, zone, busy, viewModel::closeEditor, viewModel::save)
                                 } else {
                                     TextButton(onClick = viewModel::closeEditor) { Text("Task unavailable. Return to dashboard") }
                                 }
                             }
                             key.destination == AppDestination.DailyPlan ->
-                                PlanningContent(content, planning, activity, loaded.orEmpty(), zone, "plan", categories,
+                                PlanningContent(singleColumnContent, planning, activity, loaded.orEmpty(), zone, "plan", categories,
                                     accountability, privateMode, tasksAvailable = loaded != null && taskReadError == null)
                             key.destination == AppDestination.Tasks -> if (loaded == null) {
                                 Text(if (error == null) "Loading tasks…" else "Tasks unavailable")
                             } else {
-                                TaskListContent(content, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
+                                TaskListContent(singleColumnContent, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
                             }
                             key.destination == AppDestination.Settings ->
-                                SettingsContent(content, themeMode,
+                                SettingsContent(singleColumnContent, themeMode,
                                     onAccountability = { planning.route.value = "accountability-policy" },
                                     onNotifications = { planning.route.value = "notification-settings" },
                                     onAnalytics = { planning.route.value = "analytics" },
@@ -661,7 +663,15 @@ private fun PrimaryNavigation(
                     selected = destination == item,
                     onClick = { onNavigate(item) },
                     icon = { Icon(item.icon(), contentDescription = item.label) },
-                    label = { Text(item.label) },
+                    label = {
+                        Text(
+                            item.label,
+                            maxLines = 2,
+                            softWrap = true,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    },
                     colors = navRailColors,
                 )
             }

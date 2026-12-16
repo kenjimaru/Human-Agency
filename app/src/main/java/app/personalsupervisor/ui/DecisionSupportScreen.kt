@@ -404,27 +404,23 @@ internal fun DecisionSupportScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (simplifyPrivacy) {
-            Card(Modifier.fillMaxWidth()) {
+            SurfaceCard(Modifier.fillMaxWidth()) {
                 Text(
                     "Privacy mode active: missions, objectives, task titles, and reasons are redacted.",
-                    Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
         strategicError?.let { msg ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(privateLabel(simplifyPrivacy, msg, "Mission operation unavailable."), color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { strategic?.dismissError() }) { Text("Dismiss") }
-                }
+            SurfaceCard(Modifier.fillMaxWidth()) {
+                Text(privateLabel(simplifyPrivacy, msg, "Mission operation unavailable."), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { strategic?.dismissError() }) { Text("Dismiss") }
             }
         }
 
         // Durable Daily Mission Card (Schema 9)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeading("Daily mission ($today)")
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            SectionHeading("Daily mission ($today)")
                 if (todayMission != null) {
                     val health = resolveMissionLinks(todayMission, objectives, tasks)
                     Text(
@@ -593,65 +589,62 @@ internal fun DecisionSupportScreen(
                         }
                     }
                 }
-            }
         }
 
         // Optional Strategic Objectives management (Schema 9)
         if (strategic != null) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { showObjectives = !showObjectives }) {
-                        Text(
-                            if (showObjectives) "Hide strategic objectives (${objectives.size})"
-                            else "Strategic objectives (${objectives.size})",
+            SurfaceCard(Modifier.fillMaxWidth()) {
+                TextButton(onClick = { showObjectives = !showObjectives }) {
+                    Text(
+                        if (showObjectives) "Hide strategic objectives (${objectives.size})"
+                        else "Strategic objectives (${objectives.size})",
+                    )
+                }
+                if (showObjectives) {
+                    if (simplifyPrivacy) {
+                        Text("${objectives.size} objective(s) stored; labels hidden in privacy mode.")
+                    } else {
+                        OutlinedTextField(
+                            value = newObjectiveLabel,
+                            onValueChange = { newObjectiveLabel = it },
+                            label = { Text("New strategic objective (optional)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                    }
-                    if (showObjectives) {
-                        if (simplifyPrivacy) {
-                            Text("${objectives.size} objective(s) stored; labels hidden in privacy mode.")
-                        } else {
-                            OutlinedTextField(
-                                value = newObjectiveLabel,
-                                onValueChange = { newObjectiveLabel = it },
-                                label = { Text("New strategic objective (optional)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Button(
-                                enabled = !strategicBusy && newObjectiveLabel.isNotBlank(),
-                                onClick = {
-                                    strategic.createObjective(newObjectiveLabel, onSuccess = { newObjectiveLabel = "" })
-                                },
-                            ) { Text("Add objective") }
-                            objectives.forEach { obj ->
-                                OutlinedCard(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("${obj.label} · ${obj.status.name} (rev ${obj.revision})")
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (obj.status != ObjectiveStatus.Active) {
-                                                TextButton(
-                                                    enabled = !strategicBusy,
-                                                    onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Active) },
-                                                ) { Text("Activate") }
-                                            }
-                                            if (obj.status != ObjectiveStatus.Deferred) {
-                                                TextButton(
-                                                    enabled = !strategicBusy,
-                                                    onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Deferred) },
-                                                ) { Text("Defer") }
-                                            }
-                                            if (obj.status != ObjectiveStatus.Archived) {
-                                                TextButton(
-                                                    enabled = !strategicBusy,
-                                                    onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Archived) },
-                                                ) { Text("Archive") }
-                                            }
+                        Button(
+                            enabled = !strategicBusy && newObjectiveLabel.isNotBlank(),
+                            onClick = {
+                                strategic.createObjective(newObjectiveLabel, onSuccess = { newObjectiveLabel = "" })
+                            },
+                        ) { Text("Add objective") }
+                        objectives.forEach { obj ->
+                            OutlinedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("${obj.label} · ${obj.status.name} (rev ${obj.revision})")
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (obj.status != ObjectiveStatus.Active) {
                                             TextButton(
                                                 enabled = !strategicBusy,
-                                                onClick = { confirmDeleteObjectiveId = obj.id },
-                                            ) { Text("Delete") }
+                                                onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Active) },
+                                            ) { Text("Activate") }
                                         }
+                                        if (obj.status != ObjectiveStatus.Deferred) {
+                                            TextButton(
+                                                enabled = !strategicBusy,
+                                                onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Deferred) },
+                                            ) { Text("Defer") }
+                                        }
+                                        if (obj.status != ObjectiveStatus.Archived) {
+                                            TextButton(
+                                                enabled = !strategicBusy,
+                                                onClick = { strategic.updateObjectiveStatus(obj, ObjectiveStatus.Archived) },
+                                            ) { Text("Archive") }
+                                        }
+                                        TextButton(
+                                            enabled = !strategicBusy,
+                                            onClick = { confirmDeleteObjectiveId = obj.id },
+                                        ) { Text("Delete") }
                                     }
                                 }
                             }
@@ -662,9 +655,8 @@ internal fun DecisionSupportScreen(
         }
 
         // Situational awareness & authority card
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionHeading("Current situation")
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            SectionHeading("Current situation")
                 Text(if (settings == null || !decisionInputsReady) "Available work time unknown"
                     else "Available working time: ${snapshot.availableMinutes} min")
                 Text(
@@ -689,21 +681,19 @@ internal fun DecisionSupportScreen(
                         "${endorsed.source}: $label" + if (endorsed.stale) " (stale)" else "",
                     )
                 } ?: Text("No owner-endorsed daily commitment or accepted plan is active.")
-            }
         }
 
         val optionsReady = decisionMetadata != null && settings != null && !snapshot.paused &&
             !snapshot.insideProtectedPeriod && decisionInputsReady
         // Competing deadlines / greedy counterexample honesty
         snapshot.competingDeadlineWarning?.takeIf { optionsReady }?.let { warning ->
-            Card(Modifier.fillMaxWidth()) {
+            SurfaceCard(Modifier.fillMaxWidth()) {
                 Text(
                     if (simplifyPrivacy) {
                         "Competing deadlines detected among feasible tasks; heuristic ordering is not globally optimal."
                     } else {
                         warning
                     },
-                    Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -788,37 +778,33 @@ internal fun DecisionSupportScreen(
 
         // Conditional clarification options (unknown duration / fit)
         if (optionsReady && snapshot.conditionalOptions.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SectionHeading("Needs clarification (not guaranteed feasible)")
-                    snapshot.conditionalOptions.take(5).forEach { item ->
-                        Text(
-                            (if (simplifyPrivacy) "Private task" else item.title) + " · " + item.missingInfoReason,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+            SurfaceCard(Modifier.fillMaxWidth()) {
+                SectionHeading("Needs clarification (not guaranteed feasible)")
+                snapshot.conditionalOptions.take(5).forEach { item ->
+                    Text(
+                        (if (simplifyPrivacy) "Private task" else item.title) + " · " + item.missingInfoReason,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }
 
         // Excluded / blocked task explanations
         if (optionsReady && snapshot.excludedTasks.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { showExcluded = !showExcluded }) {
+            SurfaceCard(Modifier.fillMaxWidth()) {
+                TextButton(onClick = { showExcluded = !showExcluded }) {
+                    Text(
+                        if (showExcluded) "Hide excluded tasks (${snapshot.excludedTasks.size})"
+                        else "Show excluded tasks (${snapshot.excludedTasks.size})",
+                    )
+                }
+                if (showExcluded) {
+                    snapshot.excludedTasks.forEach { item ->
                         Text(
-                            if (showExcluded) "Hide excluded tasks (${snapshot.excludedTasks.size})"
-                            else "Show excluded tasks (${snapshot.excludedTasks.size})",
+                            (if (simplifyPrivacy) "Private excluded task" else item.title) +
+                                if (simplifyPrivacy) " · Excluded by current constraints" else " · ${item.reason}",
+                            style = MaterialTheme.typography.bodySmall,
                         )
-                    }
-                    if (showExcluded) {
-                        snapshot.excludedTasks.forEach { item ->
-                            Text(
-                                (if (simplifyPrivacy) "Private excluded task" else item.title) +
-                                    if (simplifyPrivacy) " · Excluded by current constraints" else " · ${item.reason}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
                     }
                 }
             }
@@ -869,9 +855,8 @@ internal fun DecisionSupportScreen(
             }
         }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { showActionMaintenance = !showActionMaintenance }) {
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            TextButton(onClick = { showActionMaintenance = !showActionMaintenance }) {
                     Text(
                         if (showActionMaintenance) "Hide action, maintenance & recovery"
                         else "Action, maintenance & recovery",
@@ -1203,7 +1188,6 @@ internal fun DecisionSupportScreen(
                 }
             }
         }
-    }
 
     if (confirmClearMission && todayMission != null && strategic != null) {
         AlertDialog(

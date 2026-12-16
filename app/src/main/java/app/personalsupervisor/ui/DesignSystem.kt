@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -401,6 +403,29 @@ fun WarningNotice(message: String, modifier: Modifier = Modifier) {
         }
     }
 }
+
+@Composable
+internal fun FlushActionLink(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+    ) {
+        Text(label)
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            AppIcons.ChevronRight,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+internal fun Modifier.readingWidth(): Modifier = fillMaxWidth().widthIn(max = 760.dp)
 
 internal fun privateLabel(privateMode: Boolean, value: String, substitute: String): String =
     if (privateMode) substitute else value
