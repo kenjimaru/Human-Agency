@@ -637,3 +637,12 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
   - Verified manual timer start without mission (`G0 synthetic timer`), daily mission save (`G0 synthetic mission`), and **`am force-stop app.personalsupervisor.qual` + cold relaunch** (`663 ms`) preserving live active timer (`Measured`) and saved mission in the UI.
   - Verified `Stop and save`, `After-action review` (`Weekly review` → `Skip review`), live Privacy Mode toggle (`Mission: Private daily mission (Selected)`), Settings FR-10 SAF export (`Exported 2275 bytes (UTF-8 JSON, schema 10).`) & SAF cancel (`Export cancelled. No file was written.`), and in-app deletion of all synthetic test records.
   - Authored `docs/OWNER_OPERATING_GUIDE.md` covering normal use, manual FR-10 JSON export for AI-assisted analysis, and the voluntary G1 behavioral pilot handoff.
+
+
+## Order 008F.2 — CP-008F.2 Universal Deployment (`Human Agency`, Code `a8dbffd8`)
+
+- Merged `polish/008f2-p1.3` (`ffc0f0cd`) into `main` via fast-forward and ratified `CP-008F.2` (148/148 JVM tests passing, 0 lint errors, Room schema 10 & 5 permissions frozen).
+- Deployed Option 1 `app-debug.apk` (`33,438,916` B, SHA-256 `47E3305318282E47628E92BC04EA2FE0CAD9459A441E2EEF4D17765039E0646E`, label `Human Agency`, `app.personalsupervisor` `0.5.0`/`5`):
+  - **Sony Xperia XZ3 SOV39:** Installed cleanly (`appId=10187`), single cold launch `1495 ms`, removed `app.personalsupervisor.qual` & `.qual.test`.
+  - **Acer Iconia P10-11:** Upgraded in-place (`appId=10595`), single cold launch `3067 ms` (Expanded 3-column layout), retained isolated `app.personalsupervisor.qual` (`appId=10601`).
+- See `docs/008F2_P3_DEPLOYMENT_CHECKPOINT.md` for full checkpoint and retained boundaries.

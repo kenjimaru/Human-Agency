@@ -202,3 +202,9 @@ Execute owner-authorized additive Room `AutoMigration(from = 8, to = 9)` adding 
 
 - **Permanent deployment fleet (owner-directed):** Designate **Sony Xperia XZ3 SOV39** (LineageOS 22.2 / Android 15 / API 35) as the primary permanent pocket operational device, **Nokia 6.1 Plus** (LineageOS 21 / Android 14 / API 34) as the permanent secondary deployment device, and retain **Acer Iconia P10-11** (Evolution X / Android 15 / API 35) as the expanded strategic command station. Reassign **OPPO Reno2 F** (LineageOS 23.2 / API 36) to entertainment/experimental hardware (removing its Espresso API-36 GSI harness blocker from permanent deployment gates while retaining its historical record). Galaxy A33 remains out of scope.
 - **Independent databases & field-data separation:** All three permanent installations hold independent local Room schema-10 databases with zero synchronization or data merging. Recommend one authoritative pocket recording installation (Sony Xperia XZ3 after manual G0 closure) for any future voluntary 008G evaluation to prevent cross-device double-counting; stop all synthetic instrumentation on any sandbox before real owner records enter.
+
+
+## Order 008F.2 — CP-008F.2 Product Identity & Universal Deployment
+
+- **Product identity & QUAL separation:** Production builds (`app.personalsupervisor`) use the `Human Agency` label and deep-teal/mint adaptive launcher icon (`ic_launcher`), while `app.personalsupervisor.qual` retains `Supervisor — QUAL` with a distinct slate/amber `Q` icon for off-device testing on Acer.
+- **Option 1 sideload & hands-off boundary:** Accepted debug-signed `app-debug.apk` (`47E33053...`) for universal sideload to Sony Xperia XZ3 and Acer Iconia P10-11 while release keystore signing remains deferred; both production installs are strictly hands-off and independent until Order `008H.1` sync.

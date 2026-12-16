@@ -149,3 +149,8 @@ Completed full automated QUAL qualification (`97 passed, 6 opt-in skipped, 0 fai
 ## Order 008G — Sony Xperia XZ3 G0/T02 Manual Readiness & Pilot Handoff
 
 Completed G0/T02 synthetic manual readiness walkthrough on **Sony Xperia XZ3 SOV39** (`app.personalsupervisor.qual`, `app.personalsupervisor` absent): verified manual timer + mission save, `am force-stop` + relaunch state continuity (`663 ms`, `Timing confidence: Measured`), `After-action review` + `Skip review`, live Privacy Mode redaction, Settings FR-10 SAF export (`2275 bytes`) + cancel, and synthetic record cleanup. Authored `docs/OWNER_OPERATING_GUIDE.md` for normal use, manual JSON export for AI-assisted analysis, and voluntary G1 pilot handoff. Nokia 6.1 Plus remains deferred; real-data collection has **not** started.
+
+
+## Order 008F.2 — CP-008F.2 Corrective Command Center Polish & Universal Deployment
+
+Completed Phases P1.1–P1.3b and P2.1–P2.2b on `polish/008f2-p1.1`..`p1.3`, fast-forward merged into `main` (`ffc0f0cd`), and deployed `Human Agency` (`app-debug.apk`, `0.5.0`/`5`, Room schema 10) to **Sony Xperia XZ3 SOV39** (`QUAL` removed) and **Acer Iconia P10-11** (`QUAL` retained untouched). Host verification: 148/148 JVM tests, 0 lint errors; physical UI QUAL: 24/27 (+3 opt-in skips, 0 failures) on both devices. Voluntary 008G field evaluation remains `NOT STARTED / NOT ASSESSED`; 008H.1 one-way sync not started.

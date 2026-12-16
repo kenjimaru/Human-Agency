@@ -329,3 +329,12 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | **Acer Iconia P10-11** *(Expanded strategic command station)* | `EvolutionX-15.0-20250330--10.3.1-Vanilla-Unofficial`, Android 15 / API 35, `1200x2000` @ `240dpi` | Retained ratified CP-008F automated QUAL evidence (**`97/103`**, `0` failures; live `app.personalsupervisor` `appId=10595`, `ceDataInode=2338861` untouched). Remaining manual G0 SAF/dedicated-keep-awake checks remain open. |
 | **OPPO Reno2 F** *(Reassigned: entertainment & experimental hardware)* | `LineageOS 23.2-20261016-GAPPS-EXT4-GSI`, Android 16 / API 36, `1080x2340` @ `480dpi` | Historical CP-008F evidence retained (`78/81` data + live launch; UI blocked by Espresso `InputManager.getInstance()`). No longer a permanent deployment gate. |
 | **Galaxy A33 5G** | Out of scope | Untouched. |
+
+
+## Order 008F.2 — CP-008F.2 Universal Deployment (`Human Agency`, Code `a8dbffd8`)
+
+| Environment | Result |
+| --- | --- |
+| **Sony Xperia XZ3 SOV39** *(Primary permanent pocket device)* | **UI QUAL (`a8dbffd`):** `27` discovered — **`24 passed, 3 opt-in skipped, 0 failed`** (`42.859s`). **Production P3:** Deployed `Human Agency` (`app.personalsupervisor`, `app-debug.apk` SHA-256 `47E33053...`, `appId=10187`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-16 17:40:14`); single clean cold launch `1495 ms`; `app.personalsupervisor.qual` and `.qual.test` uninstalled. Strictly hands-off. |
+| **Acer Iconia P10-11** *(Expanded strategic command station)* | **UI QUAL (`a8dbffd`):** `27` discovered — **`24 passed, 3 opt-in skipped, 0 failed`** (`57.522s`). **Production P3:** Upgraded `app.personalsupervisor` in-place (`-r`, `appId=10595`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-16 18:02:06`); single clean cold launch `3067 ms` (Expanded 3-column layout); isolated `app.personalsupervisor.qual` (`appId=10601`) retained untouched for future off-device testing. Strictly hands-off. |
+| **Nokia 6.1 Plus / OPPO Reno2 F / Galaxy A33** | Nokia deferred; OPPO non-gating; Galaxy A33 out of scope. |
