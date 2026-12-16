@@ -51,6 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.personalsupervisor.data.DataExportResult
+import app.personalsupervisor.data.SyncExportResult
+import app.personalsupervisor.data.SyncImportResult
+import app.personalsupervisor.data.SyncSnapshotValidationResult
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextAlign
@@ -567,6 +570,110 @@ private fun SettingsContent(
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            var syncStatus by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingSyncImport by androidx.compose.runtime.remember {
+                mutableStateOf<SyncSnapshotValidationResult.Valid?>(null)
+            }
+            val syncExportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+            ) { uri ->
+                if (uri == null) {
+                    syncStatus = "Sync export cancelled. No file was written."
+                } else {
+                    syncStatus = "Exporting sync snapshot…"
+                    scope.launch {
+                        syncStatus = when (val result = supervisorApp.syncSnapshot.exportToUri(context, uri)) {
+                            is SyncExportResult.Success ->
+                                "Exported sync snapshot: ${result.summary.totalRecords} records (${result.bytesWritten} bytes)."
+                            SyncExportResult.Cancelled ->
+                                "Sync export cancelled."
+                            is SyncExportResult.Failed ->
+                                "Sync export failed: ${result.reason}"
+                        }
+                    }
+                }
+            }
+            val syncImportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+            ) { uri ->
+                if (uri == null) {
+                    syncStatus = "Sync import cancelled. Local data unchanged."
+                } else {
+                    syncStatus = "Validating sync snapshot…"
+                    scope.launch {
+                        when (val result = supervisorApp.syncSnapshot.readAndValidateUri(context, uri)) {
+                            is SyncSnapshotValidationResult.Valid -> {
+                                pendingSyncImport = result
+                                syncStatus = null
+                            }
+                            is SyncSnapshotValidationResult.Invalid -> {
+                                syncStatus = "Sync snapshot rejected: ${result.reason}"
+                            }
+                        }
+                    }
+                }
+            }
+            SettingsActionRow(
+                "Export sync snapshot",
+                onClick = { syncExportLauncher.launch("human-agency-sync-${java.time.LocalDate.now()}.json") },
+            )
+            SettingsActionRow(
+                "Import sync snapshot (overwrite)",
+                onClick = { syncImportLauncher.launch(arrayOf("application/json", "*/*")) },
+                showDivider = false,
+            )
+            syncStatus?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            pendingSyncImport?.let { valid ->
+                val s = valid.summary
+                val tasksCount = s.tableCounts["tasks"] ?: 0
+                val plansCount = s.tableCounts["plan_revisions"] ?: 0
+                val commitmentsCount = s.tableCounts["commitments"] ?: 0
+                val activitiesCount = s.tableCounts["activities"] ?: 0
+                val missionsCount = s.tableCounts["daily_missions"] ?: 0
+                val rulesCount = s.tableCounts["recurrence_rules"] ?: 0
+                AlertDialog(
+                    onDismissRequest = { pendingSyncImport = null },
+                    title = { Text("Replace local data with sync snapshot?") },
+                    text = {
+                        Text(
+                            "Source device: ${s.sourceDevice}\n" +
+                                "Exported (UTC): ${s.exportedAtUtc}\n" +
+                                "Total records: ${s.totalRecords} " +
+                                "(tasks: $tasksCount, plans: $plansCount, commitments: $commitmentsCount, " +
+                                "activities: $activitiesCount, missions: $missionsCount, rules: $rulesCount).\n\n" +
+                                "Warning: All existing local records on this device will be replaced atomically. " +
+                                "This action cannot be undone.",
+                        )
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            pendingSyncImport = null
+                            syncStatus = "Sync import cancelled. Local data unchanged."
+                        }) { Text("Cancel") }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val chosen = valid.snapshot
+                            pendingSyncImport = null
+                            syncStatus = "Importing sync snapshot…"
+                            scope.launch {
+                                syncStatus = when (val res = supervisorApp.syncSnapshot.importSnapshotOverwrite(chosen)) {
+                                    is SyncImportResult.Success ->
+                                        "Imported ${res.summary.totalRecords} records from ${res.summary.sourceDevice}."
+                                    is SyncImportResult.Failed ->
+                                        "Sync import failed: ${res.reason}"
+                                }
+                            }
+                        }) { Text("Replace local data") }
+                    },
                 )
             }
         }
