@@ -240,8 +240,13 @@ internal fun syncMissionDraft(
     simplifyPrivacy: Boolean,
 ): MissionDraftState {
     if (simplifyPrivacy) {
-        // Never prefill or retain auto-populated private mission text under Privacy Mode.
-        return if (!current.dirty && current.prefilledKey != null) MissionDraftState() else current
+        // Never prefill or retain auto-populated private mission text under Privacy Mode,
+        // while preserving any review-selected taskId owned by "Choose for review".
+        return if (!current.dirty && current.prefilledKey != null) {
+            MissionDraftState(taskId = current.taskId)
+        } else {
+            current
+        }
     }
     if (todayMission != null) {
         val key = "${todayMission.id}:${todayMission.revision}"
@@ -250,14 +255,18 @@ internal fun syncMissionDraft(
                 intention = todayMission.intention,
                 criterion = todayMission.completionCriterion.orEmpty(),
                 objectiveId = todayMission.objectiveId,
-                taskId = todayMission.taskId,
+                taskId = todayMission.taskId ?: current.taskId,
                 dirty = false,
                 prefilledKey = key,
             )
         }
         return current
     }
-    return if (current.prefilledKey != null && !current.dirty) MissionDraftState() else current
+    return if (current.prefilledKey != null && !current.dirty) {
+        MissionDraftState(taskId = current.taskId)
+    } else {
+        current
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

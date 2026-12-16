@@ -231,6 +231,36 @@ class CommandCenterTest {
         assertTrue(retained.dirty)
     }
 
+    @Test
+    fun missionDraftDoesNotClearReviewSelectedTaskOnPrivacyToggle() {
+        val mission = DailyMission(
+            id = "m1",
+            localDate = LocalDate.parse("2026-12-16"),
+            zoneId = "UTC",
+            intention = "Focus mission",
+            completionCriterion = null,
+            objectiveId = null,
+            taskId = null,
+            status = DailyMissionStatus.Selected,
+            revision = 1,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val withReviewTask = MissionDraftState(
+            intention = "Focus mission",
+            taskId = "review-task-1",
+            dirty = false,
+            prefilledKey = "m1:1",
+        )
+        val underPrivacy = syncMissionDraft(withReviewTask, mission, simplifyPrivacy = true)
+        assertEquals("", underPrivacy.intention)
+        assertEquals("review-task-1", underPrivacy.taskId)
+
+        val restored = syncMissionDraft(underPrivacy, mission, simplifyPrivacy = false)
+        assertEquals("Focus mission", restored.intention)
+        assertEquals("review-task-1", restored.taskId)
+    }
+
     private fun task(id: String, status: TaskStatus): Task = Task(
         id,
         TaskDetails("Synthetic objective", importance = 5),

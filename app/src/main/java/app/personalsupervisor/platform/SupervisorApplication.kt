@@ -97,7 +97,7 @@ class SupervisorApplication : Application() {
         reminderOptions.value = value
     }
 
-    private val database by lazy { TaskDatabase.open(this) }
+    internal val database by lazy { TaskDatabase.open(this) }
     internal val tasks by lazy { RoomTaskRepository(database) }
     private val bootCount by lazy {
         runCatching { Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1) }

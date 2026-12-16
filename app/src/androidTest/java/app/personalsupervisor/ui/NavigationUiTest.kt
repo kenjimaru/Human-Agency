@@ -92,7 +92,8 @@ class NavigationUiTest {
         composeRule.onNodeWithText("Accountability analytics").performScrollTo().performClick()
         composeRule.onNodeWithText(review).performClick()
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.onNodeWithText("Accountability analytics").assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Accountability analytics").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -187,15 +188,38 @@ class NavigationUiTest {
 
         // Seed a reminder delivery row and verify Keep vs Delete delivery history confirmation.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val supervisorApp = context.applicationContext as app.personalsupervisor.platform.SupervisorApplication
         val now = Instant.now().toEpochMilli()
+        val commitmentId = "p13-commitment-${UUID.randomUUID()}"
         val rowId = "p13-delivery-${UUID.randomUUID()}"
-        val db = TaskDatabase.open(context)
         runBlocking {
-            db.reminders().insert(
+            supervisorApp.database.openHelper.writableDatabase.execSQL(
+                "DELETE FROM commitments WHERE origin = 'OwnerAccepted'",
+            )
+            supervisorApp.database.accountability().insertCommitment(
+                app.personalsupervisor.data.CommitmentRow(
+                    id = commitmentId,
+                    taskId = null,
+                    planRevisionId = null,
+                    objective = "Synthetic reminder fixture",
+                    successCriteria = null,
+                    proposedStart = null,
+                    acceptedStart = now - 12_000_000L,
+                    expectedDurationMinutes = 15,
+                    targetCompletion = now - 8_000_000L,
+                    status = "Completed",
+                    origin = app.personalsupervisor.domain.CommitmentOrigin.Manual.name,
+                    created = now - 12_000_000L,
+                    accepted = now - 12_000_000L,
+                    completed = now - 10_000_000L,
+                    updated = now - 10_000_000L,
+                ),
+            )
+            supervisorApp.database.reminders().insert(
                 app.personalsupervisor.data.ReminderRow(
                     id = rowId,
-                    subject = "commitment:p13",
-                    commitmentId = "p13",
+                    subject = "commitment:$commitmentId",
+                    commitmentId = commitmentId,
                     checkpointId = null,
                     purpose = "Check reminder",
                     due = now - 10_000_000L,
@@ -211,22 +235,36 @@ class NavigationUiTest {
         }
 
         composeRule.onNodeWithText("Accountability notifications").performScrollTo().performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodes(hasText("Delete notification delivery history") and androidx.compose.ui.test.isEnabled())
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         composeRule.onNodeWithText("Delete notification delivery history").performScrollTo().performClick()
         composeRule.onNodeWithText("Delete notification delivery history?").assertIsDisplayed()
         composeRule.onNodeWithText("Keep").performClick()
         runBlocking {
-            org.junit.Assert.assertFalse(db.reminders().find(rowId)?.hidden ?: true)
+            org.junit.Assert.assertFalse(supervisorApp.database.reminders().find(rowId)?.hidden ?: true)
         }
 
         composeRule.onNodeWithText("Delete notification delivery history").performScrollTo().performClick()
         composeRule.onNodeWithText("Delete delivery history").performClick()
         composeRule.waitUntil(10_000) {
             runBlocking {
-                val row = db.reminders().find(rowId)
+                val row = supervisorApp.database.reminders().find(rowId)
                 row == null || row.hidden
             }
         }
-        db.close()
+        runBlocking {
+            supervisorApp.database.openHelper.writableDatabase.execSQL(
+                "DELETE FROM reminder_delivery WHERE id = ?",
+                arrayOf(rowId),
+            )
+            supervisorApp.database.openHelper.writableDatabase.execSQL(
+                "DELETE FROM commitments WHERE id = ?",
+                arrayOf(commitmentId),
+            )
+        }
     }
 
     private fun syntheticPlanPayload(taskId: String): String {
