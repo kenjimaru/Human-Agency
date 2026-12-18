@@ -269,6 +269,25 @@ internal object AppIcons {
         }
     }
 
+    val Habits: ImageVector by lazy {
+        strokeIcon("Habits") {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(20f, 12f)
+                arcTo(8f, 8f, 0f, true, true, 4f, 12f)
+                arcTo(8f, 8f, 0f, true, true, 20f, 12f)
+                moveTo(8.5f, 12.2f)
+                lineTo(10.8f, 14.5f)
+                lineTo(15.5f, 9.8f)
+            }
+        }
+    }
+
     val Maintenance: ImageVector by lazy {
         strokeIcon("Maintenance") {
             path(

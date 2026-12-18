@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -256,12 +257,16 @@ internal fun SupervisionPanel(vm: SupervisionViewModel, zone: ZoneId, privateMod
             else -> "No assignment to review"
         })
         if (!privateMode && !dedicated) {
-            Text("Accountability level · " + when (policy.level) {
-                AccountabilityLevel.Level0Disabled -> "Disabled"
-                AccountabilityLevel.Level1Advisory -> "Advisory"
-                AccountabilityLevel.Level2Structured -> "Structured"
-                AccountabilityLevel.Level3High -> "High"
-            })
+            Text(
+                "Mode · " + when (policy.level) {
+                    AccountabilityLevel.Level0Disabled -> "Disabled"
+                    AccountabilityLevel.Level1Advisory -> "Advisory"
+                    AccountabilityLevel.Level2Structured -> "Structured"
+                    AccountabilityLevel.Level3High -> "High"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             state.message?.let { Text(it) }
             state.accepted?.let { id ->
                 state.acceptedObjective?.let { Text(it) }

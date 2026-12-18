@@ -16,6 +16,7 @@ import app.personalsupervisor.data.DataExportRepository
 import app.personalsupervisor.data.InterventionRepository
 import app.personalsupervisor.data.OperationalRepository
 import app.personalsupervisor.data.StrategicMissionRepository
+import app.personalsupervisor.data.HabitRepository
 import app.personalsupervisor.data.SleepRepository
 import app.personalsupervisor.data.SyncSnapshotRepository
 import app.personalsupervisor.data.RoomSyncSnapshotStore
@@ -136,5 +137,6 @@ class SupervisorApplication : Application() {
     internal val operational by lazy { OperationalRepository(database, Clock.systemUTC()) }
     internal val dataExport by lazy { DataExportRepository(this, database, Clock.systemUTC()) }
     internal val sleep by lazy { SleepRepository(database, Clock.systemUTC()) }
+    internal val habits by lazy { HabitRepository(database, Clock.systemUTC()) }
     internal val syncSnapshot by lazy { SyncSnapshotRepository(RoomSyncSnapshotStore(database), Clock.systemUTC()) }
 }

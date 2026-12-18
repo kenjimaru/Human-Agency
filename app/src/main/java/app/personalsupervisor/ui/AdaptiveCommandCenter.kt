@@ -40,7 +40,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -119,6 +122,8 @@ internal fun AdaptiveCommandCenter(
     activityReady: Boolean = true,
     onAfterActionReview: () -> Unit = { planning.route.value = "after-action-review" },
     onMaintenance: () -> Unit = { planning.route.value = "maintenance" },
+    habitsVm: HabitsViewModel? = null,
+    onHabits: () -> Unit = {},
     dedicated: Boolean = false,
 ) {
     val settings by planning.settings.collectAsStateWithLifecycle()
@@ -170,6 +175,14 @@ internal fun AdaptiveCommandCenter(
             }
         }
         HomeTimer(active, activityReady, activity, privateMode, dedicated, zone, preferences.clock)
+        if (!dedicated && habitsVm != null) {
+            TodayHabitsCard(
+                vm = habitsVm,
+                today = today,
+                simplifyPrivacy = privateMode,
+                onOpenHabits = onHabits,
+            )
+        }
     }
     val choices: @Composable () -> Unit = {
         SurfaceCard {
@@ -196,13 +209,27 @@ internal fun AdaptiveCommandCenter(
                 onRecovery = { planning.route.value = "recovery" },
                 onPlan = { planning.route.value = "plan" },
                 onTask = { viewModel.openEditor() },
+                onSleep = { planning.route.value = "sleep" },
+                onMaintenance = onMaintenance,
+                onActivityHistory = { activity.history.value = true },
                 onDedicated = if (preferences.dedicatedEnabled && !dedicated) ({ onDedicatedChange(true) }) else null,
                 busy = busy,
             )
         }
     }
+    var moreToolsExpanded by rememberSaveable(layout) { mutableStateOf(layout != AdaptiveLayout.Compact) }
     val contextPanel: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TextButton(
+                onClick = { moreToolsExpanded = !moreToolsExpanded },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+            ) {
+                Text(if (moreToolsExpanded) "Hide more tools & supervision" else "More tools & supervision")
+            }
+            if (moreToolsExpanded) {
             if (settings != null && metadata != null && activityReady && snapshot.dataState == CommandCenterDataState.Ready &&
                 !snapshot.whereAmI.assistancePaused) {
                 SurfaceCard {
@@ -247,6 +274,7 @@ internal fun AdaptiveCommandCenter(
             SupervisionPanel(supervision, zone, privateMode, dedicated = dedicated) { id ->
                 accountability.selection.value = id
                 planning.route.value = "accountability"
+            }
             }
         }
     }
@@ -297,10 +325,14 @@ internal fun AdaptiveCommandCenter(
 @Composable
 private fun HomeLinks(
     onDecision: () -> Unit, onReview: () -> Unit, onRecovery: () -> Unit, onPlan: () -> Unit,
-    onTask: () -> Unit, onDedicated: (() -> Unit)?, busy: Boolean,
+    onTask: () -> Unit, onSleep: () -> Unit, onMaintenance: () -> Unit, onActivityHistory: () -> Unit,
+    onDedicated: (() -> Unit)?, busy: Boolean,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onDecision) { Text("Mission & options") }
+        TextButton(onClick = onSleep) { Text("Sleep logs") }
+        TextButton(onClick = onMaintenance) { Text("Maintenance") }
+        TextButton(onClick = onActivityHistory) { Text("Activity history") }
         TextButton(onClick = onRecovery) { Text("I'm losing direction") }
         TextButton(onClick = onPlan) { Text("Daily plan") }
         TextButton(enabled = !busy, onClick = onTask) { Text("Create task") }
@@ -377,7 +409,11 @@ private fun HomeTimer(
                             style = MaterialTheme.typography.bodyMedium.tabular(),
                         )
                     }
-                    Text("Timing confidence: ${confidence.name}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        confidence.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = !busy, onClick = { activity.stop(active) }) {
                             Icon(AppIcons.Stop, contentDescription = null, modifier = Modifier.size(18.dp))

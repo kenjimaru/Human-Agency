@@ -64,8 +64,9 @@ internal interface TaskDao {
         AccountabilityPolicyRow::class, ReminderRow::class, InterventionRow::class, InterventionRestriction::class,
         StrategicObjectiveRow::class, DailyMissionRow::class,
         TaskExecutionSpecRow::class, RecurrenceRuleRow::class, RecurrenceOccurrenceRow::class,
-        ActivityFunctionalContextRow::class, SleepLogEntity::class],
-    version = 11,
+        ActivityFunctionalContextRow::class, SleepLogEntity::class,
+        HabitEntity::class, HabitCheckInEntity::class],
+    version = 12,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
@@ -85,6 +86,7 @@ internal abstract class TaskDatabase : RoomDatabase() {
     abstract fun strategic(): StrategicMissionDao
     abstract fun operational(): OperationalDao
     abstract fun sleepLogs(): SleepLogDao
+    abstract fun habits(): HabitDao
 
     companion object {
         const val NAME = "supervisor-tasks.db"
@@ -98,9 +100,22 @@ internal abstract class TaskDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `habits` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `cadenceType` TEXT NOT NULL, `targetPerWeek` INTEGER NOT NULL, `archived` INTEGER NOT NULL, `createdAtEpochMillis` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `habit_checkins` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `habitId` INTEGER NOT NULL, `localDate` TEXT NOT NULL, `completedAtEpochMillis` INTEGER NOT NULL, FOREIGN KEY(`habitId`) REFERENCES `habits`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_habit_checkins_habitId` ON `habit_checkins` (`habitId`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_habit_checkins_habitId_localDate` ON `habit_checkins` (`habitId`, `localDate`)")
+            }
+        }
+
         fun open(context: Context, name: String = NAME): TaskDatabase =
             Room.databaseBuilder(context.applicationContext, TaskDatabase::class.java, name)
-                .addMigrations(MIGRATION_10_11)
+                .addMigrations(MIGRATION_10_11, MIGRATION_11_12)
                 .build()
     }
 }

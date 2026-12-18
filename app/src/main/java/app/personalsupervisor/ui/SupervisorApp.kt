@@ -85,8 +85,7 @@ private enum class AppDestination(val label: String) {
     CommandCenter("Command Center"),
     DailyPlan("Daily Plan"),
     Tasks("Tasks"),
-    ActivityHistory("Activity History"),
-    Maintenance("Maintenance"),
+    Habits("Habits"),
     Settings("Settings"),
 }
 
@@ -122,6 +121,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     val sleepViewModel = androidx.compose.runtime.remember(context) {
         SleepViewModel((context.applicationContext as app.personalsupervisor.platform.SupervisorApplication).sleep)
     }
+    val habitsViewModel = androidx.compose.runtime.remember(context) {
+        HabitsViewModel((context.applicationContext as app.personalsupervisor.platform.SupervisorApplication).habits)
+    }
     var privateMode by rememberSaveable { mutableStateOf(readDashboardPreferences(context).simplifyPrivacy) }
     val themeMode = rememberThemeMode()
     var dedicatedMode by rememberSaveable { mutableStateOf(false) }
@@ -138,7 +140,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     fun navigate(next: AppDestination) {
         accountability.closeDialog()
         destination = next
-        activity.history.value = next == AppDestination.ActivityHistory
+        activity.history.value = false
         activity.editor.value = null
         planning.route.value = null
         viewModel.closeEditor()
@@ -192,7 +194,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             tasksLoading = loaded == null && taskReadError == null,
                             tasksError = taskReadError,
                             activityReady = activityReady, onAfterActionReview = { openReview(null) },
-                            onMaintenance = { navigate(AppDestination.Maintenance) },
+                            onMaintenance = { planning.route.value = "maintenance" },
+                            habitsVm = habitsViewModel,
+                            onHabits = { navigate(AppDestination.Habits) },
                             dedicated = dedicated)
                     }
                     val currentActivityEditor = activityEditor
@@ -275,7 +279,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                     dedicatedMode = reviewFromDedicated
                                 },
                             )
-                            key.planningRoute in setOf("decision-support", "maintenance") -> DecisionSupportScreen(
+                            key.planningRoute == "maintenance" ->
+                                MaintenanceScreen(singleColumnContent, operational, now, zone, privateMode)
+                            key.planningRoute in setOf("decision-support") -> DecisionSupportScreen(
                                 modifier = singleColumnContent,
                                 tasks = loaded.orEmpty(),
                                 records = records,
@@ -314,8 +320,8 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             } else {
                                 TaskListContent(singleColumnContent, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
                             }
-                            key.destination == AppDestination.Maintenance ->
-                                MaintenanceScreen(singleColumnContent, operational, now, zone, privateMode)
+                            key.destination == AppDestination.Habits ->
+                                HabitsScreen(singleColumnContent, habitsViewModel, today, privateMode)
                             key.destination == AppDestination.Settings ->
                                 SettingsContent(singleColumnContent, themeMode,
                                     onAccountability = { planning.route.value = "accountability-policy" },
@@ -468,7 +474,7 @@ private fun SettingsContent(
             scope.launch {
                 when (val result = supervisorApp.dataExport.exportToUri(uri, ZoneId.systemDefault())) {
                     is DataExportResult.Success ->
-                        exportStatus = "Exported ${result.bytesWritten} bytes (UTF-8 JSON, schema 10)."
+                        exportStatus = "Exported ${result.bytesWritten} bytes (UTF-8 JSON, schema 12)."
                     DataExportResult.Cancelled ->
                         exportStatus = "Export cancelled."
                     is DataExportResult.Failed ->
@@ -706,7 +712,7 @@ private fun SettingsContent(
             )
             Text(
                 "Version ${pkgInfo?.versionName ?: "0.5.0"} (${pkgInfo?.longVersionCode ?: 5L}) · " +
-                    "Room schema 10 · Offline-first local records",
+                    "Room schema 12 · Offline-first local records",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -742,8 +748,7 @@ private fun AppDestination.icon() = when (this) {
     AppDestination.CommandCenter -> AppIcons.CommandCenter
     AppDestination.DailyPlan -> AppIcons.DailyPlan
     AppDestination.Tasks -> AppIcons.Tasks
-    AppDestination.ActivityHistory -> AppIcons.ActivityHistory
-    AppDestination.Maintenance -> AppIcons.Maintenance
+    AppDestination.Habits -> AppIcons.Habits
     AppDestination.Settings -> AppIcons.Settings
 }
 

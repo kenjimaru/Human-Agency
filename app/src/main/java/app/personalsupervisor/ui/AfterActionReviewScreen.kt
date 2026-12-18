@@ -99,8 +99,7 @@ internal fun AfterActionReviewScreen(
         }
         Heading("After-action review")
         Text(
-            "Agency Feedback v${snapshot.coverage.feedbackVersion} · Read-only reflection over recorded local evidence. " +
-                "Viewing, skipping, or closing never changes tasks, plans, commitments, timers, or policies.",
+            "Read-only summary of your recorded activity. Viewing or closing never changes your tasks, plans, or timers.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -108,6 +108,24 @@ class SyncSnapshotTest {
                     "createdAtEpochMillis" to 1765866100000L,
                 ),
             ),
+            "habits" to listOf(
+                mapOf(
+                    "id" to 10L,
+                    "title" to "Read 20 pages",
+                    "cadenceType" to "DAILY",
+                    "targetPerWeek" to 7L,
+                    "archived" to 0L,
+                    "createdAtEpochMillis" to 1765800000000L,
+                ),
+            ),
+            "habit_checkins" to listOf(
+                mapOf(
+                    "id" to 100L,
+                    "habitId" to 10L,
+                    "localDate" to "2026-12-16",
+                    "completedAtEpochMillis" to 1765866200000L,
+                ),
+            ),
         )
         val sourceStore = FakeTransactionalSyncStore(sourceData)
         val fixedClock = Clock.fixed(Instant.parse("2026-12-16T19:00:00Z"), ZoneOffset.UTC)
@@ -116,8 +134,10 @@ class SyncSnapshotTest {
         val (rawJson, exportSummary) = sourceRepo.exportSnapshot()
         assertEquals("Xperia XZ3", exportSummary.sourceDevice)
         assertEquals("2026-12-16T19:00:00Z", exportSummary.exportedAtUtc)
-        assertEquals(4, exportSummary.totalRecords)
+        assertEquals(6, exportSummary.totalRecords)
         assertEquals(1, exportSummary.tableCounts["sleep_logs"])
+        assertEquals(1, exportSummary.tableCounts["habits"])
+        assertEquals(1, exportSummary.tableCounts["habit_checkins"])
 
         val validation = SyncSnapshotCodec.parseAndValidate(rawJson)
         assertTrue(validation is SyncSnapshotValidationResult.Valid)
@@ -173,15 +193,15 @@ class SyncSnapshotTest {
         val fixedClock = Clock.fixed(Instant.parse("2026-12-16T19:00:00Z"), ZoneOffset.UTC)
         val (rawJson, _) = SyncSnapshotRepository(sourceStore, fixedClock) { "Xperia XZ3" }.exportSnapshot()
 
-        val v10 = rawJson.replace("\"schemaVersion\":11", "\"schemaVersion\":10")
-        val v12 = rawJson.replace("\"schemaVersion\":11", "\"schemaVersion\":12")
+        val v11 = rawJson.replace("\"schemaVersion\":12", "\"schemaVersion\":11")
+        val v13 = rawJson.replace("\"schemaVersion\":12", "\"schemaVersion\":13")
 
-        val res10 = SyncSnapshotCodec.parseAndValidate(v10)
-        val res12 = SyncSnapshotCodec.parseAndValidate(v12)
-        assertTrue(res10 is SyncSnapshotValidationResult.Invalid)
-        assertTrue(res12 is SyncSnapshotValidationResult.Invalid)
-        assertTrue((res10 as SyncSnapshotValidationResult.Invalid).reason.contains("schemaVersion"))
-        assertTrue((res12 as SyncSnapshotValidationResult.Invalid).reason.contains("schemaVersion"))
+        val res11 = SyncSnapshotCodec.parseAndValidate(v11)
+        val res13 = SyncSnapshotCodec.parseAndValidate(v13)
+        assertTrue(res11 is SyncSnapshotValidationResult.Invalid)
+        assertTrue(res13 is SyncSnapshotValidationResult.Invalid)
+        assertTrue((res11 as SyncSnapshotValidationResult.Invalid).reason.contains("schemaVersion"))
+        assertTrue((res13 as SyncSnapshotValidationResult.Invalid).reason.contains("schemaVersion"))
     }
 
     @Test

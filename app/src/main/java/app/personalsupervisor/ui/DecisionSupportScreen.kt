@@ -399,7 +399,7 @@ internal fun DecisionSupportScreen(
         }
         Heading("Decision options")
         Text(
-            "Owner-invoked decision support (v${snapshot.version}). Viewing options, typing a draft, or saving a daily mission never creates a commitment, changes plans, or stops active timers.",
+            "Review options and draft today's focus. Nothing here starts a timer or commits your schedule until you choose.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
