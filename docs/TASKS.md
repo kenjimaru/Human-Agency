@@ -159,3 +159,8 @@ Completed Phases P1.1–P1.3b and P2.1–P2.2b on `polish/008f2-p1.1`..`p1.3`, f
 ## Order 008F.3, 008H.1 & 008I.1 — `CP-008I.1` Design System, Local Sync, Sleep Logs & Maintenance Tab
 
 Fast-forward merged `008F.3` (Calm Precision design system + D1.2 micro-polish), `008H.1` (deterministic SAF snapshot sync export/import overwrite), and `008I.1` (Room schema 10→11 `sleep_logs` + `MIGRATION_10_11`, Sleep Logs & Analysis, Dedicated Maintenance Tab, Sync v11) into `main` (`dcbe771f`, `156/156` JVM, `0` lint errors, `SleepMigrationTest` `1/1` & `24/27` UI QUAL on Acer). In-place upgraded `Human Agency` (`E898B56C...`) on **Acer Iconia P10-11** (`ceDataInode=2338861` preserved, clean launch `3645 ms`); **Sony Xperia XZ3 SOV39** (`QV713TCL1L`) is pending reconnection for its in-place upgrade.
+
+
+## Order 008J.1 — `CP-008J.1` 1-Tap Habit Tracker & Plain-English UX Simplification
+
+Fast-forward merged `feat/008j1-habits-ux-simplification` (`3ff8f3b2`, schema 11→12 `habits`/`habit_checkins` + `MIGRATION_11_12`, Sync v12, `HabitsScreen`, `TodayHabitsCard`, collapsible `"More tools & supervision"`, plain-English copy cleanup; `161/161` JVM, `0` lint errors, `HabitMigrationTest` `1/1` & `24/27` UI QUAL on Acer) into `main`. In-place upgraded `Human Agency` (`856E4D88...`) on both **Acer Iconia P10-11** (`ceDataInode=2338861` preserved, `3435 ms`) and **Sony Xperia XZ3 SOV39** (`ceDataInode=1876518` preserved, `1506 ms`).

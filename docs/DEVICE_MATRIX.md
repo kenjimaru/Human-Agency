@@ -346,3 +346,11 @@ Both physical installs used adb install -r. Instrumentation used synthetic datab
 | --- | --- |
 | **Acer Iconia P10-11** *(Expanded strategic command station)* | **In-place upgraded (`adb install -r`)** to `app-debug.apk` (`33,438,916` bytes, SHA-256 `E898B56C269644F142D724046536BC61A80070D42984EF05FC74965750403C7E`). `appId=10595`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-16 23:54:26`, `ceDataInode=2338861` & `deDataInode=2224403` unchanged; clean cold launch `Status: ok` (`3645 ms`). `app.personalsupervisor.qual` (`appId=10601`, `ceDataInode=2355123`) untouched. |
 | **Sony Xperia XZ3 SOV39** *(Primary permanent pocket device)* | **In-place upgraded (`adb install -r`)** to `app-debug.apk` (`33,438,916` bytes, SHA-256 `E898B56C269644F142D724046536BC61A80070D42984EF05FC74965750403C7E`). `appId=10187`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-16 23:59:47`, `ceDataInode=1876518` & `deDataInode=139275` unchanged; clean cold launch `Status: ok` (`1614 ms`, PID `26298`). `app.personalsupervisor.qual` remains absent. |
+
+
+## Order 008J.1 — `CP-008J.1` Production In-Place Upgrade (`Human Agency`, Code `3ff8f3b2`, Schema 12)
+
+| Environment | Result |
+| --- | --- |
+| **Acer Iconia P10-11** *(Expanded strategic command station)* | **In-place upgraded (`adb install -r`)** to `app-debug.apk` (`33,438,916` bytes, SHA-256 `856E4D88A0C0F62C4C9D512E8199A3BAFB52DE6891CF3D3C1E693C973A604543`). `appId=10595`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-18 22:38:05`, `ceDataInode=2338861` & `deDataInode=2224403` unchanged; clean cold launch `Status: ok` (`3435 ms`, PID `14701`). `app.personalsupervisor.qual` (`appId=10601`, `ceDataInode=2355123`) untouched. |
+| **Sony Xperia XZ3 SOV39** *(Primary permanent pocket device)* | **In-place upgraded (`adb install -r`)** to `app-debug.apk` (`33,438,916` bytes, SHA-256 `856E4D88A0C0F62C4C9D512E8199A3BAFB52DE6891CF3D3C1E693C973A604543`). `appId=10187`, `versionCode=5`, `versionName=0.5.0`, `lastUpdateTime=2026-12-18 22:38:14`, `ceDataInode=1876518` & `deDataInode=139275` unchanged; clean cold launch `Status: ok` (`1506 ms`, PID `27439`). `app.personalsupervisor.qual` remains absent. |

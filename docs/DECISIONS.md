@@ -214,3 +214,9 @@ Execute owner-authorized additive Room `AutoMigration(from = 8, to = 9)` adding 
 
 - **Offline SAF snapshot sync (`008H.1`):** Device-to-device transfer uses a deterministic pure-Kotlin JSON envelope (`formatVersion=1`, `schemaVersion=11`, `payloadSha256`) and atomic Room `withTransaction` overwrite import with explicit owner confirmation (`Replace local data`), preserving zero network permissions (`INTERNET` absent).
 - **Schema 10 → 11 (`008I.1`):** Added `sleep_logs` via explicit `MIGRATION_10_11` (verified against exported `10.json` in `SleepMigrationTest`) alongside dedicated `MaintenanceScreen` built on existing `OperationalRepository` recurrence rules/occurrences (separate from personal habits). Production upgrades strictly use `adb install -r` to preserve `ceDataInode`/`deDataInode`.
+
+
+## Order 008J.1 — Dedicated Habit Tracker & UX Simplification (`CP-008J.1`)
+
+- **Schema 11 → 12 (`008J.1`):** Added `habits` and `habit_checkins` (FK `ON DELETE CASCADE`, unique `(habitId, localDate)`) via explicit `MIGRATION_11_12` (verified against `11.json` in `HabitMigrationTest`), keeping Sync Snapshot aligned at `schemaVersion=12` with FK-safe clear/insert order.
+- **Action-first Command Center:** Placed `TodayHabitsCard` directly beneath `Today's Focus` and `Timer`, moved heavy context/supervision panels behind `"More tools & supervision"` (collapsed by default on Compact phones, expanded on Medium/Expanded tablets to preserve existing UI tests), and kept `PrimaryNavigation` at 5 items (`Command Center`, `Daily Plan`, `Tasks`, `Habits`, `Settings`).

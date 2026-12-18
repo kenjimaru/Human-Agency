@@ -649,3 +649,6 @@ Installed APKs with adb install -r. Ran adb shell am instrument -w -r with the S
 
 
 - `2026-12-16` (`CP-008I.1`, `main` / code `dcbe771f`): Ratified `008F.3` (Calm Precision design system), `008H.1` (Local Snapshot Sync), and `008I.1` (Sleep Logs & Analysis schema 10→11 + Dedicated Maintenance Tab). `156/156` JVM unit tests, `0` lint errors (`12` debug / `8` QUAL warnings), `SleepMigrationTest` `1/1` passed on Acer QUAL, `24/27` (`3` opt-in skipped) UI QUAL on Acer. Debug APK `33,438,916` bytes (`E898B56C269644F142D724046536BC61A80070D42984EF05FC74965750403C7E`) installed in-place (`adb install -r`) on Acer (`ceDataInode=2338861` preserved, cold launch `3645 ms`); Sony Xperia XZ3 (`QV713TCL1L`) pending reconnection.
+
+
+- `2026-12-18` (`CP-008J.1`, `main` / code `3ff8f3b2`): Ratified `008J.1` (1-tap Habit Tracker schema 11→12, Sync v12, Command Center simplification & plain-English copy cleanup). `161/161` JVM unit tests, `0` lint errors (`12` debug / `8` QUAL warnings, `1` hint), `HabitMigrationTest` `1/1` passed on Acer QUAL, `24/27` (`3` opt-in skipped) UI QUAL on Acer. Debug APK `33,438,916` bytes (`856E4D88A0C0F62C4C9D512E8199A3BAFB52DE6891CF3D3C1E693C973A604543`) installed in-place (`adb install -r`) on both Acer (`ceDataInode=2338861` preserved, launch `3435 ms`) and Sony Xperia XZ3 (`ceDataInode=1876518` preserved, launch `1506 ms`).
