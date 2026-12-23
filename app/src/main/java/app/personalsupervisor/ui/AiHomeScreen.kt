@@ -70,6 +70,9 @@ import androidx.lifecycle.viewModelScope
 import app.personalsupervisor.ai.AiAssistantRepository
 import app.personalsupervisor.ai.AiBudgetSnapshot
 import app.personalsupervisor.ai.AiChatMessage
+import app.personalsupervisor.sync.SupabaseConfig
+import app.personalsupervisor.sync.SupabaseSyncOutcome
+import app.personalsupervisor.sync.SupabaseSyncRepository
 import app.personalsupervisor.domain.ActivityRecord
 import app.personalsupervisor.domain.computeHabitProgress
 import java.time.LocalDate
@@ -81,6 +84,7 @@ import kotlinx.coroutines.launch
 
 internal class AiHomeViewModel(
     private val ai: AiAssistantRepository,
+    private val supabaseSync: SupabaseSyncRepository? = null,
 ) : ViewModel() {
     private val _messages = MutableStateFlow<List<AiChatMessage>>(emptyList())
     val messages: StateFlow<List<AiChatMessage>> = _messages
@@ -90,6 +94,12 @@ internal class AiHomeViewModel(
 
     private val _budget = MutableStateFlow(ai.readBudget())
     val budget: StateFlow<AiBudgetSnapshot> = _budget
+
+    private val _syncBusy = MutableStateFlow(false)
+    val syncBusy: StateFlow<Boolean> = _syncBusy
+
+    private val _syncStatus = MutableStateFlow(supabaseSync?.readLastStatus() ?: "Not configured")
+    val syncStatus: StateFlow<String> = _syncStatus
 
     fun send(text: String, zone: ZoneId) {
         val clean = text.trim()
@@ -125,6 +135,38 @@ internal class AiHomeViewModel(
     fun setApiKey(key: String) = ai.setApiKey(key)
     fun getModel(): String = ai.getModel()
     fun setModel(model: String) = ai.setModel(model)
+
+    fun readSupabaseConfig(): SupabaseConfig = supabaseSync?.readConfig() ?: SupabaseConfig()
+    fun saveSupabaseConfig(config: SupabaseConfig) {
+        supabaseSync?.saveConfig(config)
+        _syncStatus.value = if (config.isConfigured) "Saved. Ready to sync." else "Incomplete Supabase settings."
+    }
+
+    fun runSync(mode: String) {
+        val repo = supabaseSync ?: return
+        if (_syncBusy.value) return
+        _syncBusy.value = true
+        _syncStatus.value = when (mode) {
+            "push" -> "Pushing snapshot…"
+            "pull" -> "Pulling snapshot…"
+            else -> "Syncing…"
+        }
+        viewModelScope.launch {
+            try {
+                val outcome = when (mode) {
+                    "push" -> repo.pushNow()
+                    "pull" -> repo.pullNow()
+                    else -> repo.syncNow()
+                }
+                _syncStatus.value = when (outcome) {
+                    is SupabaseSyncOutcome.Success -> outcome.message
+                    is SupabaseSyncOutcome.Error -> outcome.message
+                }
+            } finally {
+                _syncBusy.value = false
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -528,8 +570,94 @@ internal fun V2SettingsScreen(
         }
 
         SettingsGroupCard("Cloud Sync (Supabase)") {
+            val initialCfg = remember { aiVm.readSupabaseConfig() }
+            var sbUrl by rememberSaveable { mutableStateOf(initialCfg.url) }
+            var sbKey by rememberSaveable { mutableStateOf(initialCfg.anonKey) }
+            var sbEmail by rememberSaveable { mutableStateOf(initialCfg.email) }
+            var sbPass by rememberSaveable { mutableStateOf(initialCfg.password) }
+            var sbAuto by rememberSaveable { mutableStateOf(initialCfg.autoSync) }
+            val syncBusy by aiVm.syncBusy.collectAsStateWithLifecycle()
+            val syncStatus by aiVm.syncStatus.collectAsStateWithLifecycle()
+
+            OutlinedTextField(
+                value = sbUrl,
+                onValueChange = { sbUrl = it },
+                label = { Text("Project URL (https://xxx.supabase.co)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = sbKey,
+                onValueChange = { sbKey = it },
+                label = { Text("Anon / Public Key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = sbEmail,
+                onValueChange = { sbEmail = it },
+                label = { Text("Account Email") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = sbPass,
+                onValueChange = { sbPass = it },
+                label = { Text("Account Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Switch(
+                    checked = sbAuto,
+                    onCheckedChange = {
+                        sbAuto = it
+                        aiVm.saveSupabaseConfig(SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, it))
+                    },
+                )
+                Text("Auto-sync on app open")
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !syncBusy,
+                    onClick = {
+                        aiVm.saveSupabaseConfig(SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto))
+                    },
+                ) { Text("Save") }
+                OutlinedButton(
+                    enabled = !syncBusy,
+                    onClick = {
+                        aiVm.saveSupabaseConfig(SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto))
+                        aiVm.runSync("sync")
+                    },
+                ) { Text("Sync") }
+                TextButton(
+                    enabled = !syncBusy,
+                    onClick = {
+                        aiVm.saveSupabaseConfig(SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto))
+                        aiVm.runSync("push")
+                    },
+                ) { Text("Push") }
+                TextButton(
+                    enabled = !syncBusy,
+                    onClick = {
+                        aiVm.saveSupabaseConfig(SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto))
+                        aiVm.runSync("pull")
+                    },
+                ) { Text("Pull") }
+            }
             Text(
-                "Multi-device real-time sync via Supabase (Phase 2). Local offline storage is active.",
+                syncStatus,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

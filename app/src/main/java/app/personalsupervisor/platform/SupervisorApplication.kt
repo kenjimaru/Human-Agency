@@ -8,6 +8,9 @@ import java.io.File
 import android.provider.Settings
 import app.personalsupervisor.ai.AiAssistantRepository
 import app.personalsupervisor.ai.SharedPrefsAiConfigStore
+import app.personalsupervisor.sync.SharedPrefsSupabaseConfigStore
+import app.personalsupervisor.sync.SupabaseClient
+import app.personalsupervisor.sync.SupabaseSyncRepository
 import app.personalsupervisor.data.PlanningRepository
 import app.personalsupervisor.data.RoomActivityRepository
 import app.personalsupervisor.data.RoomTaskRepository
@@ -151,6 +154,13 @@ class SupervisorApplication : Application() {
             strategic = strategic,
             operational = operational,
             clock = Clock.systemUTC(),
+        )
+    }
+    internal val supabaseSync by lazy {
+        SupabaseSyncRepository(
+            configStore = SharedPrefsSupabaseConfigStore(this),
+            transport = SupabaseClient,
+            snapshotRepository = syncSnapshot,
         )
     }
 }

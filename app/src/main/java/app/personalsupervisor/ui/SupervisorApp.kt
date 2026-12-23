@@ -125,7 +125,13 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
         HabitsViewModel((context.applicationContext as app.personalsupervisor.platform.SupervisorApplication).habits)
     }
     val aiViewModel = androidx.compose.runtime.remember(context) {
-        AiHomeViewModel((context.applicationContext as app.personalsupervisor.platform.SupervisorApplication).aiAssistant)
+        val supApp = context.applicationContext as app.personalsupervisor.platform.SupervisorApplication
+        AiHomeViewModel(supApp.aiAssistant, supApp.supabaseSync)
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (aiViewModel.readSupabaseConfig().let { it.autoSync && it.isConfigured }) {
+            aiViewModel.runSync("sync")
+        }
     }
     var privateMode by rememberSaveable { mutableStateOf(readDashboardPreferences(context).simplifyPrivacy) }
     val themeMode = rememberThemeMode()
