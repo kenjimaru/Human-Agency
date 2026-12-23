@@ -1,0 +1,565 @@
+package app.personalsupervisor.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import app.personalsupervisor.ai.AiAssistantRepository
+import app.personalsupervisor.ai.AiBudgetSnapshot
+import app.personalsupervisor.ai.AiChatMessage
+import app.personalsupervisor.domain.ActivityRecord
+import app.personalsupervisor.domain.computeHabitProgress
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+internal class AiHomeViewModel(
+    private val ai: AiAssistantRepository,
+) : ViewModel() {
+    private val _messages = MutableStateFlow<List<AiChatMessage>>(emptyList())
+    val messages: StateFlow<List<AiChatMessage>> = _messages
+
+    private val _sending = MutableStateFlow(false)
+    val sending: StateFlow<Boolean> = _sending
+
+    private val _budget = MutableStateFlow(ai.readBudget())
+    val budget: StateFlow<AiBudgetSnapshot> = _budget
+
+    fun send(text: String, zone: ZoneId) {
+        val clean = text.trim()
+        if (clean.isEmpty() || _sending.value) return
+        val prior = _messages.value
+        val userMsg = AiChatMessage(isUser = true, text = clean)
+        _messages.value = prior + userMsg
+        _sending.value = true
+        viewModelScope.launch {
+            try {
+                val reply = ai.sendMessage(prior, clean, zone)
+                _messages.value = _messages.value + reply
+                _budget.value = ai.readBudget()
+            } finally {
+                _sending.value = false
+            }
+        }
+    }
+
+    fun clearChat() {
+        _messages.value = emptyList()
+    }
+
+    fun refreshBudget() {
+        _budget.value = ai.readBudget()
+    }
+
+    fun resetBudget() {
+        _budget.value = ai.resetBudget()
+    }
+
+    fun getApiKey(): String = ai.getApiKey()
+    fun setApiKey(key: String) = ai.setApiKey(key)
+    fun getModel(): String = ai.getModel()
+    fun setModel(model: String) = ai.setModel(model)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AiHomeScreen(
+    modifier: Modifier,
+    aiVm: AiHomeViewModel,
+    habitsVm: HabitsViewModel,
+    activityVm: ActivityViewModel,
+    strategicVm: StrategicMissionViewModel?,
+    records: List<ActivityRecord>,
+    today: LocalDate,
+    zone: ZoneId,
+    simplifyPrivacy: Boolean,
+    onOpenHabits: () -> Unit,
+    onOpenMaintenance: () -> Unit,
+    onOpenSleep: () -> Unit,
+    onOpenTasks: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val messages by aiVm.messages.collectAsStateWithLifecycle()
+    val sending by aiVm.sending.collectAsStateWithLifecycle()
+    val budget by aiVm.budget.collectAsStateWithLifecycle()
+    val habits by habitsVm.habits.collectAsStateWithLifecycle()
+    val checkIns by habitsVm.checkIns.collectAsStateWithLifecycle()
+    val missions = strategicVm?.missions?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val reading by activityVm.reading.collectAsStateWithLifecycle()
+    val activityBusy by activityVm.busy.collectAsStateWithLifecycle()
+
+    val activeTimer = remember(records) { records.firstOrNull { it.active } }
+    val todayMission = remember(missions, today) { missions.firstOrNull { it.localDate == today } }
+    val activeHabits = remember(habits) { habits.filter { !it.archived } }
+
+    var input by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                aiVm.send(spoken, zone)
+            }
+        }
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().imePadding().padding(top = 8.dp, bottom = 10.dp).testTag("command-center"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Minimal Top Header
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("Human Agency", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    today.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenHabits) {
+                    Icon(AppIcons.Habits, contentDescription = "Habits")
+                }
+                IconButton(onClick = onOpenMaintenance) {
+                    Icon(AppIcons.Maintenance, contentDescription = "Maintenance")
+                }
+                IconButton(onClick = onOpenTasks) {
+                    Icon(AppIcons.Tasks, contentDescription = "Tasks")
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(AppIcons.Settings, contentDescription = "Settings")
+                }
+            }
+        }
+
+        // Glanceable Top Strip: Timer + Focus + 1-Tap Habits
+        SurfaceCard(Modifier.fillMaxWidth()) {
+            // Timer Row
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (activeTimer != null) {
+                    val (elapsed, _) = activeTimer.timing(reading)
+                    val pulse = rememberInfiniteTransition(label = "AiTimerPulse")
+                    val dotAlpha by pulse.animateFloat(
+                        initialValue = 0.4f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "AiTimerDot",
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Box(
+                            Modifier.size(8.dp).alpha(dotAlpha).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        Column {
+                            Text(
+                                privateLabel(simplifyPrivacy, activeTimer.details.title, "Active timer"),
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                            )
+                            Text(
+                                durationText(elapsed),
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        enabled = !activityBusy,
+                        onClick = { activityVm.stop(activeTimer) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Text("Stop")
+                    }
+                } else {
+                    Text(
+                        "No timer running",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(
+                            onClick = onOpenSleep,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) { Text("Sleep") }
+                        Button(
+                            enabled = !activityBusy,
+                            onClick = { activityVm.start() },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Start")
+                        }
+                    }
+                }
+            }
+
+            // Focus Line
+            todayMission?.let { mission ->
+                Text(
+                    "Focus · ${privateLabel(simplifyPrivacy, mission.intention, "Private focus")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // 1-Tap Habit Pills
+            if (activeHabits.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(activeHabits, key = { it.id }) { habit ->
+                        val p = computeHabitProgress(habit, checkIns, today)
+                        FilterChip(
+                            selected = p.completedToday,
+                            onClick = { habitsVm.toggleCheckIn(habit.id, today) },
+                            label = {
+                                Text(
+                                    privateLabel(simplifyPrivacy, habit.title, "Habit"),
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (budget.isSoftWarningReached && !budget.isHardCapReached) {
+            WarningNotice(
+                String.format(
+                    Locale.US,
+                    "AI budget notice: $%.2f of $%.2f monthly cap used.",
+                    budget.estimatedCostUsd,
+                    budget.hardCapUsd,
+                ),
+            )
+        }
+
+        // AI Conversation Thread
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            if (messages.isEmpty()) {
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "How can I help today?",
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                        Text(
+                            "Talk or type naturally to start a timer, log sleep, check off habits, or decide what to do next.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "What should I focus on next?",
+                                "Start a focus timer",
+                                "Log my sleep",
+                            ).forEach { prompt ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { aiVm.send(prompt, zone) },
+                                    label = { Text(prompt) },
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(messages, key = { it.id }) { msg ->
+                    ChatBubble(msg)
+                }
+                if (sending) {
+                    item {
+                        Text(
+                            "Thinking…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bottom Prompt Bar (Text + Voice + Send)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text("Ask or tell me anything…") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(
+                    onSend = {
+                        if (input.isNotBlank() && !sending) {
+                            val toSend = input
+                            input = ""
+                            aiVm.send(toSend, zone)
+                        }
+                    },
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                enabled = !sending,
+                onClick = {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Human Agency")
+                    }
+                    runCatching { voiceLauncher.launch(intent) }
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text("Voice")
+            }
+            Button(
+                enabled = !sending && input.isNotBlank(),
+                onClick = {
+                    val toSend = input
+                    input = ""
+                    aiVm.send(toSend, zone)
+                },
+            ) {
+                Text("Send")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(message: AiChatMessage) {
+    val alignment = if (message.isUser) Alignment.End else Alignment.Start
+    val containerColor = if (message.isUser) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val contentColor = if (message.isUser) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
+        Surface(
+            color = containerColor,
+            contentColor = contentColor,
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                if (message.actions.isNotEmpty()) {
+                    message.actions.forEach { act ->
+                        Surface(
+                            color = if (act.succeeded) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(
+                                (if (act.succeeded) "✓ " else "✕ ") + act.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun V2SettingsScreen(
+    modifier: Modifier,
+    aiVm: AiHomeViewModel,
+    themeMode: MutableState<ThemeMode>,
+    onPrivacyChange: (Boolean) -> Unit,
+    close: () -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs = readDashboardPreferences(context)
+    var privacy by rememberSaveable { mutableStateOf(prefs.simplifyPrivacy) }
+    var apiKeyDraft by rememberSaveable { mutableStateOf(aiVm.getApiKey()) }
+    var keySavedNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    val budget by aiVm.budget.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) { aiVm.refreshBudget() }
+
+    Column(
+        modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScreenTopBar(onBack = close)
+        Heading("Settings")
+
+        SettingsGroupCard("AI Assistant (Gemini Flash)") {
+            OutlinedTextField(
+                value = apiKeyDraft,
+                onValueChange = { apiKeyDraft = it; keySavedNotice = null },
+                label = { Text("Google AI Studio API Key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    aiVm.setApiKey(apiKeyDraft)
+                    keySavedNotice = if (apiKeyDraft.isBlank()) "API key cleared." else "API key saved locally."
+                }) { Text("Save key") }
+                TextButton(onClick = { aiVm.clearChat() }) { Text("Clear chat") }
+            }
+            keySavedNotice?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                String.format(
+                    Locale.US,
+                    "Monthly usage (%s): $%.3f / $%.2f cap · %d in / %d out tokens",
+                    budget.monthKey,
+                    budget.estimatedCostUsd,
+                    budget.hardCapUsd,
+                    budget.inputTokens,
+                    budget.outputTokens,
+                ),
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = { aiVm.resetBudget() }) { Text("Reset monthly counter") }
+        }
+
+        SettingsGroupCard("Cloud Sync (Supabase)") {
+            Text(
+                "Multi-device real-time sync via Supabase (Phase 2). Local offline storage is active.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsGroupCard("Appearance & Privacy") {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Switch(
+                    checked = privacy,
+                    onCheckedChange = {
+                        privacy = it
+                        onPrivacyChange(it)
+                        saveDashboardPreference(context, "dashboard_privacy", it)
+                    },
+                )
+                Text("Privacy Mode (hide titles)")
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = themeMode.value == mode,
+                        onClick = { themeMode.value = mode },
+                        label = { Text(mode.label) },
+                    )
+                }
+            }
+        }
+    }
+}

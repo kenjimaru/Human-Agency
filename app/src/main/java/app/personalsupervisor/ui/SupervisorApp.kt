@@ -124,6 +124,9 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     val habitsViewModel = androidx.compose.runtime.remember(context) {
         HabitsViewModel((context.applicationContext as app.personalsupervisor.platform.SupervisorApplication).habits)
     }
+    val aiViewModel = androidx.compose.runtime.remember(context) {
+        AiHomeViewModel((context.applicationContext as app.personalsupervisor.platform.SupervisorApplication).aiAssistant)
+    }
     var privateMode by rememberSaveable { mutableStateOf(readDashboardPreferences(context).simplifyPrivacy) }
     val themeMode = rememberThemeMode()
     var dedicatedMode by rememberSaveable { mutableStateOf(false) }
@@ -279,8 +282,10 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                     dedicatedMode = reviewFromDedicated
                                 },
                             )
-                            key.planningRoute == "maintenance" ->
-                                MaintenanceScreen(singleColumnContent, operational, now, zone, privateMode)
+                            key.planningRoute == "maintenance" -> Column(singleColumnContent) {
+                                ScreenTopBar(onBack = { planning.route.value = null })
+                                MaintenanceScreen(Modifier.fillMaxWidth(), operational, now, zone, privateMode)
+                            }
                             key.planningRoute in setOf("decision-support") -> DecisionSupportScreen(
                                 modifier = singleColumnContent,
                                 tasks = loaded.orEmpty(),
@@ -318,20 +323,39 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             key.destination == AppDestination.Tasks -> if (loaded == null) {
                                 Text(if (error == null) "Loading tasks…" else "Tasks unavailable")
                             } else {
-                                TaskListContent(singleColumnContent, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
+                                Column(singleColumnContent) {
+                                    ScreenTopBar(onBack = { navigate(AppDestination.CommandCenter) })
+                                    TaskListContent(Modifier.fillMaxWidth(), loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
+                                }
                             }
-                            key.destination == AppDestination.Habits ->
-                                HabitsScreen(singleColumnContent, habitsViewModel, today, privateMode)
+                            key.destination == AppDestination.Habits -> Column(singleColumnContent) {
+                                ScreenTopBar(onBack = { navigate(AppDestination.CommandCenter) })
+                                HabitsScreen(Modifier.fillMaxWidth(), habitsViewModel, today, privateMode)
+                            }
                             key.destination == AppDestination.Settings ->
-                                SettingsContent(singleColumnContent, themeMode,
-                                    onAccountability = { planning.route.value = "accountability-policy" },
-                                    onNotifications = { planning.route.value = "notification-settings" },
-                                    onAnalytics = { planning.route.value = "analytics" },
-                                    onPrivacyChange = { privateMode = it })
-                            key.dedicatedMode -> DedicatedDashboard(preferences, onExit = { dedicatedMode = false }) {
-                                home(true)
-                            }
-                            else -> home(false)
+                                V2SettingsScreen(
+                                    modifier = singleColumnContent,
+                                    aiVm = aiViewModel,
+                                    themeMode = themeMode,
+                                    onPrivacyChange = { privateMode = it },
+                                    close = { navigate(AppDestination.CommandCenter) },
+                                )
+                            else -> AiHomeScreen(
+                                modifier = singleColumnContent,
+                                aiVm = aiViewModel,
+                                habitsVm = habitsViewModel,
+                                activityVm = activity,
+                                strategicVm = strategic,
+                                records = records,
+                                today = today,
+                                zone = zone,
+                                simplifyPrivacy = privateMode,
+                                onOpenHabits = { navigate(AppDestination.Habits) },
+                                onOpenMaintenance = { planning.route.value = "maintenance" },
+                                onOpenSleep = { planning.route.value = "sleep" },
+                                onOpenTasks = { navigate(AppDestination.Tasks) },
+                                onOpenSettings = { navigate(AppDestination.Settings) },
+                            )
                         }
                     }
                 }
@@ -344,17 +368,8 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                 navigate(AppDestination.CommandCenter)
             }
 
-            if (dedicatedMode) {
-                Scaffold { insets -> contentHost(Modifier.fillMaxSize().padding(insets)) }
-            } else if (layout == AdaptiveLayout.Compact) {
-                Scaffold(bottomBar = { PrimaryNavigation(destination, layout, ::navigate) }) { insets ->
-                    contentHost(Modifier.fillMaxSize().padding(insets))
-                }
-            } else {
-                Row(Modifier.fillMaxSize()) {
-                    PrimaryNavigation(destination, layout, ::navigate)
-                    Scaffold { insets -> contentHost(Modifier.weight(1f).fillMaxSize().padding(insets)) }
-                }
+            Scaffold { insets ->
+                contentHost(Modifier.fillMaxSize().padding(insets))
             }
         }
         ActivityMessages(activity, privateMode)

@@ -6,6 +6,8 @@ import androidx.core.content.edit
 import android.util.AtomicFile
 import java.io.File
 import android.provider.Settings
+import app.personalsupervisor.ai.AiAssistantRepository
+import app.personalsupervisor.ai.SharedPrefsAiConfigStore
 import app.personalsupervisor.data.PlanningRepository
 import app.personalsupervisor.data.RoomActivityRepository
 import app.personalsupervisor.data.RoomTaskRepository
@@ -139,4 +141,16 @@ class SupervisorApplication : Application() {
     internal val sleep by lazy { SleepRepository(database, Clock.systemUTC()) }
     internal val habits by lazy { HabitRepository(database, Clock.systemUTC()) }
     internal val syncSnapshot by lazy { SyncSnapshotRepository(RoomSyncSnapshotStore(database), Clock.systemUTC()) }
+    internal val aiAssistant by lazy {
+        AiAssistantRepository(
+            configStore = SharedPrefsAiConfigStore(this),
+            tasks = tasks,
+            activities = activities,
+            habits = habits,
+            sleep = sleep,
+            strategic = strategic,
+            operational = operational,
+            clock = Clock.systemUTC(),
+        )
+    }
 }

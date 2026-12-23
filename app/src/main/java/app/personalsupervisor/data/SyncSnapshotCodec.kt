@@ -201,6 +201,8 @@ internal object SyncSnapshotCodec {
         return sb.toString()
     }
 
+    internal fun parseJsonValue(raw: String): Any? = JsonParser(raw).parseRoot()
+
     internal fun encodeJsonValue(value: Any?): String {
         val sb = StringBuilder()
         appendJson(sb, value)
