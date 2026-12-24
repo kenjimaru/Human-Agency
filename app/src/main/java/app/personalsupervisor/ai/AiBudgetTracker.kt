@@ -27,9 +27,9 @@ internal data class GeminiModelOption(
 )
 
 internal val AVAILABLE_GEMINI_MODELS: List<GeminiModelOption> = listOf(
-    GeminiModelOption("gemini-3.5-flash-lite", "Flash-Lite", "Fast & cheap (~\$0.30/\$2.50)"),
-    GeminiModelOption("gemini-3.8-flash", "3.8 Flash", "Balanced Flash"),
-    GeminiModelOption("gemini-4-hydrogen", "Hydrogen", "Smartest (~\$1.50/\$7.50)"),
+    GeminiModelOption("gemini-3.5-flash-lite", "Flash-Lite", "AI Studio Free Tier · fast & cheap"),
+    GeminiModelOption("gemini-3.8-flash", "3.8 Flash", "AI Studio Free Tier · balanced"),
+    GeminiModelOption("gemini-4-hydrogen", "Hydrogen", "Vertex AI credits · smartest (~\$1.50/\$7.50)"),
 )
 
 // Conservative Gemini 2.5 Flash pricing estimate ($0.30 / 1M input, $2.50 / 1M output)

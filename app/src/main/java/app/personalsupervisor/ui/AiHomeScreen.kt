@@ -75,10 +75,12 @@ import app.personalsupervisor.ai.AiActionRecord
 import app.personalsupervisor.ai.AiBudgetSnapshot
 import app.personalsupervisor.ai.AiChatMessage
 import app.personalsupervisor.ai.AiPendingConfirmation
+import app.personalsupervisor.ai.AiProviderRoute
 import app.personalsupervisor.ai.AiTurnResult
 import app.personalsupervisor.ai.ConfigImportResult
 import app.personalsupervisor.ai.ConfigTransfer
 import app.personalsupervisor.ai.VertexAiAuth
+import app.personalsupervisor.ai.resolveProviderRoute
 import app.personalsupervisor.sync.SupabaseConfig
 import app.personalsupervisor.sync.SupabaseSyncOutcome
 import app.personalsupervisor.sync.SupabaseSyncRepository
@@ -771,8 +773,18 @@ internal fun V2SettingsScreen(
                 }
             }
             AVAILABLE_GEMINI_MODELS.firstOrNull { it.id == selectedModel }?.let { active ->
+                val activeRoute = resolveProviderRoute(
+                    model = active.id,
+                    hasApiKey = apiKeyDraft.isNotBlank(),
+                    hasVertex = vertexProject != null,
+                )
+                val routeBadge = when (activeRoute) {
+                    AiProviderRoute.AI_STUDIO_FREE -> "Route: AI Studio (Free Tier)"
+                    AiProviderRoute.VERTEX_PAID -> "Route: Vertex AI (GCP credits)"
+                    null -> "Route: Not configured"
+                }
                 Text(
-                    "${active.id} · ${active.hint}",
+                    "${active.id} · ${active.hint}\n$routeBadge",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

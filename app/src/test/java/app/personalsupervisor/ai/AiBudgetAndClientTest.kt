@@ -184,4 +184,32 @@ class AiBudgetAndClientTest {
         }
         assertTrue(verifier.verify(Base64.getUrlDecoder().decode(parts[2])))
     }
+
+    @Test
+    fun hybridRoutingSendsFlashToFreeTierAndHydrogenToVertex() {
+        assertEquals(
+            AiProviderRoute.AI_STUDIO_FREE,
+            resolveProviderRoute("gemini-3.5-flash-lite", hasApiKey = true, hasVertex = true),
+        )
+        assertEquals(
+            AiProviderRoute.AI_STUDIO_FREE,
+            resolveProviderRoute("gemini-3.8-flash", hasApiKey = true, hasVertex = true),
+        )
+        assertEquals(
+            AiProviderRoute.VERTEX_PAID,
+            resolveProviderRoute("gemini-4-hydrogen", hasApiKey = true, hasVertex = true),
+        )
+        assertEquals(
+            AiProviderRoute.VERTEX_PAID,
+            resolveProviderRoute("gemini-3.5-flash-lite", hasApiKey = false, hasVertex = true),
+        )
+        assertEquals(
+            AiProviderRoute.AI_STUDIO_FREE,
+            resolveProviderRoute("gemini-4-hydrogen", hasApiKey = true, hasVertex = false),
+        )
+        assertEquals(
+            null,
+            resolveProviderRoute("gemini-4-hydrogen", hasApiKey = false, hasVertex = false),
+        )
+    }
 }

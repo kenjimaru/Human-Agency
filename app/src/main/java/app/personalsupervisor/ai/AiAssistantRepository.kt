@@ -29,6 +29,26 @@ internal data class AiActionRecord(
     val succeeded: Boolean = true,
 )
 
+internal enum class AiProviderRoute {
+    AI_STUDIO_FREE,
+    VERTEX_PAID,
+}
+
+internal fun resolveProviderRoute(
+    model: String,
+    hasApiKey: Boolean,
+    hasVertex: Boolean,
+): AiProviderRoute? {
+    val preferVertex = model == "gemini-4-hydrogen"
+    return when {
+        preferVertex && hasVertex -> AiProviderRoute.VERTEX_PAID
+        !preferVertex && hasApiKey -> AiProviderRoute.AI_STUDIO_FREE
+        hasVertex -> AiProviderRoute.VERTEX_PAID
+        hasApiKey -> AiProviderRoute.AI_STUDIO_FREE
+        else -> null
+    }
+}
+
 internal data class AiPendingAction(
     val id: String = UUID.randomUUID().toString(),
     val call: GeminiToolCall,
@@ -139,23 +159,23 @@ internal class AiAssistantRepository(
         userText: String,
         zone: ZoneId = ZoneId.systemDefault(),
     ): AiTurnResult {
-        val budget = configStore.readBudget(YearMonth.now())
-        if (budget.isHardCapReached) {
-            return AiTurnResult.Completed(
-                AiChatMessage(
-                    isUser = false,
-                    text = "Monthly AI budget cap ($${String.format("%.2f", budget.hardCapUsd)}) reached for ${budget.monthKey}. " +
-                        "You can still use 1-tap timers, habits, sleep, and maintenance offline, or reset the counter in Settings.",
-                ),
-            )
-        }
         val apiKey = configStore.getApiKey()
         val vertexSaJson = configStore.getVertexServiceAccountJson()
-        if (apiKey.isBlank() && vertexSaJson.isBlank()) {
-            return AiTurnResult.Completed(
+        val model = configStore.getModel()
+        val route = resolveProviderRoute(model, hasApiKey = apiKey.isNotBlank(), hasVertex = vertexSaJson.isNotBlank())
+            ?: return AiTurnResult.Completed(
                 AiChatMessage(
                     isUser = false,
                     text = "Add a Gemini API key or import a Vertex AI service account in Settings to start chatting.",
+                ),
+            )
+        val budget = configStore.readBudget(YearMonth.now())
+        if (route == AiProviderRoute.VERTEX_PAID && budget.isHardCapReached) {
+            return AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Monthly Vertex AI budget cap ($${String.format("%.2f", budget.hardCapUsd)}) reached for ${budget.monthKey}. " +
+                        "Switch to Flash-Lite or 3.8 Flash (Free Tier) in Settings, or reset the counter.",
                 ),
             )
         }
@@ -254,7 +274,15 @@ internal class AiAssistantRepository(
     ): AiTurnResult {
         val reqJson = GeminiClient.buildRequestJson(systemPrompt, contents, toolDeclarations())
         val vertexSaJson = configStore.getVertexServiceAccountJson()
-        val res = if (vertexSaJson.isNotBlank()) {
+        val route = resolveProviderRoute(model, hasApiKey = apiKey.isNotBlank(), hasVertex = vertexSaJson.isNotBlank())
+            ?: return AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = "No Gemini API key or Vertex AI service account configured.",
+                    actions = executedSoFar,
+                ),
+            )
+        val res = if (route == AiProviderRoute.VERTEX_PAID) {
             GeminiClient.generateContentVertex(
                 serviceAccountJson = vertexSaJson,
                 location = configStore.getVertexLocation(),
@@ -274,7 +302,9 @@ internal class AiAssistantRepository(
             )
             is GeminiCallResult.Success -> {
                 val r = res.response
-                configStore.recordUsage(r.promptTokens, r.candidateTokens, YearMonth.now())
+                if (route == AiProviderRoute.VERTEX_PAID) {
+                    configStore.recordUsage(r.promptTokens, r.candidateTokens, YearMonth.now())
+                }
                 if (r.toolCalls.isEmpty()) {
                     val reply = r.text ?: if (executedSoFar.isNotEmpty()) "Done." else "I didn't get a response."
                     return AiTurnResult.Completed(
