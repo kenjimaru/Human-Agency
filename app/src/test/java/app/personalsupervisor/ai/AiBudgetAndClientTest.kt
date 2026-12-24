@@ -279,4 +279,24 @@ class AiBudgetAndClientTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun aiUsageEnvelopeInjectsExtractsAndMergesPerDeviceMax() {
+        val base = """{"formatVersion":1,"schemaVersion":12,"payload":{}}"""
+        val mapA = mapOf("Xperia_XZ3" to DeviceTokenUsage(1000L, 200L))
+        val enriched = AiUsageEnvelopeCodec.injectIntoSnapshotJson(base, "2026-12", mapA)
+        val extracted = AiUsageEnvelopeCodec.extractFromSnapshotJson(enriched)
+        assertTrue(extracted != null)
+        assertEquals("2026-12", extracted!!.first)
+        assertEquals(1000L, extracted.second["Xperia_XZ3"]?.inputTokens)
+
+        val local = mapOf(
+            "Xperia_XZ3" to DeviceTokenUsage(1500L, 100L),
+            "OPPO" to DeviceTokenUsage(500L, 50L),
+        )
+        val merged = AiUsageEnvelopeCodec.mergeUsageMaps(local, extracted.second)
+        assertEquals(1500L, merged["Xperia_XZ3"]?.inputTokens)
+        assertEquals(200L, merged["Xperia_XZ3"]?.outputTokens)
+        assertEquals(500L, merged["OPPO"]?.inputTokens)
+    }
 }

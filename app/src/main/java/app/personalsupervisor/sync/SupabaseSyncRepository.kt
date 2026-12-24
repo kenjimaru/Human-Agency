@@ -1,10 +1,13 @@
 package app.personalsupervisor.sync
 
+import app.personalsupervisor.ai.AiConfigStore
+import app.personalsupervisor.ai.AiUsageEnvelopeCodec
 import app.personalsupervisor.data.SyncImportResult
 import app.personalsupervisor.data.SyncSnapshotCodec
 import app.personalsupervisor.data.SyncSnapshotRepository
 import app.personalsupervisor.data.SyncSnapshotValidationResult
 import java.time.Instant
+import java.time.YearMonth
 
 internal sealed interface SupabaseSyncOutcome {
     data class Success(val message: String) : SupabaseSyncOutcome
@@ -15,11 +18,25 @@ internal class SupabaseSyncRepository(
     private val configStore: SupabaseConfigStore,
     private val transport: SupabaseTransport,
     private val snapshotRepository: SyncSnapshotRepository,
+    private val aiConfigStore: AiConfigStore? = null,
 ) {
     fun readConfig(): SupabaseConfig = configStore.readConfig()
     fun saveConfig(config: SupabaseConfig) = configStore.saveConfig(config)
     fun readLastStatus(): String? = configStore.readLastStatus()
     fun readLastSyncAtUtc(): String? = configStore.readLastSyncAtUtc()
+
+    private fun enrichWithUsage(snapshotJson: String): String {
+        val store = aiConfigStore ?: return snapshotJson
+        val month = YearMonth.now()
+        val usageMap = store.readDeviceUsageMap(month)
+        return AiUsageEnvelopeCodec.injectIntoSnapshotJson(snapshotJson, month.toString(), usageMap)
+    }
+
+    private fun mergeUsageFromRemote(snapshotJson: String) {
+        val store = aiConfigStore ?: return
+        val (monthKey, remoteMap) = AiUsageEnvelopeCodec.extractFromSnapshotJson(snapshotJson) ?: return
+        store.mergeRemoteUsageMap(monthKey, remoteMap, YearMonth.now())
+    }
 
     suspend fun pushNow(): SupabaseSyncOutcome {
         val config = configStore.readConfig()
@@ -36,7 +53,8 @@ internal class SupabaseSyncRepository(
         if (validated !is SyncSnapshotValidationResult.Valid) {
             return recordError("Local snapshot validation failed.")
         }
-        return when (val pushed = transport.push(config, session, json, validated.snapshot.payloadSha256, summary)) {
+        val uploadJson = enrichWithUsage(json)
+        return when (val pushed = transport.push(config, session, uploadJson, validated.snapshot.payloadSha256, summary)) {
             is SupabasePushResult.Success -> {
                 configStore.saveLastSyncAtUtc(summary.exportedAtUtc)
                 configStore.saveLastRemoteSha256(validated.snapshot.payloadSha256)
@@ -82,7 +100,8 @@ internal class SupabaseSyncRepository(
         return when (val pulled = transport.pull(config, session)) {
             is SupabasePullResult.Error -> recordError(pulled.message)
             SupabasePullResult.Empty -> {
-                when (val pushed = transport.push(config, session, localJson, localSha, localSummary)) {
+                val uploadJson = enrichWithUsage(localJson)
+                when (val pushed = transport.push(config, session, uploadJson, localSha, localSummary)) {
                     is SupabasePushResult.Success -> {
                         configStore.saveLastSyncAtUtc(localSummary.exportedAtUtc)
                         configStore.saveLastRemoteSha256(localSha)
@@ -93,6 +112,7 @@ internal class SupabaseSyncRepository(
             }
             is SupabasePullResult.Found -> {
                 val remote = pulled.record
+                mergeUsageFromRemote(remote.snapshotJson)
                 if (remote.payloadSha256.equals(localSha, ignoreCase = true)) {
                     configStore.saveLastRemoteSha256(remote.payloadSha256)
                     return recordSuccess("Already in sync (${localSummary.totalRecords} records).")
@@ -106,7 +126,8 @@ internal class SupabaseSyncRepository(
                 if (remoteIsNewer) {
                     applyRemote(remote)
                 } else {
-                    when (val pushed = transport.push(config, session, localJson, localSha, localSummary)) {
+                    val uploadJson = enrichWithUsage(localJson)
+                    when (val pushed = transport.push(config, session, uploadJson, localSha, localSummary)) {
                         is SupabasePushResult.Success -> {
                             configStore.saveLastSyncAtUtc(localSummary.exportedAtUtc)
                             configStore.saveLastRemoteSha256(localSha)
@@ -120,6 +141,7 @@ internal class SupabaseSyncRepository(
     }
 
     private suspend fun applyRemote(remote: RemoteSnapshotRecord): SupabaseSyncOutcome {
+        mergeUsageFromRemote(remote.snapshotJson)
         return when (val valid = SyncSnapshotCodec.parseAndValidate(remote.snapshotJson)) {
             is SyncSnapshotValidationResult.Invalid -> recordError("Remote snapshot rejected: ${valid.reason}")
             is SyncSnapshotValidationResult.Valid -> {

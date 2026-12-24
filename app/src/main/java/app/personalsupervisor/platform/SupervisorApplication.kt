@@ -161,6 +161,7 @@ class SupervisorApplication : Application() {
             configStore = SharedPrefsSupabaseConfigStore(this),
             transport = SupabaseClient,
             snapshotRepository = syncSnapshot,
+            aiConfigStore = SharedPrefsAiConfigStore(this),
         )
     }
 }

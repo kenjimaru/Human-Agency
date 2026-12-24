@@ -278,6 +278,7 @@ internal class AiHomeViewModel(
                     is SupabaseSyncOutcome.Success -> outcome.message
                     is SupabaseSyncOutcome.Error -> outcome.message
                 }
+                _budget.value = ai.readBudget()
             } finally {
                 _syncBusy.value = false
             }
