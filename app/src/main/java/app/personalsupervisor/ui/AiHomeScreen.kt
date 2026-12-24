@@ -74,11 +74,13 @@ import app.personalsupervisor.ai.AVAILABLE_GEMINI_MODELS
 import app.personalsupervisor.ai.AVAILABLE_VERTEX_LOCATIONS
 import app.personalsupervisor.ai.AiActionRecord
 import app.personalsupervisor.ai.AiBudgetSnapshot
+import app.personalsupervisor.ai.AiChatCodec
 import app.personalsupervisor.ai.AiChatMessage
 import app.personalsupervisor.ai.AiChatStore
 import app.personalsupervisor.ai.AiPendingConfirmation
 import app.personalsupervisor.ai.AiProviderRoute
 import app.personalsupervisor.ai.AiTurnResult
+import app.personalsupervisor.ai.ChatBackupSummary
 import app.personalsupervisor.ai.ConfigImportResult
 import app.personalsupervisor.ai.ConfigTransfer
 import app.personalsupervisor.ai.VertexAiAuth
@@ -222,6 +224,16 @@ internal class AiHomeViewModel(
         _messages.value = emptyList()
         chatStore?.clear()
     }
+
+    fun readChatBackupSummary(): ChatBackupSummary = chatStore?.backupSummary() ?: ChatBackupSummary()
+
+    fun restoreLatestChatBackup(): Int? {
+        val restored = chatStore?.restoreLatestBackup() ?: return null
+        _messages.value = restored
+        return restored.size
+    }
+
+    fun exportChatLogJson(): String = chatStore?.exportLatestJson() ?: AiChatCodec.encode(_messages.value)
 
     fun refreshBudget() {
         _budget.value = ai.readBudget()
@@ -744,6 +756,26 @@ internal fun V2SettingsScreen(
     var sbPass by rememberSaveable { mutableStateOf(initialCfg.password) }
     var sbAuto by rememberSaveable { mutableStateOf(initialCfg.autoSync) }
     var configFileStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatBackupStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var backupRefresh by remember { mutableStateOf(0) }
+    val chatBackupSummary = remember(backupRefresh) { aiVm.readChatBackupSummary() }
+
+    val exportChatLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) {
+            chatBackupStatus = "Chat export cancelled."
+        } else {
+            val json = aiVm.exportChatLogJson()
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }.isSuccess
+            chatBackupStatus = if (ok) "Exported chat log JSON locally." else "Failed to export chat log."
+        }
+    }
 
     val importConfigLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -841,6 +873,35 @@ internal fun V2SettingsScreen(
                 }
             }
             configFileStatus?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        SettingsGroupCard("Local Chat Backup (Not Synced)") {
+            Text(
+                if (chatBackupSummary.backupCount > 0) {
+                    "Auto-backup active · ${chatBackupSummary.backupCount} daily snapshot(s) · latest has ${chatBackupSummary.latestMessageCount} message(s). Never synced to Supabase."
+                } else {
+                    "Automatic local backups start after your first chat message (keeps up to 7 daily snapshots). Never synced to Supabase."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    enabled = chatBackupSummary.latestMessageCount > 0,
+                    onClick = {
+                        val count = aiVm.restoreLatestChatBackup()
+                        chatBackupStatus = if (count != null) "Restored $count message(s) from local backup."
+                        else "No local backup available."
+                        backupRefresh++
+                    },
+                ) { Text("Restore latest") }
+                OutlinedButton(
+                    onClick = { exportChatLauncher.launch("human-agency-chat-backup.json") },
+                ) { Text("Export chat JSON") }
+            }
+            chatBackupStatus?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

@@ -1,5 +1,7 @@
 package app.personalsupervisor.ai
 
+import java.io.File
+import java.nio.file.Files
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.time.LocalDate
@@ -255,5 +257,26 @@ class AiBudgetAndClientTest {
         assertEquals(2, decoded[1].actions.size)
         assertTrue(decoded[1].actions[0].succeeded)
         assertFalse(decoded[1].actions[1].succeeded)
+    }
+
+    @Test
+    fun localFileChatBackupKeepsOnlySevenDailySnapshotsAndRestoresLatest() {
+        val dir: File = Files.createTempDirectory("ha_chat_backup_test").toFile()
+        try {
+            val baseDate = LocalDate.of(2026, 12, 1)
+            for (i in 0 until 9) {
+                val backup = LocalFileChatBackup(dir) { baseDate.plusDays(i.toLong()) }
+                val json = AiChatCodec.encode(listOf(AiChatMessage(id = "d$i", isUser = true, text = "Day $i")))
+                backup.writeBackup(json)
+            }
+            val reader = LocalFileChatBackup(dir) { baseDate.plusDays(8) }
+            val summary = reader.summary()
+            assertEquals(7, summary.backupCount)
+            assertEquals(1, summary.latestMessageCount)
+            val restored = reader.readLatest().orEmpty()
+            assertEquals("Day 8", restored.single().text)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
