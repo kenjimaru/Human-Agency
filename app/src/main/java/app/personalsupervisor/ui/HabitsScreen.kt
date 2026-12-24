@@ -1,5 +1,6 @@
 package app.personalsupervisor.ui
 
+import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,12 +53,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.core.content.edit
 import app.personalsupervisor.data.HabitRepository
 import app.personalsupervisor.domain.Habit
 import app.personalsupervisor.domain.HabitCadenceType
 import app.personalsupervisor.domain.HabitDayDot
 import app.personalsupervisor.domain.HabitStage
 import app.personalsupervisor.domain.HABIT_FORMATION_REFERENCE_DAYS
+import app.personalsupervisor.domain.HABIT_TARGET_DAY_PRESETS
 import app.personalsupervisor.domain.computeHabitProgress
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -232,6 +236,12 @@ internal fun HabitsScreen(
     var showArchived by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteHabit by remember { mutableStateOf<Habit?>(null) }
 
+    val context = LocalContext.current
+    val targetPrefs = remember(context) {
+        context.getSharedPreferences("human_agency_habit_targets", Context.MODE_PRIVATE)
+    }
+    var targetVersion by remember { mutableIntStateOf(0) }
+    var targetDays by rememberSaveable { mutableIntStateOf(HABIT_FORMATION_REFERENCE_DAYS) }
     val cadence = HabitCadenceType.fromStorage(cadenceName)
     val activeHabits = remember(habits) { habits.filter { !it.archived } }
     val archivedHabits = remember(habits) { habits.filter { it.archived } }
@@ -242,7 +252,7 @@ internal fun HabitsScreen(
     ) {
         Heading("Habits")
         Text(
-            "Tap a habit to check it off for today. Habit strength uses the ${HABIT_FORMATION_REFERENCE_DAYS}-day curve (Lally et al.) — missing a single day won't reset your progress.",
+            "Tap a habit to check it off for today. Default is ${HABIT_FORMATION_REFERENCE_DAYS} days (Lally et al., 2009), adjustable per habit — missing a single day won't reset your progress.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -286,20 +296,44 @@ internal fun HabitsScreen(
                         }
                     }
                 }
+                Text(
+                    "Target formation days (simple ~21d · average 66d · complex 90–120d)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HABIT_TARGET_DAY_PRESETS.forEach { preset ->
+                        FilterChip(
+                            selected = targetDays == preset,
+                            onClick = { targetDays = preset },
+                            label = { Text("${preset}d") },
+                        )
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = !busy && titleDraft.isNotBlank(),
                         onClick = {
                             val target = if (cadence == HabitCadenceType.DAILY) 7 else weeklyTarget
+                            val savedEditingId = editingId
+                            val chosenTargetDays = targetDays
                             vm.saveHabit(
-                                id = editingId,
+                                id = savedEditingId,
                                 title = titleDraft,
                                 cadenceType = cadence,
                                 targetPerWeek = target,
                                 onSuccess = {
+                                    if (savedEditingId != null) {
+                                        targetPrefs.edit { putInt("habit_$savedEditingId", chosenTargetDays) }
+                                        targetVersion++
+                                    } else {
+                                        targetPrefs.edit { putInt("pending_title_${titleDraft.trim().lowercase()}", chosenTargetDays) }
+                                        targetVersion++
+                                    }
                                     editingId = null
                                     titleDraft = ""
                                     cadenceName = HabitCadenceType.DAILY.storageValue
+                                    targetDays = HABIT_FORMATION_REFERENCE_DAYS
                                 },
                             )
                         },
@@ -311,6 +345,7 @@ internal fun HabitsScreen(
                             editingId = null
                             titleDraft = ""
                             cadenceName = HabitCadenceType.DAILY.storageValue
+                            targetDays = HABIT_FORMATION_REFERENCE_DAYS
                         }) { Text("Cancel edit") }
                     }
                 }
@@ -326,7 +361,21 @@ internal fun HabitsScreen(
             )
         } else {
             activeHabits.forEach { habit ->
-                val progress = computeHabitProgress(habit, checkIns, today)
+                val habitTargetDays = remember(habit.id, habit.title, targetVersion) {
+                    val byId = targetPrefs.getInt("habit_${habit.id}", 0)
+                    if (byId in 7..365) byId
+                    else {
+                        val byTitle = targetPrefs.getInt("pending_title_${habit.title.trim().lowercase()}", 0)
+                        if (byTitle in 7..365) {
+                            targetPrefs.edit {
+                                putInt("habit_${habit.id}", byTitle)
+                                remove("pending_title_${habit.title.trim().lowercase()}")
+                            }
+                            byTitle
+                        } else HABIT_FORMATION_REFERENCE_DAYS
+                    }
+                }
+                val progress = computeHabitProgress(habit, checkIns, today, habitTargetDays)
                 val displayTitle = privateLabel(simplifyPrivacy, habit.title, "Private habit")
                 SurfaceCard(Modifier.fillMaxWidth()) {
                     Row(
@@ -378,7 +427,7 @@ internal fun HabitsScreen(
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         )
                         Text(
-                            "${progress.stage.label} · ${progress.consistency30dPercent}% 30d consistency · ${progress.totalCheckIns} total",
+                            "${progress.stage.label} · ${progress.consistency30dPercent}% 30d · ${progress.targetFormationDays}d goal · ${progress.totalCheckIns} total",
                             style = MaterialTheme.typography.labelMedium.tabular(),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -406,6 +455,7 @@ internal fun HabitsScreen(
                                     editingId = habit.id
                                     titleDraft = habit.title
                                     cadenceName = habit.cadenceType.storageValue
+                                    targetDays = habitTargetDays
                                     if (habit.cadenceType == HabitCadenceType.WEEKLY_TARGET) {
                                         weeklyTarget = habit.targetPerWeek.coerceIn(1, 6)
                                     }

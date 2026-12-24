@@ -113,4 +113,19 @@ class HabitTrackerTest {
         assertEquals(HabitStage.STARTING, p.stage)
         assertTrue((p.estimatedDaysToStrong ?: 0) in 30..45)
     }
+
+    @Test
+    fun adjustableTargetFormationDaysScalesCurveAccurately() {
+        val today = LocalDate.of(2026, 12, 24)
+        val simple21 = (20 downTo 0).mapIndexed { i, offset ->
+            HabitCheckIn(i.toLong() + 1L, 1L, today.minusDays(offset.toLong()), 100L)
+        }
+        val simpleResult = computeHabitProgress(dailyHabit, simple21, today, targetFormationDays = 21)
+        assertEquals(21, simpleResult.targetFormationDays)
+        assertTrue("21-day target should reach >= 90% at 21 days, got ${simpleResult.strengthPercent}%", simpleResult.strengthPercent >= 90)
+
+        val complex90 = computeHabitProgress(dailyHabit, simple21, today, targetFormationDays = 90)
+        assertEquals(90, complex90.targetFormationDays)
+        assertTrue("90-day target should be lower than 21-day target after 21 days", complex90.strengthPercent < simpleResult.strengthPercent)
+    }
 }

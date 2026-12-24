@@ -62,26 +62,31 @@ data class HabitProgress(
     val strengthPercent: Int = 0,
     val stage: HabitStage = HabitStage.STARTING,
     val estimatedDaysToStrong: Int? = 66,
+    val targetFormationDays: Int = HABIT_FORMATION_REFERENCE_DAYS,
     val lastThirtyDays: List<HabitDayDot> = emptyList(),
     val diagnosticNote: String = "Start with today's check-in to build momentum.",
 )
 
-/** Average days to automaticity plateau from Lally et al. (2010). */
+/** Average days to automaticity plateau from Lally et al. (2009). */
 const val HABIT_FORMATION_REFERENCE_DAYS = 66
+val HABIT_TARGET_DAY_PRESETS = listOf(21, 45, 66, 90, 120)
 private const val STRONG_HABIT_THRESHOLD = 0.80
-private const val DAILY_GAIN_RATE = 1.0 - 0.9555517 // 1 - exp(-1/22), reaches ~95% at 66 consistent days
 
 /**
- * Computes factual, non-gamified progress and 66-day habit strength diagnostics for [habit] as of [today].
- * Uses an asymptotic curve inspired by Lally et al. (2010):
- * - Consistent completions build toward plateau (~66 days).
+ * Computes factual, non-gamified progress and habit strength diagnostics for [habit] as of [today].
+ * Uses an asymptotic curve inspired by Lally et al. (2009):
+ * - Consistent completions build toward plateau (~[targetFormationDays] days; default 66).
  * - A single missed day applies only a gentle dip (does not reset to zero).
  */
 fun computeHabitProgress(
     habit: Habit,
     checkIns: List<HabitCheckIn>,
     today: LocalDate,
+    targetFormationDays: Int = HABIT_FORMATION_REFERENCE_DAYS,
 ): HabitProgress {
+    val safeTargetDays = targetFormationDays.coerceIn(7, 365)
+    val timeConstant = safeTargetDays / 3.0 // reaches ~95% at safeTargetDays consecutive days
+    val dailyGainRate = 1.0 - exp(-1.0 / timeConstant)
     val completedDates = checkIns
         .filter { it.habitId == habit.id && !it.localDate.isAfter(today) }
         .mapTo(mutableSetOf()) { it.localDate }
@@ -140,9 +145,9 @@ fun computeHabitProgress(
     var consecutiveMisses = 0
     val isDaily = habit.cadenceType == HabitCadenceType.DAILY
     val effectiveGainRate = if (isDaily) {
-        DAILY_GAIN_RATE
+        dailyGainRate
     } else {
-        1.0 - exp(-7.0 / (22.0 * habit.targetPerWeek.coerceIn(1, 6)))
+        1.0 - exp(-7.0 / (timeConstant * habit.targetPerWeek.coerceIn(1, 6)))
     }
     if (earliest != null) {
         var day: LocalDate = earliest
@@ -186,7 +191,7 @@ fun computeHabitProgress(
     }
 
     val diagnosticNote = when {
-        completedDates.isEmpty() -> "No check-ins yet — day 1 starts your ${HABIT_FORMATION_REFERENCE_DAYS}-day curve."
+        completedDates.isEmpty() -> "No check-ins yet — day 1 starts your $safeTargetDays-day curve."
         stage == HabitStage.STRONG -> "Strong habit (${consistency30d}% 30d consistency). Keep protecting the routine."
         consecutiveMisses >= 2 -> "$consecutiveMisses missed days in a row softened momentum — one check-in stabilizes it."
         consecutiveMisses == 1 -> "Single miss barely dents your curve. Resume today to keep building."
@@ -206,6 +211,7 @@ fun computeHabitProgress(
         strengthPercent = strengthPercent,
         stage = stage,
         estimatedDaysToStrong = estimatedDaysToStrong,
+        targetFormationDays = safeTargetDays,
         lastThirtyDays = lastThirty,
         diagnosticNote = diagnosticNote,
     )
