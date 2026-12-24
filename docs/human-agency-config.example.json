@@ -1,6 +1,5 @@
 {
   "geminiApiKey": "PASTE_YOUR_GEMINI_API_KEY_HERE",
-  "geminiModel": "gemini-2.5-flash",
   "supabaseUrl": "https://YOUR_PROJECT_REF.supabase.co",
   "supabaseAnonKey": "PASTE_YOUR_SB_PUBLISHABLE_KEY_HERE",
   "supabaseEmail": "you@example.com",

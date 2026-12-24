@@ -5,7 +5,6 @@ import app.personalsupervisor.sync.SupabaseConfig
 
 internal data class ImportedAppConfig(
     val geminiApiKey: String? = null,
-    val geminiModel: String? = null,
     val supabaseUrl: String? = null,
     val supabaseAnonKey: String? = null,
     val supabaseEmail: String? = null,
@@ -40,7 +39,6 @@ internal object ConfigTransfer {
 
         val cfg = ImportedAppConfig(
             geminiApiKey = (root["geminiApiKey"] as? String)?.trim()?.takeIf { it.isNotEmpty() },
-            geminiModel = (root["geminiModel"] as? String)?.trim()?.takeIf { it.isNotEmpty() },
             supabaseUrl = url,
             supabaseAnonKey = (root["supabaseAnonKey"] as? String)?.trim()?.takeIf { it.isNotEmpty() },
             supabaseEmail = (root["supabaseEmail"] as? String)?.trim()?.takeIf { it.isNotEmpty() },
@@ -52,12 +50,10 @@ internal object ConfigTransfer {
 
     fun encodeConfigJson(
         geminiApiKey: String,
-        geminiModel: String,
         supabase: SupabaseConfig,
     ): String = SyncSnapshotCodec.encodeJsonValue(
         linkedMapOf<String, Any?>(
             "geminiApiKey" to geminiApiKey.trim(),
-            "geminiModel" to geminiModel.trim().ifBlank { DEFAULT_GEMINI_MODEL },
             "supabaseUrl" to normalizeSupabaseUrl(supabase.url),
             "supabaseAnonKey" to supabase.anonKey.trim(),
             "supabaseEmail" to supabase.email.trim(),

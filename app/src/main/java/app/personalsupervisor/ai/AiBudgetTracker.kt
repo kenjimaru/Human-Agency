@@ -18,7 +18,19 @@ internal data class AiBudgetSnapshot(
 
 internal const val DEFAULT_SOFT_WARNING_USD = 7.00
 internal const val DEFAULT_HARD_CAP_USD = 9.50
-internal const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+internal const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+internal data class GeminiModelOption(
+    val id: String,
+    val label: String,
+    val hint: String,
+)
+
+internal val AVAILABLE_GEMINI_MODELS: List<GeminiModelOption> = listOf(
+    GeminiModelOption("gemini-3.5-flash-lite", "Flash-Lite", "Fast & cheap (~\$0.30/\$2.50)"),
+    GeminiModelOption("gemini-3.8-flash", "3.8 Flash", "Balanced Flash"),
+    GeminiModelOption("gemini-4-hydrogen", "Hydrogen", "Smartest (~\$1.50/\$7.50)"),
+)
 
 // Conservative Gemini 2.5 Flash pricing estimate ($0.30 / 1M input, $2.50 / 1M output)
 internal fun estimateFlashCostUsd(inputTokens: Long, outputTokens: Long): Double =

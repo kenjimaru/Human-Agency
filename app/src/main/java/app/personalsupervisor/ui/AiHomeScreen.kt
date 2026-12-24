@@ -68,6 +68,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.personalsupervisor.ai.AiAssistantRepository
+import app.personalsupervisor.ai.AVAILABLE_GEMINI_MODELS
 import app.personalsupervisor.ai.AiBudgetSnapshot
 import app.personalsupervisor.ai.AiChatMessage
 import app.personalsupervisor.ai.ConfigImportResult
@@ -523,6 +524,7 @@ internal fun V2SettingsScreen(
     val prefs = readDashboardPreferences(context)
     var privacy by rememberSaveable { mutableStateOf(prefs.simplifyPrivacy) }
     var apiKeyDraft by rememberSaveable { mutableStateOf(aiVm.getApiKey()) }
+    var selectedModel by rememberSaveable { mutableStateOf(aiVm.getModel()) }
     var keySavedNotice by rememberSaveable { mutableStateOf<String?>(null) }
     val budget by aiVm.budget.collectAsStateWithLifecycle()
 
@@ -556,7 +558,6 @@ internal fun V2SettingsScreen(
                             aiVm.setApiKey(it)
                             applied.add("Gemini key")
                         }
-                        c.geminiModel?.let { aiVm.setModel(it) }
                         if (c.supabaseUrl != null || c.supabaseAnonKey != null || c.supabaseEmail != null || c.supabasePassword != null || c.autoSync != null) {
                             sbUrl = c.supabaseUrl ?: sbUrl
                             sbKey = c.supabaseAnonKey ?: sbKey
@@ -582,7 +583,6 @@ internal fun V2SettingsScreen(
         } else {
             val json = ConfigTransfer.encodeConfigJson(
                 geminiApiKey = apiKeyDraft,
-                geminiModel = aiVm.getModel(),
                 supabase = SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto),
             )
             val ok = runCatching {
@@ -624,7 +624,27 @@ internal fun V2SettingsScreen(
             }
         }
 
-        SettingsGroupCard("AI Assistant (Gemini Flash)") {
+        SettingsGroupCard("AI Assistant (Gemini)") {
+            Text("Model (this device)", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AVAILABLE_GEMINI_MODELS.forEach { option ->
+                    FilterChip(
+                        selected = selectedModel == option.id,
+                        onClick = {
+                            selectedModel = option.id
+                            aiVm.setModel(option.id)
+                        },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            AVAILABLE_GEMINI_MODELS.firstOrNull { it.id == selectedModel }?.let { active ->
+                Text(
+                    "${active.id} · ${active.hint}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             OutlinedTextField(
                 value = apiKeyDraft,
                 onValueChange = { apiKeyDraft = it; keySavedNotice = null },
