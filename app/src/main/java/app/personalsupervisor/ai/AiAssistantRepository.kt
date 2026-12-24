@@ -282,11 +282,16 @@ internal class AiAssistantRepository(
                     )
                 }
 
-                // Append the model's functionCall turn so follow-up works once confirmed.
-                val modelParts = mutableListOf<Map<String, Any?>>()
-                r.text?.let { modelParts.add(mapOf("text" to it)) }
-                r.toolCalls.forEach { call ->
-                    modelParts.add(mapOf("functionCall" to mapOf("name" to call.name, "args" to call.args)))
+                // Preserve the model's exact returned parts (including thoughtSignature) so tool follow-up succeeds.
+                val modelParts = if (r.rawParts.isNotEmpty()) {
+                    r.rawParts
+                } else {
+                    buildList {
+                        r.text?.let { add(mapOf("text" to it)) }
+                        r.toolCalls.forEach { call ->
+                            add(mapOf("functionCall" to mapOf("name" to call.name, "args" to call.args)))
+                        }
+                    }
                 }
                 val updatedContents = contents + mapOf("role" to "model", "parts" to modelParts)
 

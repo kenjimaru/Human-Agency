@@ -18,6 +18,7 @@ internal data class GeminiResponse(
     val toolCalls: List<GeminiToolCall>,
     val promptTokens: Long,
     val candidateTokens: Long,
+    val rawParts: List<Map<String, Any?>> = emptyList(),
 )
 
 internal sealed interface GeminiCallResult {
@@ -73,10 +74,17 @@ internal object GeminiClient {
 
         val textParts = mutableListOf<String>()
         val toolCalls = mutableListOf<GeminiToolCall>()
+        val rawParts = mutableListOf<Map<String, Any?>>()
         for (partAny in parts) {
             val part = partAny as? Map<*, *> ?: continue
+            val copied = linkedMapOf<String, Any?>()
+            part.forEach { (k, v) -> if (k is String) copied[k] = v }
+            if (copied.isNotEmpty()) {
+                rawParts.add(copied)
+            }
             val text = part["text"] as? String
-            if (!text.isNullOrBlank()) {
+            val isThought = (part["thought"] as? Boolean) == true
+            if (!text.isNullOrBlank() && !isThought) {
                 textParts.add(text.trim())
             }
             val fnCall = part["functionCall"] as? Map<*, *>
@@ -97,6 +105,7 @@ internal object GeminiClient {
                 toolCalls = toolCalls,
                 promptTokens = promptTokens,
                 candidateTokens = candidateTokens,
+                rawParts = rawParts,
             ),
         )
     }

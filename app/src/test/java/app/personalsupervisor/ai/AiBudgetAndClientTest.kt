@@ -56,6 +56,32 @@ class AiBudgetAndClientTest {
         assertEquals("Deep work", ok.toolCalls.first().args["title"])
         assertEquals(320L, ok.promptTokens)
         assertEquals(48L, ok.candidateTokens)
+        assertEquals(2, ok.rawParts.size)
+    }
+
+    @Test
+    fun parseResponsePreservesThoughtSignatureAndSkipsThoughtText() {
+        val raw = """
+            {
+              "candidates": [
+                {
+                  "content": {
+                    "parts": [
+                      { "thought": true, "text": "Internal reasoning" },
+                      {
+                        "functionCall": { "name": "add_task", "args": { "title": "Fold clothes" } },
+                        "thoughtSignature": "sig-abc123"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val ok = (GeminiClient.parseResponseJson(raw) as GeminiCallResult.Success).response
+        assertEquals(null, ok.text)
+        assertEquals(1, ok.toolCalls.size)
+        assertEquals("sig-abc123", ok.rawParts[1]["thoughtSignature"])
     }
 
     @Test
