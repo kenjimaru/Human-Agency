@@ -212,4 +212,23 @@ class AiBudgetAndClientTest {
             resolveProviderRoute("gemini-4-hydrogen", hasApiKey = false, hasVertex = false),
         )
     }
+
+    @Test
+    fun buildRequestJsonEncodesInlineAudioPartCleanly() {
+        val req = GeminiClient.buildRequestJson(
+            systemInstruction = "Test",
+            contents = listOf(
+                mapOf(
+                    "role" to "user",
+                    "parts" to listOf(
+                        mapOf("inlineData" to mapOf("mimeType" to "audio/mp4", "data" to "AAAA")),
+                    ),
+                ),
+            ),
+            toolDeclarations = emptyList(),
+        )
+        assertTrue(req.contains("\"inlineData\""))
+        assertTrue(req.contains("\"audio/mp4\""))
+        assertTrue(req.contains("\"AAAA\""))
+    }
 }

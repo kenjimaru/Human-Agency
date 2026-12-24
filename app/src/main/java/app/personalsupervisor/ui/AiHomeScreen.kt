@@ -1,10 +1,10 @@
 package app.personalsupervisor.ui
 
-import android.app.Activity
-import android.content.Intent
-import android.speech.RecognizerIntent
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -49,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -80,6 +81,7 @@ import app.personalsupervisor.ai.AiTurnResult
 import app.personalsupervisor.ai.ConfigImportResult
 import app.personalsupervisor.ai.ConfigTransfer
 import app.personalsupervisor.ai.VertexAiAuth
+import app.personalsupervisor.ai.VoiceRecorder
 import app.personalsupervisor.ai.resolveProviderRoute
 import app.personalsupervisor.sync.SupabaseConfig
 import app.personalsupervisor.sync.SupabaseSyncOutcome
@@ -135,6 +137,30 @@ internal class AiHomeViewModel(
         viewModelScope.launch {
             try {
                 handleTurnResult(ai.sendMessage(prior, clean, zone))
+                _budget.value = ai.readBudget()
+            } finally {
+                _sending.value = false
+            }
+        }
+    }
+
+    fun sendVoice(audioBytes: ByteArray, zone: ZoneId, mimeType: String = "audio/mp4") {
+        if (audioBytes.isEmpty() || _sending.value) return
+        val stalePending = _pendingConfirmation.value
+        if (stalePending != null) {
+            _pendingConfirmation.value = null
+            _messages.value = _messages.value + AiChatMessage(
+                isUser = false,
+                text = "Cancelled pending changes.",
+                actions = stalePending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+            )
+        }
+        val prior = _messages.value
+        _messages.value = prior + AiChatMessage(isUser = true, text = "Voice message")
+        _sending.value = true
+        viewModelScope.launch {
+            try {
+                handleTurnResult(ai.sendVoiceMessage(prior, audioBytes, mimeType, zone))
                 _budget.value = ai.readBudget()
             } finally {
                 _sending.value = false
@@ -266,18 +292,32 @@ internal fun AiHomeScreen(
     val todayMission = remember(missions, today) { missions.firstOrNull { it.localDate == today } }
     val activeHabits = remember(habits) { habits.filter { !it.archived } }
 
+    val context = LocalContext.current
     var input by rememberSaveable { mutableStateOf("") }
+    var isRecording by remember { mutableStateOf(false) }
+    var voiceError by remember { mutableStateOf<String?>(null) }
+    val recorder = remember(context) { VoiceRecorder(context.applicationContext) }
     val listState = rememberLazyListState()
 
-    val voiceLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) {
-                aiVm.send(spoken, zone)
-            }
+    DisposableEffect(recorder) {
+        onDispose { recorder.stopAndDiscard() }
+    }
+
+    val startRecording = {
+        voiceError = null
+        val res = recorder.start()
+        if (res.isSuccess) {
+            isRecording = true
+        } else {
+            isRecording = false
+            voiceError = "Could not start microphone."
         }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) startRecording() else voiceError = "Microphone permission denied."
     }
 
     LaunchedEffect(messages.size) {
@@ -540,6 +580,15 @@ internal fun AiHomeScreen(
             }
         }
 
+        voiceError?.let { err ->
+            Text(
+                err,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
         // Bottom Prompt Bar (Text + Voice + Send)
         Row(
             Modifier.fillMaxWidth(),
@@ -549,12 +598,13 @@ internal fun AiHomeScreen(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Ask or tell me anything…") },
+                placeholder = { Text(if (isRecording) "Recording… tap Stop to send" else "Ask or tell me anything…") },
                 singleLine = true,
+                enabled = !isRecording,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(
                     onSend = {
-                        if (input.isNotBlank() && !sending) {
+                        if (input.isNotBlank() && !sending && !isRecording) {
                             val toSend = input
                             input = ""
                             aiVm.send(toSend, zone)
@@ -563,21 +613,45 @@ internal fun AiHomeScreen(
                 ),
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
-                enabled = !sending,
-                onClick = {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Human Agency")
-                    }
-                    runCatching { voiceLauncher.launch(intent) }
-                },
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) {
-                Text("Voice")
+            if (isRecording) {
+                Button(
+                    enabled = !sending,
+                    onClick = {
+                        isRecording = false
+                        val bytes = recorder.stopAndReadBytes()
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            voiceError = null
+                            aiVm.sendVoice(bytes, zone)
+                        } else {
+                            voiceError = "No audio captured. Try again."
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Text("Stop")
+                }
+            } else {
+                TextButton(
+                    enabled = !sending,
+                    onClick = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) startRecording()
+                        else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text("Voice")
+                }
             }
             Button(
-                enabled = !sending && input.isNotBlank(),
+                enabled = !sending && !isRecording && input.isNotBlank(),
                 onClick = {
                     val toSend = input
                     input = ""

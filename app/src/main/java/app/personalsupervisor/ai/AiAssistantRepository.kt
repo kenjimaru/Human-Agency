@@ -21,6 +21,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 
@@ -201,6 +202,72 @@ internal class AiAssistantRepository(
         return runModelStep(
             apiKey = apiKey,
             model = configStore.getModel(),
+            systemPrompt = systemPrompt,
+            contents = contents,
+            today = today,
+            zone = zone,
+            executedSoFar = emptyList(),
+            round = 0,
+        )
+    }
+
+    suspend fun sendVoiceMessage(
+        history: List<AiChatMessage>,
+        audioBytes: ByteArray,
+        mimeType: String = "audio/mp4",
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): AiTurnResult {
+        if (audioBytes.isEmpty()) {
+            return AiTurnResult.Completed(
+                AiChatMessage(isUser = false, text = "Voice recording was empty. Please try again."),
+            )
+        }
+        val apiKey = configStore.getApiKey()
+        val vertexSaJson = configStore.getVertexServiceAccountJson()
+        val model = configStore.getModel()
+        val route = resolveProviderRoute(model, hasApiKey = apiKey.isNotBlank(), hasVertex = vertexSaJson.isNotBlank())
+            ?: return AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Add a Gemini API key or import a Vertex AI service account in Settings to use voice chat.",
+                ),
+            )
+        val budget = configStore.readBudget(YearMonth.now())
+        if (route == AiProviderRoute.VERTEX_PAID && budget.isHardCapReached) {
+            return AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Monthly Vertex AI budget cap ($${String.format("%.2f", budget.hardCapUsd)}) reached for ${budget.monthKey}. " +
+                        "Switch to Flash-Lite or 3.8 Flash (Free Tier) in Settings, or reset the counter.",
+                ),
+            )
+        }
+
+        val today = clock.instant().atZone(zone).toLocalDate()
+        val systemPrompt = buildSystemPrompt(today, zone)
+        val contents = mutableListOf<Map<String, Any?>>()
+        history.takeLast(8).forEach { msg ->
+            contents.add(
+                mapOf(
+                    "role" to if (msg.isUser) "user" else "model",
+                    "parts" to listOf(mapOf("text" to msg.text)),
+                ),
+            )
+        }
+        val encodedAudio = Base64.getEncoder().encodeToString(audioBytes)
+        contents.add(
+            mapOf(
+                "role" to "user",
+                "parts" to listOf(
+                    mapOf("text" to "Listen to this voice message from the user and respond concisely or call the matching tool(s)."),
+                    mapOf("inlineData" to mapOf("mimeType" to mimeType, "data" to encodedAudio)),
+                ),
+            ),
+        )
+
+        return runModelStep(
+            apiKey = apiKey,
+            model = model,
             systemPrompt = systemPrompt,
             contents = contents,
             today = today,
