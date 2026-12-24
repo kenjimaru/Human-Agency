@@ -61,4 +61,25 @@ class AiBudgetAndClientTest {
         assertTrue(result is GeminiCallResult.Error)
         assertEquals("API key not valid.", (result as GeminiCallResult.Error).message)
     }
+
+    @Test
+    fun configTransferNormalizesSupabaseUrlAndRoundTrips() {
+        val raw = """
+            {
+              "geminiApiKey": "test-key",
+              "supabaseUrl": "https://demo.supabase.co/rest/v1/",
+              "supabaseAnonKey": "sb_pub_123",
+              "supabaseEmail": "me@example.com",
+              "supabasePassword": "pw",
+              "autoSync": true
+            }
+        """.trimIndent()
+        val parsed = ConfigTransfer.parseConfigJson(raw)
+        assertTrue(parsed is ConfigImportResult.Valid)
+        val cfg = (parsed as ConfigImportResult.Valid).config
+        assertEquals("test-key", cfg.geminiApiKey)
+        assertEquals("https://demo.supabase.co", cfg.supabaseUrl)
+        assertEquals("sb_pub_123", cfg.supabaseAnonKey)
+        assertEquals(true, cfg.autoSync)
+    }
 }

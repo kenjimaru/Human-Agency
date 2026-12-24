@@ -70,6 +70,8 @@ import androidx.lifecycle.viewModelScope
 import app.personalsupervisor.ai.AiAssistantRepository
 import app.personalsupervisor.ai.AiBudgetSnapshot
 import app.personalsupervisor.ai.AiChatMessage
+import app.personalsupervisor.ai.ConfigImportResult
+import app.personalsupervisor.ai.ConfigTransfer
 import app.personalsupervisor.sync.SupabaseConfig
 import app.personalsupervisor.sync.SupabaseSyncOutcome
 import app.personalsupervisor.sync.SupabaseSyncRepository
@@ -524,6 +526,76 @@ internal fun V2SettingsScreen(
     var keySavedNotice by rememberSaveable { mutableStateOf<String?>(null) }
     val budget by aiVm.budget.collectAsStateWithLifecycle()
 
+    val initialCfg = remember { aiVm.readSupabaseConfig() }
+    var sbUrl by rememberSaveable { mutableStateOf(initialCfg.url) }
+    var sbKey by rememberSaveable { mutableStateOf(initialCfg.anonKey) }
+    var sbEmail by rememberSaveable { mutableStateOf(initialCfg.email) }
+    var sbPass by rememberSaveable { mutableStateOf(initialCfg.password) }
+    var sbAuto by rememberSaveable { mutableStateOf(initialCfg.autoSync) }
+    var configFileStatus by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val importConfigLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) {
+            configFileStatus = "Import cancelled."
+        } else {
+            val raw = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            }.getOrNull()
+            if (raw == null) {
+                configFileStatus = "Could not read selected file."
+            } else {
+                when (val parsed = ConfigTransfer.parseConfigJson(raw)) {
+                    is ConfigImportResult.Invalid -> configFileStatus = "Invalid config: ${parsed.reason}"
+                    is ConfigImportResult.Valid -> {
+                        val c = parsed.config
+                        val applied = mutableListOf<String>()
+                        c.geminiApiKey?.let {
+                            apiKeyDraft = it
+                            aiVm.setApiKey(it)
+                            applied.add("Gemini key")
+                        }
+                        c.geminiModel?.let { aiVm.setModel(it) }
+                        if (c.supabaseUrl != null || c.supabaseAnonKey != null || c.supabaseEmail != null || c.supabasePassword != null || c.autoSync != null) {
+                            sbUrl = c.supabaseUrl ?: sbUrl
+                            sbKey = c.supabaseAnonKey ?: sbKey
+                            sbEmail = c.supabaseEmail ?: sbEmail
+                            sbPass = c.supabasePassword ?: sbPass
+                            sbAuto = c.autoSync ?: sbAuto
+                            aiVm.saveSupabaseConfig(SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto))
+                            applied.add("Supabase")
+                        }
+                        configFileStatus = if (applied.isEmpty()) "No config fields found in file."
+                        else "Imported: ${applied.joinToString(", ")}. Ready to use."
+                    }
+                }
+            }
+        }
+    }
+
+    val exportConfigLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) {
+            configFileStatus = "Export cancelled."
+        } else {
+            val json = ConfigTransfer.encodeConfigJson(
+                geminiApiKey = apiKeyDraft,
+                geminiModel = aiVm.getModel(),
+                supabase = SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto),
+            )
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }.isSuccess
+            configFileStatus = if (ok) "Exported config JSON. Delete the file after copying to other devices."
+            else "Failed to export config JSON."
+        }
+    }
+
     LaunchedEffect(Unit) { aiVm.refreshBudget() }
 
     Column(
@@ -532,6 +604,25 @@ internal fun V2SettingsScreen(
     ) {
         ScreenTopBar(onBack = close)
         Heading("Settings")
+
+        SettingsGroupCard("Quick Setup (Config File)") {
+            Text(
+                "Load Gemini & Supabase settings from a local JSON file instead of typing them on each device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { importConfigLauncher.launch(arrayOf("application/json", "*/*")) }) {
+                    Text("Import config JSON")
+                }
+                OutlinedButton(onClick = { exportConfigLauncher.launch("human-agency-config.json") }) {
+                    Text("Export config JSON")
+                }
+            }
+            configFileStatus?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
 
         SettingsGroupCard("AI Assistant (Gemini Flash)") {
             OutlinedTextField(
@@ -570,12 +661,6 @@ internal fun V2SettingsScreen(
         }
 
         SettingsGroupCard("Cloud Sync (Supabase)") {
-            val initialCfg = remember { aiVm.readSupabaseConfig() }
-            var sbUrl by rememberSaveable { mutableStateOf(initialCfg.url) }
-            var sbKey by rememberSaveable { mutableStateOf(initialCfg.anonKey) }
-            var sbEmail by rememberSaveable { mutableStateOf(initialCfg.email) }
-            var sbPass by rememberSaveable { mutableStateOf(initialCfg.password) }
-            var sbAuto by rememberSaveable { mutableStateOf(initialCfg.autoSync) }
             val syncBusy by aiVm.syncBusy.collectAsStateWithLifecycle()
             val syncStatus by aiVm.syncStatus.collectAsStateWithLifecycle()
 
