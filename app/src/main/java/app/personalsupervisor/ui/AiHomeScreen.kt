@@ -302,6 +302,7 @@ internal fun AiHomeScreen(
     onOpenMaintenance: () -> Unit,
     onOpenSleep: () -> Unit,
     onOpenTasks: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val messages by aiVm.messages.collectAsStateWithLifecycle()
@@ -425,12 +426,18 @@ internal fun AiHomeScreen(
                             )
                         }
                     }
-                    OutlinedButton(
-                        enabled = !activityBusy,
-                        onClick = { activityVm.stop(activeTimer) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        Text("Stop")
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = onOpenHistory,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) { Text("History") }
+                        OutlinedButton(
+                            enabled = !activityBusy,
+                            onClick = { activityVm.stop(activeTimer) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Text("Stop")
+                        }
                     }
                 } else {
                     Text(
@@ -438,7 +445,11 @@ internal fun AiHomeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = onOpenHistory,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) { Text("History") }
                         TextButton(
                             onClick = onOpenSleep,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),

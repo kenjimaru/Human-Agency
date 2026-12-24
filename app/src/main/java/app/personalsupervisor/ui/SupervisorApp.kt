@@ -364,6 +364,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 onOpenMaintenance = { planning.route.value = "maintenance" },
                                 onOpenSleep = { planning.route.value = "sleep" },
                                 onOpenTasks = { navigate(AppDestination.Tasks) },
+                                onOpenHistory = { activity.history.value = true },
                                 onOpenSettings = { navigate(AppDestination.Settings) },
                             )
                         }
