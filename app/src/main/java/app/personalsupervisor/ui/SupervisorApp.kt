@@ -369,9 +369,26 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
 
             }
 
-            BackHandler(enabled = destination != AppDestination.CommandCenter && activityEditor == null &&
-                editor == null && planningRoute == null) {
-                navigate(AppDestination.CommandCenter)
+            BackHandler(
+                enabled = activityEditor != null ||
+                    activityHistory ||
+                    planningRoute != null ||
+                    editor != null ||
+                    destination != AppDestination.CommandCenter ||
+                    dedicatedMode,
+            ) {
+                when {
+                    activityEditor != null -> activity.editor.value = null
+                    activityHistory -> activity.history.value = false
+                    planningRoute == "after-action-review" -> {
+                        planning.route.value = reviewOrigin
+                        dedicatedMode = reviewFromDedicated
+                    }
+                    planningRoute != null -> planning.route.value = null
+                    editor != null -> if (!busy) viewModel.closeEditor()
+                    destination != AppDestination.CommandCenter -> navigate(AppDestination.CommandCenter)
+                    dedicatedMode -> dedicatedMode = false
+                }
             }
 
             Scaffold { insets ->
