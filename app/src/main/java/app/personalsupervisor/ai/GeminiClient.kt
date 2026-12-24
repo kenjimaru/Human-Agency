@@ -139,4 +139,47 @@ internal object GeminiClient {
             conn?.disconnect()
         }
     }
+
+    suspend fun generateContentVertex(
+        serviceAccountJson: String,
+        location: String,
+        model: String,
+        requestJson: String,
+    ): GeminiCallResult = withContext(Dispatchers.IO) {
+        val sa = VertexAiAuth.parseServiceAccount(serviceAccountJson)
+            ?: return@withContext GeminiCallResult.Error("Invalid Vertex AI service account JSON.")
+        val token = VertexAiAuth.fetchAccessToken(sa).getOrElse { err ->
+            return@withContext GeminiCallResult.Error(err.message ?: "Vertex AI authentication failed.")
+        }
+        val endpoint = VertexAiAuth.buildEndpoint(sa.projectId, location, model)
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            conn.outputStream.use { out ->
+                out.write(requestJson.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }.orEmpty()
+            if (code !in 200..299) {
+                if (code == 401) VertexAiAuth.clearTokenCache()
+                val parsedErr = parseResponseJson(body)
+                return@withContext if (parsedErr is GeminiCallResult.Error) parsedErr
+                else GeminiCallResult.Error("Vertex AI HTTP $code")
+            }
+            parseResponseJson(body)
+        } catch (failure: Exception) {
+            GeminiCallResult.Error("Network error: ${failure.message ?: "could not reach Vertex AI"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
 }

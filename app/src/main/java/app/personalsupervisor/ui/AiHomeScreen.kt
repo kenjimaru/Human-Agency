@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.personalsupervisor.ai.AiAssistantRepository
 import app.personalsupervisor.ai.AVAILABLE_GEMINI_MODELS
+import app.personalsupervisor.ai.AVAILABLE_VERTEX_LOCATIONS
 import app.personalsupervisor.ai.AiActionRecord
 import app.personalsupervisor.ai.AiBudgetSnapshot
 import app.personalsupervisor.ai.AiChatMessage
@@ -77,6 +78,7 @@ import app.personalsupervisor.ai.AiPendingConfirmation
 import app.personalsupervisor.ai.AiTurnResult
 import app.personalsupervisor.ai.ConfigImportResult
 import app.personalsupervisor.ai.ConfigTransfer
+import app.personalsupervisor.ai.VertexAiAuth
 import app.personalsupervisor.sync.SupabaseConfig
 import app.personalsupervisor.sync.SupabaseSyncOutcome
 import app.personalsupervisor.sync.SupabaseSyncRepository
@@ -192,6 +194,10 @@ internal class AiHomeViewModel(
     fun setApiKey(key: String) = ai.setApiKey(key)
     fun getModel(): String = ai.getModel()
     fun setModel(model: String) = ai.setModel(model)
+    fun getVertexServiceAccountJson(): String = ai.getVertexServiceAccountJson()
+    fun setVertexServiceAccountJson(json: String) = ai.setVertexServiceAccountJson(json)
+    fun getVertexLocation(): String = ai.getVertexLocation()
+    fun setVertexLocation(location: String) = ai.setVertexLocation(location)
 
     fun readSupabaseConfig(): SupabaseConfig = supabaseSync?.readConfig() ?: SupabaseConfig()
     fun saveSupabaseConfig(config: SupabaseConfig) {
@@ -636,6 +642,9 @@ internal fun V2SettingsScreen(
     var privacy by rememberSaveable { mutableStateOf(prefs.simplifyPrivacy) }
     var apiKeyDraft by rememberSaveable { mutableStateOf(aiVm.getApiKey()) }
     var selectedModel by rememberSaveable { mutableStateOf(aiVm.getModel()) }
+    var vertexSaJson by rememberSaveable { mutableStateOf(aiVm.getVertexServiceAccountJson()) }
+    var vertexLocation by rememberSaveable { mutableStateOf(aiVm.getVertexLocation()) }
+    val vertexProject = remember(vertexSaJson) { VertexAiAuth.parseServiceAccount(vertexSaJson)?.projectId }
     var keySavedNotice by rememberSaveable { mutableStateOf<String?>(null) }
     val budget by aiVm.budget.collectAsStateWithLifecycle()
 
@@ -669,6 +678,16 @@ internal fun V2SettingsScreen(
                             aiVm.setApiKey(it)
                             applied.add("Gemini key")
                         }
+                        c.vertexServiceAccountJson?.let {
+                            vertexSaJson = it
+                            aiVm.setVertexServiceAccountJson(it)
+                            applied.add("Vertex AI")
+                        }
+                        c.vertexLocation?.let {
+                            vertexLocation = it
+                            aiVm.setVertexLocation(it)
+                            if ("Vertex AI" !in applied) applied.add("Vertex location")
+                        }
                         if (c.supabaseUrl != null || c.supabaseAnonKey != null || c.supabaseEmail != null || c.supabasePassword != null || c.autoSync != null) {
                             sbUrl = c.supabaseUrl ?: sbUrl
                             sbKey = c.supabaseAnonKey ?: sbKey
@@ -695,6 +714,8 @@ internal fun V2SettingsScreen(
             val json = ConfigTransfer.encodeConfigJson(
                 geminiApiKey = apiKeyDraft,
                 supabase = SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto),
+                vertexServiceAccountJson = vertexSaJson,
+                vertexLocation = vertexLocation,
             )
             val ok = runCatching {
                 context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
@@ -755,6 +776,45 @@ internal fun V2SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (vertexProject != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Vertex AI active · $vertexProject ($vertexLocation)",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Text(
+                            "Using OAuth2 service account (Google Cloud postpay credits).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AVAILABLE_VERTEX_LOCATIONS.forEach { loc ->
+                                FilterChip(
+                                    selected = vertexLocation == loc,
+                                    onClick = {
+                                        vertexLocation = loc
+                                        aiVm.setVertexLocation(loc)
+                                    },
+                                    label = { Text(loc) },
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                vertexSaJson = ""
+                                aiVm.setVertexServiceAccountJson("")
+                                keySavedNotice = "Cleared Vertex AI service account."
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        ) { Text("Clear Vertex AI key") }
+                    }
+                }
             }
             OutlinedTextField(
                 value = apiKeyDraft,

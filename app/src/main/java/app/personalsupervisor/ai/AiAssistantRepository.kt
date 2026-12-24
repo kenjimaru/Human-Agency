@@ -128,6 +128,10 @@ internal class AiAssistantRepository(
     fun setApiKey(key: String) = configStore.setApiKey(key)
     fun getModel(): String = configStore.getModel()
     fun setModel(model: String) = configStore.setModel(model)
+    fun getVertexServiceAccountJson(): String = configStore.getVertexServiceAccountJson()
+    fun setVertexServiceAccountJson(json: String) = configStore.setVertexServiceAccountJson(json)
+    fun getVertexLocation(): String = configStore.getVertexLocation()
+    fun setVertexLocation(location: String) = configStore.setVertexLocation(location)
     fun resetBudget(): AiBudgetSnapshot = configStore.resetBudget(YearMonth.now())
 
     suspend fun sendMessage(
@@ -146,11 +150,12 @@ internal class AiAssistantRepository(
             )
         }
         val apiKey = configStore.getApiKey()
-        if (apiKey.isBlank()) {
+        val vertexSaJson = configStore.getVertexServiceAccountJson()
+        if (apiKey.isBlank() && vertexSaJson.isBlank()) {
             return AiTurnResult.Completed(
                 AiChatMessage(
                     isUser = false,
-                    text = "Add your Google AI Studio Gemini API key in Settings to start chatting.",
+                    text = "Add a Gemini API key or import a Vertex AI service account in Settings to start chatting.",
                 ),
             )
         }
@@ -212,7 +217,8 @@ internal class AiAssistantRepository(
         }
 
         val apiKey = configStore.getApiKey()
-        if (apiKey.isBlank()) {
+        val vertexSaJson = configStore.getVertexServiceAccountJson()
+        if (apiKey.isBlank() && vertexSaJson.isBlank()) {
             return AiTurnResult.Completed(
                 AiChatMessage(
                     isUser = false,
@@ -247,7 +253,18 @@ internal class AiAssistantRepository(
         round: Int,
     ): AiTurnResult {
         val reqJson = GeminiClient.buildRequestJson(systemPrompt, contents, toolDeclarations())
-        return when (val res = GeminiClient.generateContent(apiKey, model, reqJson)) {
+        val vertexSaJson = configStore.getVertexServiceAccountJson()
+        val res = if (vertexSaJson.isNotBlank()) {
+            GeminiClient.generateContentVertex(
+                serviceAccountJson = vertexSaJson,
+                location = configStore.getVertexLocation(),
+                model = model,
+                requestJson = reqJson,
+            )
+        } else {
+            GeminiClient.generateContent(apiKey, model, reqJson)
+        }
+        return when (res) {
             is GeminiCallResult.Error -> AiTurnResult.Completed(
                 AiChatMessage(
                     isUser = false,

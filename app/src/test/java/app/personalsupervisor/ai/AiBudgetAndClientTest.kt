@@ -1,6 +1,9 @@
 package app.personalsupervisor.ai
 
+import java.security.KeyPairGenerator
+import java.security.Signature
 import java.time.LocalDate
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -108,5 +111,51 @@ class AiBudgetAndClientTest {
             "Clear today's focus",
             describeToolCall(GeminiToolCall("clear_focus", emptyMap()), today),
         )
+    }
+
+    @Test
+    fun configTransferStripsBomAndParsesVertexServiceAccount() {
+        val kpg = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }
+        val kp = kpg.generateKeyPair()
+        val pkcs8B64 = Base64.getEncoder().encodeToString(kp.private.encoded)
+        val pem = "-----BEGIN PRIVATE KEY-----\n$pkcs8B64\n-----END PRIVATE KEY-----\n".replace("\n", "\\n")
+
+        val rawWithBom = "\uFEFF" + """
+            {
+              "vertexLocation": "us-central1",
+              "vertexServiceAccount": {
+                "project_id": "human-agency-test",
+                "client_email": "ha@human-agency-test.iam.gserviceaccount.com",
+                "private_key": "$pem",
+                "token_uri": "https://oauth2.googleapis.com/token"
+              }
+            }
+        """.trimIndent()
+
+        val parsed = ConfigTransfer.parseConfigJson(rawWithBom)
+        assertTrue(parsed is ConfigImportResult.Valid)
+        val cfg = (parsed as ConfigImportResult.Valid).config
+        assertEquals("us-central1", cfg.vertexLocation)
+
+        val sa = VertexAiAuth.parseServiceAccount(cfg.vertexServiceAccountJson.orEmpty())
+        assertTrue(sa != null)
+        assertEquals("human-agency-test", sa!!.projectId)
+        assertEquals(
+            "https://aiplatform.googleapis.com/v1/projects/human-agency-test/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+            VertexAiAuth.buildEndpoint(sa.projectId, "global", "gemini-3.5-flash-lite"),
+        )
+        assertEquals(
+            "https://us-central1-aiplatform.googleapis.com/v1/projects/human-agency-test/locations/us-central1/publishers/google/models/gemini-4-hydrogen:generateContent",
+            VertexAiAuth.buildEndpoint(sa.projectId, "us-central1", "gemini-4-hydrogen"),
+        )
+
+        val jwt = VertexAiAuth.buildSignedJwtAssertion(sa, nowEpochSeconds = 1_700_000_000L)
+        val parts = jwt.split(".")
+        assertEquals(3, parts.size)
+        val verifier = Signature.getInstance("SHA256withRSA").apply {
+            initVerify(kp.public)
+            update("${parts[0]}.${parts[1]}".toByteArray(Charsets.UTF_8))
+        }
+        assertTrue(verifier.verify(Base64.getUrlDecoder().decode(parts[2])))
     }
 }

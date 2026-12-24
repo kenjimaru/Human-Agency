@@ -42,6 +42,10 @@ internal interface AiConfigStore {
     fun setApiKey(key: String)
     fun getModel(): String
     fun setModel(model: String)
+    fun getVertexServiceAccountJson(): String = ""
+    fun setVertexServiceAccountJson(json: String) {}
+    fun getVertexLocation(): String = DEFAULT_VERTEX_LOCATION
+    fun setVertexLocation(location: String) {}
     fun readBudget(currentMonth: YearMonth = YearMonth.now()): AiBudgetSnapshot
     fun recordUsage(inputTokens: Long, outputTokens: Long, currentMonth: YearMonth = YearMonth.now()): AiBudgetSnapshot
     fun resetBudget(currentMonth: YearMonth = YearMonth.now()): AiBudgetSnapshot
@@ -61,6 +65,22 @@ internal class SharedPrefsAiConfigStore(context: Context) : AiConfigStore {
 
     override fun setModel(model: String) {
         prefs.edit { putString("gemini_model", model.trim().ifBlank { DEFAULT_GEMINI_MODEL }) }
+    }
+
+    override fun getVertexServiceAccountJson(): String =
+        prefs.getString("vertex_service_account_json", "")?.trim().orEmpty()
+
+    override fun setVertexServiceAccountJson(json: String) {
+        VertexAiAuth.clearTokenCache()
+        prefs.edit { putString("vertex_service_account_json", json.trim()) }
+    }
+
+    override fun getVertexLocation(): String =
+        prefs.getString("vertex_location", DEFAULT_VERTEX_LOCATION)?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_VERTEX_LOCATION
+
+    override fun setVertexLocation(location: String) {
+        prefs.edit { putString("vertex_location", location.trim().ifBlank { DEFAULT_VERTEX_LOCATION }) }
     }
 
     override fun readBudget(currentMonth: YearMonth): AiBudgetSnapshot {

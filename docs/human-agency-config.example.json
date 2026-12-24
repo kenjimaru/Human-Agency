@@ -1,5 +1,13 @@
 {
   "geminiApiKey": "PASTE_YOUR_GEMINI_API_KEY_HERE",
+  "vertexLocation": "global",
+  "vertexServiceAccount": {
+    "type": "service_account",
+    "project_id": "YOUR_GCP_PROJECT_ID",
+    "client_email": "your-sa@YOUR_GCP_PROJECT_ID.iam.gserviceaccount.com",
+    "private_key": "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n",
+    "token_uri": "https://oauth2.googleapis.com/token"
+  },
   "supabaseUrl": "https://YOUR_PROJECT_REF.supabase.co",
   "supabaseAnonKey": "PASTE_YOUR_SB_PUBLISHABLE_KEY_HERE",
   "supabaseEmail": "you@example.com",
