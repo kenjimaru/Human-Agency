@@ -39,7 +39,7 @@ internal object GeminiClient {
             "contents" to contents,
             "generationConfig" to mapOf(
                 "temperature" to 0.4,
-                "maxOutputTokens" to 512,
+                "maxOutputTokens" to 2048,
             ),
         )
         if (toolDeclarations.isNotEmpty()) {
