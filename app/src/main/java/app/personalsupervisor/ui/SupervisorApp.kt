@@ -126,7 +126,11 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     }
     val aiViewModel = androidx.compose.runtime.remember(context) {
         val supApp = context.applicationContext as app.personalsupervisor.platform.SupervisorApplication
-        AiHomeViewModel(supApp.aiAssistant, supApp.supabaseSync)
+        AiHomeViewModel(
+            supApp.aiAssistant,
+            supApp.supabaseSync,
+            app.personalsupervisor.ai.SharedPrefsAiChatStore(supApp),
+        )
     }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (aiViewModel.readSupabaseConfig().let { it.autoSync && it.isConfigured }) {

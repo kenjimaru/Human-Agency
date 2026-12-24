@@ -231,4 +231,29 @@ class AiBudgetAndClientTest {
         assertTrue(req.contains("\"audio/mp4\""))
         assertTrue(req.contains("\"AAAA\""))
     }
+
+    @Test
+    fun chatCodecRoundTripsMessagesAndActions() {
+        val msgs = listOf(
+            AiChatMessage(id = "m1", isUser = true, text = "Start deep work"),
+            AiChatMessage(
+                id = "m2",
+                isUser = false,
+                text = "Started!",
+                actions = listOf(
+                    AiActionRecord("Started timer: Deep work", succeeded = true),
+                    AiActionRecord("Cancelled: Delete habit", succeeded = false),
+                ),
+            ),
+        )
+        val encoded = AiChatCodec.encode(msgs)
+        val decoded = AiChatCodec.decode(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals("m1", decoded[0].id)
+        assertTrue(decoded[0].isUser)
+        assertEquals("Started!", decoded[1].text)
+        assertEquals(2, decoded[1].actions.size)
+        assertTrue(decoded[1].actions[0].succeeded)
+        assertFalse(decoded[1].actions[1].succeeded)
+    }
 }

@@ -75,6 +75,7 @@ import app.personalsupervisor.ai.AVAILABLE_VERTEX_LOCATIONS
 import app.personalsupervisor.ai.AiActionRecord
 import app.personalsupervisor.ai.AiBudgetSnapshot
 import app.personalsupervisor.ai.AiChatMessage
+import app.personalsupervisor.ai.AiChatStore
 import app.personalsupervisor.ai.AiPendingConfirmation
 import app.personalsupervisor.ai.AiProviderRoute
 import app.personalsupervisor.ai.AiTurnResult
@@ -98,8 +99,9 @@ import kotlinx.coroutines.launch
 internal class AiHomeViewModel(
     private val ai: AiAssistantRepository,
     private val supabaseSync: SupabaseSyncRepository? = null,
+    private val chatStore: AiChatStore? = null,
 ) : ViewModel() {
-    private val _messages = MutableStateFlow<List<AiChatMessage>>(emptyList())
+    private val _messages = MutableStateFlow<List<AiChatMessage>>(chatStore?.loadMessages().orEmpty())
     val messages: StateFlow<List<AiChatMessage>> = _messages
 
     private val _pendingConfirmation = MutableStateFlow<AiPendingConfirmation?>(null)
@@ -117,6 +119,12 @@ internal class AiHomeViewModel(
     private val _syncStatus = MutableStateFlow(supabaseSync?.readLastStatus() ?: "Not configured")
     val syncStatus: StateFlow<String> = _syncStatus
 
+    private fun appendMessage(message: AiChatMessage) {
+        val next = _messages.value + message
+        _messages.value = next
+        chatStore?.saveMessages(next)
+    }
+
     fun send(text: String, zone: ZoneId) {
         val clean = text.trim()
         if (clean.isEmpty() || _sending.value) return
@@ -124,15 +132,17 @@ internal class AiHomeViewModel(
         val stalePending = _pendingConfirmation.value
         if (stalePending != null) {
             _pendingConfirmation.value = null
-            _messages.value = _messages.value + AiChatMessage(
-                isUser = false,
-                text = "Cancelled pending changes.",
-                actions = stalePending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+            appendMessage(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Cancelled pending changes.",
+                    actions = stalePending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+                ),
             )
         }
         val prior = _messages.value
         val userMsg = AiChatMessage(isUser = true, text = clean)
-        _messages.value = prior + userMsg
+        appendMessage(userMsg)
         _sending.value = true
         viewModelScope.launch {
             try {
@@ -149,14 +159,16 @@ internal class AiHomeViewModel(
         val stalePending = _pendingConfirmation.value
         if (stalePending != null) {
             _pendingConfirmation.value = null
-            _messages.value = _messages.value + AiChatMessage(
-                isUser = false,
-                text = "Cancelled pending changes.",
-                actions = stalePending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+            appendMessage(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Cancelled pending changes.",
+                    actions = stalePending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+                ),
             )
         }
         val prior = _messages.value
-        _messages.value = prior + AiChatMessage(isUser = true, text = "Voice message")
+        appendMessage(AiChatMessage(isUser = true, text = "Voice message"))
         _sending.value = true
         viewModelScope.launch {
             try {
@@ -186,20 +198,20 @@ internal class AiHomeViewModel(
     fun cancelPending() {
         val pending = _pendingConfirmation.value ?: return
         _pendingConfirmation.value = null
-        _messages.value = _messages.value + AiChatMessage(
-            isUser = false,
-            text = "Cancelled. No local changes were made.",
-            actions = pending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+        appendMessage(
+            AiChatMessage(
+                isUser = false,
+                text = "Cancelled. No local changes were made.",
+                actions = pending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+            ),
         )
     }
 
     private fun handleTurnResult(result: AiTurnResult) {
         when (result) {
-            is AiTurnResult.Completed -> {
-                _messages.value = _messages.value + result.message
-            }
+            is AiTurnResult.Completed -> appendMessage(result.message)
             is AiTurnResult.NeedsConfirmation -> {
-                result.message?.let { _messages.value = _messages.value + it }
+                result.message?.let(::appendMessage)
                 _pendingConfirmation.value = result.pending
             }
         }
@@ -208,6 +220,7 @@ internal class AiHomeViewModel(
     fun clearChat() {
         _pendingConfirmation.value = null
         _messages.value = emptyList()
+        chatStore?.clear()
     }
 
     fun refreshBudget() {
