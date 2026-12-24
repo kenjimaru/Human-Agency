@@ -29,6 +29,83 @@ internal data class AiActionRecord(
     val succeeded: Boolean = true,
 )
 
+internal data class AiPendingAction(
+    val id: String = UUID.randomUUID().toString(),
+    val call: GeminiToolCall,
+    val label: String,
+    val isDestructive: Boolean = false,
+)
+
+internal data class AiPendingConfirmation(
+    val id: String = UUID.randomUUID().toString(),
+    val actions: List<AiPendingAction>,
+    val contentsSoFar: List<Map<String, Any?>>,
+    val systemPrompt: String,
+    val today: LocalDate,
+    val zone: ZoneId,
+    val executedSoFar: List<AiActionRecord> = emptyList(),
+    val round: Int = 0,
+)
+
+internal sealed interface AiTurnResult {
+    data class Completed(val message: AiChatMessage) : AiTurnResult
+    data class NeedsConfirmation(
+        val message: AiChatMessage?,
+        val pending: AiPendingConfirmation,
+    ) : AiTurnResult
+}
+
+internal fun isDestructiveTool(toolName: String): Boolean =
+    toolName.startsWith("delete_") || toolName == "clear_focus"
+
+internal fun describeToolCall(call: GeminiToolCall, today: LocalDate): String = when (call.name) {
+    "start_timer" -> {
+        val title = (call.args["title"] as? String)?.trim().orEmpty().ifBlank { "Focus session" }
+        val category = (call.args["category"] as? String)?.trim().orEmpty()
+        if (category.isNotBlank()) "Start timer: $title ($category)" else "Start timer: $title"
+    }
+    "stop_timer" -> "Stop active timer"
+    "set_focus" -> "Set today's focus: ${(call.args["intention"] as? String)?.trim().orEmpty()}"
+    "clear_focus" -> "Clear today's focus"
+    "toggle_habit" -> "Toggle habit today: ${(call.args["title"] as? String)?.trim().orEmpty()}"
+    "add_habit" -> {
+        val title = (call.args["title"] as? String)?.trim().orEmpty()
+        val target = ((call.args["target_per_week"] as? Number)?.toInt() ?: 7).coerceIn(1, 7)
+        if (target == 7) "Add daily habit: $title" else "Add habit: $title (${target}x/wk)"
+    }
+    "delete_habit" -> "Delete habit & check-ins: ${(call.args["title"] as? String)?.trim().orEmpty()}"
+    "log_sleep" -> {
+        val dateStr = (call.args["wake_date"] as? String)?.trim().orEmpty().ifBlank { today.toString() }
+        val bed = (call.args["bedtime_hhmm"] as? String)?.trim().orEmpty()
+        val sleep = (call.args["sleep_hhmm"] as? String)?.trim().orEmpty()
+        val wake = (call.args["wake_hhmm"] as? String)?.trim().orEmpty()
+        "Log sleep ($dateStr): bed $bed, asleep $sleep, wake $wake"
+    }
+    "delete_sleep" -> {
+        val dateStr = (call.args["wake_date"] as? String)?.trim().orEmpty().ifBlank { today.toString() }
+        "Delete sleep log(s) for $dateStr"
+    }
+    "add_task" -> {
+        val title = (call.args["title"] as? String)?.trim().orEmpty()
+        val imp = ((call.args["importance"] as? Number)?.toInt() ?: 5).coerceIn(1, 10)
+        "Add task: $title (importance $imp)"
+    }
+    "complete_task" -> "Complete task: ${(call.args["title"] as? String)?.trim().orEmpty()}"
+    "delete_task" -> "Delete task: ${(call.args["title"] as? String)?.trim().orEmpty()}"
+    "add_maintenance" -> {
+        val title = (call.args["title"] as? String)?.trim().orEmpty()
+        val days = ((call.args["cadence_days"] as? Number)?.toInt() ?: 7).coerceAtLeast(1)
+        "Add maintenance: $title (every ${days}d)"
+    }
+    "complete_maintenance" -> "Mark maintenance done: ${(call.args["title"] as? String)?.trim().orEmpty()}"
+    "delete_maintenance" -> "Delete maintenance rule: ${(call.args["title"] as? String)?.trim().orEmpty()}"
+    "delete_activity" -> {
+        val title = (call.args["title"] as? String)?.trim().orEmpty()
+        if (title.isBlank()) "Delete active/most recent activity" else "Delete activity: $title"
+    }
+    else -> "Run ${call.name}"
+}
+
 internal data class AiChatMessage(
     val id: String = UUID.randomUUID().toString(),
     val isUser: Boolean,
@@ -57,20 +134,24 @@ internal class AiAssistantRepository(
         history: List<AiChatMessage>,
         userText: String,
         zone: ZoneId = ZoneId.systemDefault(),
-    ): AiChatMessage {
+    ): AiTurnResult {
         val budget = configStore.readBudget(YearMonth.now())
         if (budget.isHardCapReached) {
-            return AiChatMessage(
-                isUser = false,
-                text = "Monthly AI budget cap ($${String.format("%.2f", budget.hardCapUsd)}) reached for ${budget.monthKey}. " +
-                    "You can still use 1-tap timers, habits, sleep, and maintenance offline, or reset the counter in Settings.",
+            return AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Monthly AI budget cap ($${String.format("%.2f", budget.hardCapUsd)}) reached for ${budget.monthKey}. " +
+                        "You can still use 1-tap timers, habits, sleep, and maintenance offline, or reset the counter in Settings.",
+                ),
             )
         }
         val apiKey = configStore.getApiKey()
         if (apiKey.isBlank()) {
-            return AiChatMessage(
-                isUser = false,
-                text = "Add your Google AI Studio Gemini API key in Settings to start chatting.",
+            return AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Add your Google AI Studio Gemini API key in Settings to start chatting.",
+                ),
             )
         }
 
@@ -92,58 +173,132 @@ internal class AiAssistantRepository(
             ),
         )
 
-        val executedActions = mutableListOf<AiActionRecord>()
-        val model = configStore.getModel()
+        return runModelStep(
+            apiKey = apiKey,
+            model = configStore.getModel(),
+            systemPrompt = systemPrompt,
+            contents = contents,
+            today = today,
+            zone = zone,
+            executedSoFar = emptyList(),
+            round = 0,
+        )
+    }
 
-        // Allow up to 2 tool-call rounds so the model can execute tools and give a concise final reply.
-        for (round in 0 until 3) {
-            val reqJson = GeminiClient.buildRequestJson(systemPrompt, contents, toolDeclarations())
-            when (val res = GeminiClient.generateContent(apiKey, model, reqJson)) {
-                is GeminiCallResult.Error -> {
-                    return AiChatMessage(
-                        isUser = false,
-                        text = res.message,
-                        actions = executedActions,
+    suspend fun confirmPendingActions(pending: AiPendingConfirmation): AiTurnResult {
+        val executed = pending.executedSoFar.toMutableList()
+        val responseParts = mutableListOf<Map<String, Any?>>()
+        for (act in pending.actions) {
+            val (ok, summary) = executeTool(act.call, pending.today, pending.zone)
+            executed.add(AiActionRecord(label = summary, succeeded = ok))
+            responseParts.add(
+                mapOf(
+                    "functionResponse" to mapOf(
+                        "name" to act.call.name,
+                        "response" to mapOf("ok" to ok, "summary" to summary),
+                    ),
+                ),
+            )
+        }
+
+        if (pending.round >= 2) {
+            return AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Updated.",
+                    actions = executed,
+                ),
+            )
+        }
+
+        val apiKey = configStore.getApiKey()
+        if (apiKey.isBlank()) {
+            return AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = "Applied changes.",
+                    actions = executed,
+                ),
+            )
+        }
+
+        val nextContents = pending.contentsSoFar.toMutableList()
+        nextContents.add(mapOf("role" to "user", "parts" to responseParts))
+        return runModelStep(
+            apiKey = apiKey,
+            model = configStore.getModel(),
+            systemPrompt = pending.systemPrompt,
+            contents = nextContents,
+            today = pending.today,
+            zone = pending.zone,
+            executedSoFar = executed,
+            round = pending.round + 1,
+        )
+    }
+
+    private suspend fun runModelStep(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        contents: List<Map<String, Any?>>,
+        today: LocalDate,
+        zone: ZoneId,
+        executedSoFar: List<AiActionRecord>,
+        round: Int,
+    ): AiTurnResult {
+        val reqJson = GeminiClient.buildRequestJson(systemPrompt, contents, toolDeclarations())
+        return when (val res = GeminiClient.generateContent(apiKey, model, reqJson)) {
+            is GeminiCallResult.Error -> AiTurnResult.Completed(
+                AiChatMessage(
+                    isUser = false,
+                    text = res.message,
+                    actions = executedSoFar,
+                ),
+            )
+            is GeminiCallResult.Success -> {
+                val r = res.response
+                configStore.recordUsage(r.promptTokens, r.candidateTokens, YearMonth.now())
+                if (r.toolCalls.isEmpty()) {
+                    val reply = r.text ?: if (executedSoFar.isNotEmpty()) "Done." else "I didn't get a response."
+                    return AiTurnResult.Completed(
+                        AiChatMessage(isUser = false, text = reply, actions = executedSoFar),
                     )
                 }
-                is GeminiCallResult.Success -> {
-                    val r = res.response
-                    configStore.recordUsage(r.promptTokens, r.candidateTokens, YearMonth.now())
-                    if (r.toolCalls.isEmpty()) {
-                        val reply = r.text ?: if (executedActions.isNotEmpty()) "Done." else "I didn't get a response."
-                        return AiChatMessage(isUser = false, text = reply, actions = executedActions)
-                    }
-                    // Record model's tool call turn
-                    val modelParts = mutableListOf<Map<String, Any?>>()
-                    r.text?.let { modelParts.add(mapOf("text" to it)) }
-                    r.toolCalls.forEach { call ->
-                        modelParts.add(mapOf("functionCall" to mapOf("name" to call.name, "args" to call.args)))
-                    }
-                    contents.add(mapOf("role" to "model", "parts" to modelParts))
 
-                    // Execute each tool call and append functionResponse turn
-                    val responseParts = mutableListOf<Map<String, Any?>>()
-                    for (call in r.toolCalls) {
-                        val (ok, summary) = executeTool(call, today, zone)
-                        executedActions.add(AiActionRecord(label = summary, succeeded = ok))
-                        responseParts.add(
-                            mapOf(
-                                "functionResponse" to mapOf(
-                                    "name" to call.name,
-                                    "response" to mapOf("ok" to ok, "summary" to summary),
-                                ),
-                            ),
-                        )
-                    }
-                    contents.add(mapOf("role" to "user", "parts" to responseParts))
+                // Append the model's functionCall turn so follow-up works once confirmed.
+                val modelParts = mutableListOf<Map<String, Any?>>()
+                r.text?.let { modelParts.add(mapOf("text" to it)) }
+                r.toolCalls.forEach { call ->
+                    modelParts.add(mapOf("functionCall" to mapOf("name" to call.name, "args" to call.args)))
                 }
+                val updatedContents = contents + mapOf("role" to "model", "parts" to modelParts)
+
+                val pendingActions = r.toolCalls.map { call ->
+                    AiPendingAction(
+                        call = call,
+                        label = describeToolCall(call, today),
+                        isDestructive = isDestructiveTool(call.name),
+                    )
+                }
+                val previewMsg = r.text?.takeIf { it.isNotBlank() }?.let {
+                    AiChatMessage(isUser = false, text = it, actions = executedSoFar)
+                } ?: executedSoFar.takeIf { it.isNotEmpty() }?.let {
+                    AiChatMessage(isUser = false, text = "Applied previous steps. Confirm the next action:", actions = it)
+                }
+                AiTurnResult.NeedsConfirmation(
+                    message = previewMsg,
+                    pending = AiPendingConfirmation(
+                        actions = pendingActions,
+                        contentsSoFar = updatedContents,
+                        systemPrompt = systemPrompt,
+                        today = today,
+                        zone = zone,
+                        executedSoFar = emptyList(),
+                        round = round,
+                    ),
+                )
             }
         }
-        return AiChatMessage(
-            isUser = false,
-            text = if (executedActions.isNotEmpty()) "Updated." else "Done.",
-            actions = executedActions,
-        )
     }
 
     private suspend fun buildSystemPrompt(today: LocalDate, zone: ZoneId): String {
@@ -162,7 +317,7 @@ internal class AiAssistantRepository(
         val sb = StringBuilder()
         sb.appendLine("You are Human Agency, a calm, concise personal AI assistant.")
         sb.appendLine("Today is $today (${zone.id}). Keep replies short, natural, and practical.")
-        sb.appendLine("Use the provided tools whenever the user asks to start/stop a timer, toggle/add a habit, log sleep, set today's focus, or manage tasks/maintenance.")
+        sb.appendLine("Use the provided tools whenever the user asks to start/stop a timer, toggle/add/delete a habit, log/delete sleep, set/clear today's focus, manage/delete tasks or maintenance, or delete an activity. The app asks the user to Confirm or Cancel before any tool executes.")
         sb.appendLine()
         sb.appendLine("CURRENT STATE:")
         sb.appendLine("- Focus: ${todayMission?.intention ?: "None set"}")
@@ -303,6 +458,67 @@ internal class AiAssistantRepository(
                     val label = rulesById[match.ruleId]?.label ?: "Maintenance item"
                     true to "Marked done: $label"
                 }
+                "clear_focus" -> {
+                    val mission = strategic.missions.first().firstOrNull { it.localDate == today }
+                        ?: return false to "No focus set for today"
+                    val deleted = strategic.deleteMission(mission.id)
+                    if (deleted) true to "Cleared today's focus" else false to "Failed to clear today's focus"
+                }
+                "delete_habit" -> {
+                    val query = (call.args["title"] as? String)?.trim().orEmpty()
+                    if (query.isBlank()) return false to "Habit title was empty"
+                    val all = habits.habits.first()
+                    val match = all.firstOrNull { it.title.equals(query, ignoreCase = true) }
+                        ?: all.firstOrNull { it.title.contains(query, ignoreCase = true) }
+                        ?: return false to "Habit not found: $query"
+                    val deleted = habits.deleteHabit(match.id)
+                    if (deleted) true to "Deleted habit: ${match.title}" else false to "Failed to delete habit: ${match.title}"
+                }
+                "delete_sleep" -> {
+                    val dateStr = (call.args["wake_date"] as? String)?.trim()
+                    val wakeDate = dateStr?.takeIf { it.isNotEmpty() }
+                        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: return false to "Invalid date: $it" }
+                        ?: today
+                    val matches = sleep.logs.first().filter { it.localDate == wakeDate }
+                    if (matches.isEmpty()) return false to "No sleep log found for $wakeDate"
+                    var count = 0
+                    for (entry in matches) {
+                        if (sleep.deleteLog(entry.id)) count++
+                    }
+                    true to "Deleted $count sleep log(s) for $wakeDate"
+                }
+                "delete_task" -> {
+                    val query = (call.args["title"] as? String)?.trim().orEmpty()
+                    if (query.isBlank()) return false to "Task title was empty"
+                    val all = tasks.observeTasks().first()
+                    val match = all.firstOrNull { it.details.title.equals(query, ignoreCase = true) }
+                        ?: all.firstOrNull { it.details.title.contains(query, ignoreCase = true) }
+                        ?: return false to "Task not found: $query"
+                    tasks.delete(match.id)
+                    true to "Deleted task: ${match.details.title}"
+                }
+                "delete_maintenance" -> {
+                    val query = (call.args["title"] as? String)?.trim().orEmpty()
+                    if (query.isBlank()) return false to "Maintenance title was empty"
+                    val allRules = operational.rules.first()
+                    val match = allRules.firstOrNull { it.label.equals(query, ignoreCase = true) }
+                        ?: allRules.firstOrNull { it.label.contains(query, ignoreCase = true) }
+                        ?: return false to "Maintenance rule not found: $query"
+                    val deleted = operational.deleteRecurrenceRule(match.id, deleteOccurrences = true)
+                    if (deleted) true to "Deleted maintenance: ${match.label}" else false to "Failed to delete maintenance: ${match.label}"
+                }
+                "delete_activity" -> {
+                    val query = (call.args["title"] as? String)?.trim().orEmpty()
+                    val all = activities.observe().first()
+                    val match = if (query.isBlank()) {
+                        all.firstOrNull { it.active } ?: all.firstOrNull()
+                    } else {
+                        all.firstOrNull { it.details.title.equals(query, ignoreCase = true) }
+                            ?: all.firstOrNull { it.details.title.contains(query, ignoreCase = true) }
+                    } ?: return false to (if (query.isBlank()) "No activity found to delete" else "Activity not found: $query")
+                    activities.delete(match.id)
+                    true to "Deleted activity: ${match.details.title}"
+                }
                 else -> false to "Unknown tool: ${call.name}"
             }
         } catch (failure: Exception) {
@@ -380,6 +596,42 @@ internal class AiAssistantRepository(
             "Mark a due recurring maintenance item done by title.",
             mapOf("title" to strProp("Maintenance item title")),
             listOf("title"),
+        ),
+        fnDecl(
+            "clear_focus",
+            "Clear/delete today's main focus/mission.",
+            emptyMap(),
+            emptyList(),
+        ),
+        fnDecl(
+            "delete_habit",
+            "Permanently delete a habit and all of its check-ins by title.",
+            mapOf("title" to strProp("Habit title")),
+            listOf("title"),
+        ),
+        fnDecl(
+            "delete_sleep",
+            "Permanently delete sleep log entry(s) for a wake date.",
+            mapOf("wake_date" to strProp("Wake date YYYY-MM-DD (defaults to today)")),
+            emptyList(),
+        ),
+        fnDecl(
+            "delete_task",
+            "Permanently delete a task by title.",
+            mapOf("title" to strProp("Task title")),
+            listOf("title"),
+        ),
+        fnDecl(
+            "delete_maintenance",
+            "Permanently delete a recurring maintenance rule and its occurrences by title.",
+            mapOf("title" to strProp("Maintenance item title")),
+            listOf("title"),
+        ),
+        fnDecl(
+            "delete_activity",
+            "Permanently delete an activity/timer record by title (or the active/most recent one if omitted).",
+            mapOf("title" to strProp("Optional activity title")),
+            emptyList(),
         ),
     )
 

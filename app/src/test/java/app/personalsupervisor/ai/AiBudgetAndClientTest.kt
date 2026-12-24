@@ -1,5 +1,6 @@
 package app.personalsupervisor.ai
 
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,5 +82,31 @@ class AiBudgetAndClientTest {
         assertEquals("https://demo.supabase.co", cfg.supabaseUrl)
         assertEquals("sb_pub_123", cfg.supabaseAnonKey)
         assertEquals(true, cfg.autoSync)
+    }
+
+    @Test
+    fun destructiveToolClassificationAndDescriptionsWork() {
+        val today = LocalDate.of(2026, 12, 24)
+        assertFalse(isDestructiveTool("add_task"))
+        assertFalse(isDestructiveTool("start_timer"))
+        assertTrue(isDestructiveTool("clear_focus"))
+        assertTrue(isDestructiveTool("delete_task"))
+        assertTrue(isDestructiveTool("delete_habit"))
+        assertTrue(isDestructiveTool("delete_sleep"))
+        assertTrue(isDestructiveTool("delete_maintenance"))
+        assertTrue(isDestructiveTool("delete_activity"))
+
+        assertEquals(
+            "Delete task: Old draft",
+            describeToolCall(GeminiToolCall("delete_task", mapOf("title" to "Old draft")), today),
+        )
+        assertEquals(
+            "Delete sleep log(s) for 2026-12-24",
+            describeToolCall(GeminiToolCall("delete_sleep", emptyMap()), today),
+        )
+        assertEquals(
+            "Clear today's focus",
+            describeToolCall(GeminiToolCall("clear_focus", emptyMap()), today),
+        )
     }
 }

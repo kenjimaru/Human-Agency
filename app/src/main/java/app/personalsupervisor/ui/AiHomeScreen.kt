@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,8 +70,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.personalsupervisor.ai.AiAssistantRepository
 import app.personalsupervisor.ai.AVAILABLE_GEMINI_MODELS
+import app.personalsupervisor.ai.AiActionRecord
 import app.personalsupervisor.ai.AiBudgetSnapshot
 import app.personalsupervisor.ai.AiChatMessage
+import app.personalsupervisor.ai.AiPendingConfirmation
+import app.personalsupervisor.ai.AiTurnResult
 import app.personalsupervisor.ai.ConfigImportResult
 import app.personalsupervisor.ai.ConfigTransfer
 import app.personalsupervisor.sync.SupabaseConfig
@@ -92,6 +96,9 @@ internal class AiHomeViewModel(
     private val _messages = MutableStateFlow<List<AiChatMessage>>(emptyList())
     val messages: StateFlow<List<AiChatMessage>> = _messages
 
+    private val _pendingConfirmation = MutableStateFlow<AiPendingConfirmation?>(null)
+    val pendingConfirmation: StateFlow<AiPendingConfirmation?> = _pendingConfirmation
+
     private val _sending = MutableStateFlow(false)
     val sending: StateFlow<Boolean> = _sending
 
@@ -107,14 +114,23 @@ internal class AiHomeViewModel(
     fun send(text: String, zone: ZoneId) {
         val clean = text.trim()
         if (clean.isEmpty() || _sending.value) return
+        // Sending a new prompt dismisses any unconfirmed pending batch without applying writes.
+        val stalePending = _pendingConfirmation.value
+        if (stalePending != null) {
+            _pendingConfirmation.value = null
+            _messages.value = _messages.value + AiChatMessage(
+                isUser = false,
+                text = "Cancelled pending changes.",
+                actions = stalePending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+            )
+        }
         val prior = _messages.value
         val userMsg = AiChatMessage(isUser = true, text = clean)
         _messages.value = prior + userMsg
         _sending.value = true
         viewModelScope.launch {
             try {
-                val reply = ai.sendMessage(prior, clean, zone)
-                _messages.value = _messages.value + reply
+                handleTurnResult(ai.sendMessage(prior, clean, zone))
                 _budget.value = ai.readBudget()
             } finally {
                 _sending.value = false
@@ -122,7 +138,45 @@ internal class AiHomeViewModel(
         }
     }
 
+    fun confirmPending() {
+        val pending = _pendingConfirmation.value ?: return
+        if (_sending.value) return
+        _pendingConfirmation.value = null
+        _sending.value = true
+        viewModelScope.launch {
+            try {
+                handleTurnResult(ai.confirmPendingActions(pending))
+                _budget.value = ai.readBudget()
+            } finally {
+                _sending.value = false
+            }
+        }
+    }
+
+    fun cancelPending() {
+        val pending = _pendingConfirmation.value ?: return
+        _pendingConfirmation.value = null
+        _messages.value = _messages.value + AiChatMessage(
+            isUser = false,
+            text = "Cancelled. No local changes were made.",
+            actions = pending.actions.map { AiActionRecord(label = "Cancelled: ${it.label}", succeeded = false) },
+        )
+    }
+
+    private fun handleTurnResult(result: AiTurnResult) {
+        when (result) {
+            is AiTurnResult.Completed -> {
+                _messages.value = _messages.value + result.message
+            }
+            is AiTurnResult.NeedsConfirmation -> {
+                result.message?.let { _messages.value = _messages.value + it }
+                _pendingConfirmation.value = result.pending
+            }
+        }
+    }
+
     fun clearChat() {
+        _pendingConfirmation.value = null
         _messages.value = emptyList()
     }
 
@@ -191,6 +245,7 @@ internal fun AiHomeScreen(
     onOpenSettings: () -> Unit,
 ) {
     val messages by aiVm.messages.collectAsStateWithLifecycle()
+    val pendingConfirmation by aiVm.pendingConfirmation.collectAsStateWithLifecycle()
     val sending by aiVm.sending.collectAsStateWithLifecycle()
     val budget by aiVm.budget.collectAsStateWithLifecycle()
     val habits by habitsVm.habits.collectAsStateWithLifecycle()
@@ -416,6 +471,62 @@ internal fun AiHomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
+                    }
+                }
+            }
+        }
+
+        // Pending Confirm / Cancel Card for AI Tool Calls
+        pendingConfirmation?.let { pending ->
+            val hasDestructive = pending.actions.any { it.isDestructive }
+            SurfaceCard(Modifier.fillMaxWidth()) {
+                Text(
+                    if (pending.actions.size == 1) "Confirm change?" else "Confirm ${pending.actions.size} changes?",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (hasDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                pending.actions.forEach { act ->
+                    Surface(
+                        color = if (act.isDestructive) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        contentColor = if (act.isDestructive) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            (if (act.isDestructive) "⚠ " else "• ") + act.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    OutlinedButton(enabled = !sending, onClick = { aiVm.cancelPending() }) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        enabled = !sending,
+                        onClick = { aiVm.confirmPending() },
+                        colors = if (hasDestructive) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                    ) {
+                        Text("Confirm")
                     }
                 }
             }
