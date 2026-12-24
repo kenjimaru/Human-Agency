@@ -83,4 +83,34 @@ class HabitTrackerTest {
     fun rejectsOutOfRangeWeeklyTarget() {
         validateHabitInput("Stretch", HabitCadenceType.WEEKLY_TARGET, 7)
     }
+
+    @Test
+    fun sixtySixDayCurveReachesStrongHabitAndSingleMissDoesNotReset() {
+        val today = LocalDate.of(2026, 12, 24)
+        val full66 = (65 downTo 0).mapIndexed { i, offset ->
+            HabitCheckIn(i.toLong() + 1L, 1L, today.minusDays(offset.toLong()), 100L)
+        }
+        val strong = computeHabitProgress(dailyHabit, full66, today)
+        assertTrue("Expected >= 90% at 66 days, got ${strong.strengthPercent}%", strong.strengthPercent >= 90)
+        assertEquals(HabitStage.STRONG, strong.stage)
+        assertEquals(null, strong.estimatedDaysToStrong)
+        assertEquals(66, strong.longestStreakDays)
+        assertEquals(100, strong.consistency30dPercent)
+        assertEquals(30, strong.lastThirtyDays.size)
+
+        // Missing a single day should only apply a gentle dip, never reset to zero.
+        val withSingleMiss = full66.filter { it.localDate != today.minusDays(1) }
+        val afterMiss = computeHabitProgress(dailyHabit, withSingleMiss, today)
+        assertTrue("Single miss should stay strong (>85%), got ${afterMiss.strengthPercent}%", afterMiss.strengthPercent >= 85)
+        assertEquals(HabitStage.STRONG, afterMiss.stage)
+    }
+
+    @Test
+    fun freshHabitReportsEstimatedDaysToStrong() {
+        val today = LocalDate.of(2026, 12, 24)
+        val p = computeHabitProgress(dailyHabit, emptyList(), today)
+        assertEquals(0, p.strengthPercent)
+        assertEquals(HabitStage.STARTING, p.stage)
+        assertTrue((p.estimatedDaysToStrong ?: 0) in 30..45)
+    }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,8 +27,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +55,8 @@ import app.personalsupervisor.data.HabitRepository
 import app.personalsupervisor.domain.Habit
 import app.personalsupervisor.domain.HabitCadenceType
 import app.personalsupervisor.domain.HabitDayDot
+import app.personalsupervisor.domain.HabitStage
+import app.personalsupervisor.domain.HABIT_FORMATION_REFERENCE_DAYS
 import app.personalsupervisor.domain.computeHabitProgress
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -237,7 +242,7 @@ internal fun HabitsScreen(
     ) {
         Heading("Habits")
         Text(
-            "Tap a habit to check it off for today. Counts stay factual with no penalties for missed days.",
+            "Tap a habit to check it off for today. Habit strength uses the ${HABIT_FORMATION_REFERENCE_DAYS}-day curve (Lally et al.) — missing a single day won't reset your progress.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -336,14 +341,61 @@ internal fun HabitsScreen(
                             Text(displayTitle, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "${habit.cadenceLabel} · ${progress.completedThisWeek} / ${habit.targetPerWeek} this week" +
-                                    " · ${progress.currentStreakDays}-day streak",
+                                    " · ${progress.currentStreakDays}-day streak (best ${progress.longestStreakDays})",
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        Surface(
+                            color = if (progress.stage == HabitStage.STRONG) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            contentColor = if (progress.stage == HabitStage.STRONG) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                "${progress.strengthPercent}%",
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
+
+                    // 66-Day Habit Strength Bar & Diagnostics
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { (progress.strengthPercent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        )
+                        Text(
+                            "${progress.stage.label} · ${progress.consistency30dPercent}% 30d consistency · ${progress.totalCheckIns} total",
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            progress.diagnosticNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    // 30-day mini heatmap strip
+                    if (progress.lastThirtyDays.isNotEmpty()) {
+                        ThirtyDayHeatmap(progress.lastThirtyDays)
+                    }
+
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -460,5 +512,31 @@ private fun SevenDayDots(dots: List<HabitDayDot>) {
             )
         }
         Spacer(Modifier.width(2.dp))
+    }
+}
+
+@Composable
+private fun ThirtyDayHeatmap(days: List<HabitDayDot>) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+    ) {
+        days.forEach { dot ->
+            val fill = if (dot.completed) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            }
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(fill)
+                    .semantics {
+                        contentDescription = if (dot.completed) "${dot.date}: done" else "${dot.date}: missed"
+                    },
+            )
+        }
     }
 }

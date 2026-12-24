@@ -83,9 +83,31 @@ internal fun describeToolCall(call: GeminiToolCall, today: LocalDate): String = 
     "start_timer" -> {
         val title = (call.args["title"] as? String)?.trim().orEmpty().ifBlank { "Focus session" }
         val category = (call.args["category"] as? String)?.trim().orEmpty()
-        if (category.isNotBlank()) "Start timer: $title ($category)" else "Start timer: $title"
+        val startHhmm = (call.args["start_hhmm"] as? String)?.trim().orEmpty()
+        val startDate = (call.args["start_date"] as? String)?.trim().orEmpty()
+        val base = if (category.isNotBlank()) "Start timer: $title ($category)" else "Start timer: $title"
+        when {
+            startHhmm.isNotBlank() && startDate.isNotBlank() -> "$base from $startHhmm ($startDate)"
+            startHhmm.isNotBlank() -> "$base from $startHhmm"
+            else -> base
+        }
     }
-    "stop_timer" -> "Stop active timer"
+    "log_activity" -> {
+        val title = (call.args["title"] as? String)?.trim().orEmpty().ifBlank { "Activity" }
+        val startHhmm = (call.args["start_hhmm"] as? String)?.trim().orEmpty()
+        val endHhmm = (call.args["end_hhmm"] as? String)?.trim().orEmpty()
+        val dateStr = (call.args["date"] as? String)?.trim().orEmpty().ifBlank { today.toString() }
+        "Log past activity: $title ($dateStr $startHhmm–$endHhmm)"
+    }
+    "stop_timer" -> {
+        val endHhmm = (call.args["end_hhmm"] as? String)?.trim().orEmpty()
+        val endDate = (call.args["end_date"] as? String)?.trim().orEmpty()
+        when {
+            endHhmm.isNotBlank() && endDate.isNotBlank() -> "Stop active timer at $endHhmm ($endDate)"
+            endHhmm.isNotBlank() -> "Stop active timer at $endHhmm"
+            else -> "Stop active timer"
+        }
+    }
     "set_focus" -> "Set today's focus: ${(call.args["intention"] as? String)?.trim().orEmpty()}"
     "clear_focus" -> "Clear today's focus"
     "toggle_habit" -> "Toggle habit today: ${(call.args["title"] as? String)?.trim().orEmpty()}"
@@ -436,7 +458,7 @@ internal class AiAssistantRepository(
         val sb = StringBuilder()
         sb.appendLine("You are Human Agency, a calm, concise personal AI assistant.")
         sb.appendLine("Today is $today (${zone.id}). Keep replies short, natural, and practical.")
-        sb.appendLine("Use the provided tools whenever the user asks to start/stop a timer (including turning an existing open task into the current timer via start_timer), toggle/add/delete a habit, log/delete sleep, set/clear today's focus, manage/delete tasks or maintenance, or delete an activity. The app asks the user to Confirm or Cancel before any tool executes.")
+        sb.appendLine("Use the provided tools whenever the user asks to start/stop a timer (including in the past via start_hhmm/end_hhmm or turning an existing open task into the current timer), log a finished past activity/task via log_activity, toggle/add/delete a habit, log/delete sleep, set/clear today's focus, manage/delete tasks or maintenance, or delete an activity. The app asks the user to Confirm or Cancel before any tool executes.")
         sb.appendLine()
         sb.appendLine("CURRENT STATE:")
         sb.appendLine("- Focus: ${todayMission?.intention ?: "None set"}")
@@ -444,7 +466,8 @@ internal class AiAssistantRepository(
         sb.appendLine(
             "- Habits today: " + if (activeHabits.isEmpty()) "None" else activeHabits.joinToString("; ") { h ->
                 val p = computeHabitProgress(h, checkIns, today)
-                "${h.title} [${if (p.completedToday) "DONE" else "todo"}, ${p.completedThisWeek}/${h.targetPerWeek} wk]"
+                "${h.title} [${if (p.completedToday) "DONE" else "todo"}, ${p.completedThisWeek}/${h.targetPerWeek} wk, " +
+                    "${p.strengthPercent}% ${p.stage.label}, ${p.consistency30dPercent}% 30d, streak ${p.currentStreakDays}d]"
             },
         )
         sb.appendLine(
@@ -479,12 +502,72 @@ internal class AiAssistantRepository(
                     val category = (call.args["category"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
                         ?: matchedTask?.details?.category?.takeIf { it.isNotBlank() }
                         ?: "Work"
+                    val startHhmm = (call.args["start_hhmm"] as? String)?.trim().orEmpty()
+                    val details = ActivityDetails(
+                        title = title,
+                        category = category,
+                        taskId = matchedTask?.id,
+                        plannedMinutes = matchedTask?.details?.estimatedMinutes,
+                        description = null,
+                        intention = Intention.Planned,
+                        evaluation = null,
+                        notes = null,
+                    )
                     val current = activities.observe().first().firstOrNull { it.active }
                     if (current != null) {
                         activities.stop(current.id, acceptOverlap = true)
                     }
-                    activities.start(
-                        ActivityDetails(
+                    if (startHhmm.isBlank()) {
+                        activities.start(details, requestedId = UUID.randomUUID().toString())
+                        if (matchedTask != null) true to "Started timer for task: $title"
+                        else true to "Started timer: $title"
+                    } else {
+                        val startTime = runCatching { LocalTime.parse(startHhmm) }.getOrNull()
+                            ?: return false to "Invalid start time: $startHhmm (use HH:mm)"
+                        val dateStr = (call.args["start_date"] as? String)?.trim().orEmpty()
+                        val startDate = if (dateStr.isNotBlank()) {
+                            runCatching { LocalDate.parse(dateStr) }.getOrNull()
+                                ?: return false to "Invalid start date: $dateStr (use YYYY-MM-DD)"
+                        } else {
+                            val candidate = today.atTime(startTime).atZone(zone).toInstant()
+                            if (candidate.isAfter(clock.instant())) today.minusDays(1) else today
+                        }
+                        val startMs = startDate.atTime(startTime).atZone(zone).toInstant().toEpochMilli()
+                        activities.startAt(details, startMs, requestedId = UUID.randomUUID().toString())
+                        if (matchedTask != null) true to "Started timer for task: $title (from $startHhmm $startDate)"
+                        else true to "Started timer: $title (from $startHhmm $startDate)"
+                    }
+                }
+                "log_activity" -> {
+                    val requestedTitle = (call.args["title"] as? String)?.trim().orEmpty()
+                    if (requestedTitle.isBlank()) return false to "Activity title was empty"
+                    val startHhmm = (call.args["start_hhmm"] as? String)?.trim().orEmpty()
+                    val endHhmm = (call.args["end_hhmm"] as? String)?.trim().orEmpty()
+                    val startTime = runCatching { LocalTime.parse(startHhmm) }.getOrNull()
+                        ?: return false to "Invalid start time: $startHhmm (use HH:mm)"
+                    val endTime = runCatching { LocalTime.parse(endHhmm) }.getOrNull()
+                        ?: return false to "Invalid end time: $endHhmm (use HH:mm)"
+                    val dateStr = (call.args["date"] as? String)?.trim().orEmpty()
+                    val startDate = if (dateStr.isNotBlank()) {
+                        runCatching { LocalDate.parse(dateStr) }.getOrNull()
+                            ?: return false to "Invalid date: $dateStr (use YYYY-MM-DD)"
+                    } else today
+                    val endDate = if (endTime.isBefore(startTime)) startDate.plusDays(1) else startDate
+                    val startMs = startDate.atTime(startTime).atZone(zone).toInstant().toEpochMilli()
+                    val endMs = endDate.atTime(endTime).atZone(zone).toInstant().toEpochMilli()
+                    if (endMs <= startMs) return false to "End time must be after start time"
+
+                    val allTasks = tasks.observeTasks().first()
+                    val matchedTask = allTasks.firstOrNull { it.details.title.equals(requestedTitle, ignoreCase = true) }
+                        ?: allTasks.firstOrNull { it.details.title.contains(requestedTitle, ignoreCase = true) }
+                    val title = matchedTask?.details?.title ?: requestedTitle
+                    val category = (call.args["category"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: matchedTask?.details?.category?.takeIf { it.isNotBlank() }
+                        ?: "Work"
+                    val durationMs = endMs - startMs
+                    activities.save(
+                        record = null,
+                        details = ActivityDetails(
                             title = title,
                             category = category,
                             taskId = matchedTask?.id,
@@ -494,19 +577,40 @@ internal class AiAssistantRepository(
                             evaluation = null,
                             notes = null,
                         ),
+                        start = startMs,
+                        end = endMs,
+                        duration = durationMs,
+                        acceptOverlap = true,
                         requestedId = UUID.randomUUID().toString(),
                     )
-                    if (matchedTask != null) {
-                        true to "Started timer for task: $title"
-                    } else {
-                        true to "Started timer: $title"
-                    }
+                    val mins = durationMs / 60_000L
+                    true to "Logged activity: $title ($startHhmm–$endHhmm, ${formatSleepDuration(mins)})"
                 }
                 "stop_timer" -> {
                     val current = activities.observe().first().firstOrNull { it.active }
                         ?: return false to "No active timer to stop"
-                    activities.stop(current.id, acceptOverlap = true)
-                    true to "Stopped timer: ${current.details.title}"
+                    val endHhmm = (call.args["end_hhmm"] as? String)?.trim().orEmpty()
+                    if (endHhmm.isBlank()) {
+                        activities.stop(current.id, acceptOverlap = true)
+                        true to "Stopped timer: ${current.details.title}"
+                    } else {
+                        val endTime = runCatching { LocalTime.parse(endHhmm) }.getOrNull()
+                            ?: return false to "Invalid stop time: $endHhmm (use HH:mm)"
+                        val dateStr = (call.args["end_date"] as? String)?.trim().orEmpty()
+                        val endDate = if (dateStr.isNotBlank()) {
+                            runCatching { LocalDate.parse(dateStr) }.getOrNull()
+                                ?: return false to "Invalid stop date: $dateStr (use YYYY-MM-DD)"
+                        } else {
+                            val candidate = today.atTime(endTime).atZone(zone).toInstant()
+                            if (candidate.isAfter(clock.instant())) today.minusDays(1) else today
+                        }
+                        val endMs = endDate.atTime(endTime).atZone(zone).toInstant().toEpochMilli()
+                        if (endMs < current.start) {
+                            return false to "Stop time ($endDate $endHhmm) is before timer started"
+                        }
+                        activities.stopAt(current.id, endMs, acceptOverlap = true)
+                        true to "Stopped timer: ${current.details.title} at $endHhmm ($endDate)"
+                    }
                 }
                 "set_focus" -> {
                     val intention = (call.args["intention"] as? String)?.trim().orEmpty()
@@ -660,11 +764,36 @@ internal class AiAssistantRepository(
     private fun toolDeclarations(): List<Map<String, Any?>> = listOf(
         fnDecl(
             "start_timer",
-            "Start a live activity timer (stops any currently running timer first). If title matches an open task, links the timer directly to that task.",
-            mapOf("title" to strProp("Activity or open task title"), "category" to strProp("Optional category")),
+            "Start a live activity timer (stops any currently running timer first). Links to matching open task. Optionally specify a past start_hhmm (24h HH:mm) and start_date (YYYY-MM-DD).",
+            mapOf(
+                "title" to strProp("Activity or open task title"),
+                "category" to strProp("Optional category"),
+                "start_hhmm" to strProp("Optional past start time HH:mm (24h), e.g. 09:15"),
+                "start_date" to strProp("Optional start date YYYY-MM-DD (defaults to today, or yesterday if start_hhmm is in the future)"),
+            ),
             listOf("title"),
         ),
-        fnDecl("stop_timer", "Stop and save the currently running activity timer.", emptyMap(), emptyList()),
+        fnDecl(
+            "log_activity",
+            "Log a completed past activity or task with start and end times (handles overnight ranges automatically).",
+            mapOf(
+                "title" to strProp("Activity or task title"),
+                "start_hhmm" to strProp("Start time HH:mm (24h)"),
+                "end_hhmm" to strProp("End time HH:mm (24h)"),
+                "date" to strProp("Start date YYYY-MM-DD (defaults to today)"),
+                "category" to strProp("Optional category"),
+            ),
+            listOf("title", "start_hhmm", "end_hhmm"),
+        ),
+        fnDecl(
+            "stop_timer",
+            "Stop and save the currently running activity timer. Optionally specify a past end_hhmm (24h HH:mm) and end_date (YYYY-MM-DD) if the user stopped/woke up earlier.",
+            mapOf(
+                "end_hhmm" to strProp("Optional past stop time HH:mm (24h), e.g. 07:30 or 23:15"),
+                "end_date" to strProp("Optional stop date YYYY-MM-DD (defaults to today, or yesterday if end_hhmm is in the future)"),
+            ),
+            emptyList(),
+        ),
         fnDecl(
             "set_focus",
             "Set today's single main focus/mission.",

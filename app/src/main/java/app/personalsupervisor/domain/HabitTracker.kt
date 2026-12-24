@@ -2,7 +2,12 @@ package app.personalsupervisor.domain
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import kotlin.math.ceil
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.roundToInt
 
 enum class HabitCadenceType(val storageValue: String) {
     DAILY("DAILY"),
@@ -12,6 +17,13 @@ enum class HabitCadenceType(val storageValue: String) {
         fun fromStorage(value: String): HabitCadenceType =
             entries.firstOrNull { it.storageValue == value } ?: DAILY
     }
+}
+
+enum class HabitStage(val label: String) {
+    STARTING("Starting"),
+    BUILDING("Building"),
+    CONSOLIDATING("Consolidating"),
+    STRONG("Strong habit"),
 }
 
 data class Habit(
@@ -44,13 +56,26 @@ data class HabitProgress(
     val lastSevenDays: List<HabitDayDot>,
     val completedThisWeek: Int,
     val currentStreakDays: Int,
+    val longestStreakDays: Int = 0,
+    val totalCheckIns: Int = 0,
+    val consistency30dPercent: Int = 0,
+    val strengthPercent: Int = 0,
+    val stage: HabitStage = HabitStage.STARTING,
+    val estimatedDaysToStrong: Int? = 66,
+    val lastThirtyDays: List<HabitDayDot> = emptyList(),
+    val diagnosticNote: String = "Start with today's check-in to build momentum.",
 )
 
+/** Average days to automaticity plateau from Lally et al. (2010). */
+const val HABIT_FORMATION_REFERENCE_DAYS = 66
+private const val STRONG_HABIT_THRESHOLD = 0.80
+private const val DAILY_GAIN_RATE = 1.0 - 0.9555517 // 1 - exp(-1/22), reaches ~95% at 66 consistent days
+
 /**
- * Computes factual, non-gamified progress for [habit] as of [today]:
- * - [lastSevenDays]: chronological 7-day dot grid ending on [today].
- * - [completedThisWeek]: count of completed days within the ISO week (Mon..Sun) containing [today].
- * - [currentStreakDays]: consecutive completed local days ending on [today] (or [yesterday] if today is not yet checked).
+ * Computes factual, non-gamified progress and 66-day habit strength diagnostics for [habit] as of [today].
+ * Uses an asymptotic curve inspired by Lally et al. (2010):
+ * - Consistent completions build toward plateau (~66 days).
+ * - A single missed day applies only a gentle dip (does not reset to zero).
  */
 fun computeHabitProgress(
     habit: Habit,
@@ -58,11 +83,15 @@ fun computeHabitProgress(
     today: LocalDate,
 ): HabitProgress {
     val completedDates = checkIns
-        .filter { it.habitId == habit.id }
+        .filter { it.habitId == habit.id && !it.localDate.isAfter(today) }
         .mapTo(mutableSetOf()) { it.localDate }
 
     val completedToday = today in completedDates
     val lastSeven = (6 downTo 0).map { offset ->
+        val day = today.minusDays(offset.toLong())
+        HabitDayDot(date = day, completed = day in completedDates)
+    }
+    val lastThirty = (29 downTo 0).map { offset ->
         val day = today.minusDays(offset.toLong())
         HabitDayDot(date = day, completed = day in completedDates)
     }
@@ -78,12 +107,107 @@ fun computeHabitProgress(
         cursor = cursor.minusDays(1)
     }
 
+    // Longest consecutive streak
+    val sortedDates = completedDates.sorted()
+    var longestStreak = 0
+    var run = 0
+    var prevDate: LocalDate? = null
+    for (d in sortedDates) {
+        run = if (prevDate != null && prevDate.plusDays(1) == d) run + 1 else 1
+        if (run > longestStreak) longestStreak = run
+        prevDate = d
+    }
+
+    // 30-day rolling consistency
+    val windowStart = today.minusDays(29)
+    val earliest = sortedDates.firstOrNull()
+    val observedDays = if (earliest == null) {
+        1
+    } else {
+        val start = if (earliest.isAfter(windowStart)) earliest else windowStart
+        (ChronoUnit.DAYS.between(start, today).toInt() + 1).coerceIn(1, 30)
+    }
+    val completedLast30 = lastThirty.count { it.completed }
+    val expectedLast30 = if (habit.cadenceType == HabitCadenceType.DAILY) {
+        observedDays.toDouble()
+    } else {
+        ((observedDays / 7.0) * habit.targetPerWeek).coerceAtLeast(1.0)
+    }
+    val consistency30d = ((completedLast30 / expectedLast30) * 100.0).roundToInt().coerceIn(0, 100)
+
+    // Asymptotic 66-day habit strength model
+    var strength = 0.0
+    var consecutiveMisses = 0
+    val isDaily = habit.cadenceType == HabitCadenceType.DAILY
+    val effectiveGainRate = if (isDaily) {
+        DAILY_GAIN_RATE
+    } else {
+        1.0 - exp(-7.0 / (22.0 * habit.targetPerWeek.coerceIn(1, 6)))
+    }
+    if (earliest != null) {
+        var day: LocalDate = earliest
+        while (!day.isAfter(today)) {
+            if (day in completedDates) {
+                strength += (1.0 - strength) * effectiveGainRate
+                consecutiveMisses = 0
+            } else {
+                // Don't penalize "today" yet if not over
+                if (day != today) {
+                    val weeklyOnTrack = !isDaily && (0..6).count { day.minusDays(it.toLong()) in completedDates } >= habit.targetPerWeek
+                    if (!weeklyOnTrack) {
+                        consecutiveMisses++
+                        val decay = if (consecutiveMisses == 1) 0.975 else 0.955
+                        strength *= decay
+                    }
+                }
+            }
+            day = day.plusDays(1)
+        }
+    }
+    val strengthPercent = (strength * 100.0).roundToInt().coerceIn(0, 100)
+    val stage = when {
+        strengthPercent >= 80 -> HabitStage.STRONG
+        strengthPercent >= 50 -> HabitStage.CONSOLIDATING
+        strengthPercent >= 20 -> HabitStage.BUILDING
+        else -> HabitStage.STARTING
+    }
+
+    val estimatedDaysToStrong = if (strength >= STRONG_HABIT_THRESHOLD) {
+        null
+    } else {
+        // Solve: 1 - (1 - s) * (1 - r)^n >= 0.80
+        val ratio = (1.0 - STRONG_HABIT_THRESHOLD) / (1.0 - strength).coerceAtLeast(0.0001)
+        val repsNeeded = ceil(ln(ratio) / ln(1.0 - effectiveGainRate)).toInt().coerceAtLeast(1)
+        if (isDaily) {
+            repsNeeded
+        } else {
+            ceil(repsNeeded * (7.0 / habit.targetPerWeek.coerceIn(1, 6))).toInt()
+        }
+    }
+
+    val diagnosticNote = when {
+        completedDates.isEmpty() -> "No check-ins yet — day 1 starts your ${HABIT_FORMATION_REFERENCE_DAYS}-day curve."
+        stage == HabitStage.STRONG -> "Strong habit (${consistency30d}% 30d consistency). Keep protecting the routine."
+        consecutiveMisses >= 2 -> "$consecutiveMisses missed days in a row softened momentum — one check-in stabilizes it."
+        consecutiveMisses == 1 -> "Single miss barely dents your curve. Resume today to keep building."
+        estimatedDaysToStrong != null -> "On track — ~$estimatedDaysToStrong consistent days to reach a strong habit (80%)."
+        else -> "Keep going — steady reps lock in automaticity."
+    }
+
     return HabitProgress(
         habit = habit,
         completedToday = completedToday,
         lastSevenDays = lastSeven,
         completedThisWeek = thisWeekCount,
         currentStreakDays = streak,
+        longestStreakDays = longestStreak,
+        totalCheckIns = completedDates.size,
+        consistency30dPercent = consistency30d,
+        strengthPercent = strengthPercent,
+        stage = stage,
+        estimatedDaysToStrong = estimatedDaysToStrong,
+        lastThirtyDays = lastThirty,
+        diagnosticNote = diagnosticNote,
     )
 }
 

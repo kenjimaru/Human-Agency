@@ -119,12 +119,41 @@ internal class RoomActivityRepository(
             Confidence.Uncertain, true, deviceId(), now.wall, now.wall, now.elapsed, now.boot).row())
     }
 
+    suspend fun startAt(details: ActivityDetails, startEpochMillis: Long, requestedId: String) = database.withTransaction {
+        if (dao.find(requestedId) != null) return@withTransaction
+        check(dao.active() == null) { "Stop or cancel the current activity before starting another." }
+        require(details.evaluation == null) { "Rate the activity after it ends." }
+        val now = clock.read()
+        val clampedStart = startEpochMillis.coerceAtMost(now.wall)
+        dao.insert(ActivityRecord(requestedId, details, clampedStart, null, null, Recording.Timer,
+            Confidence.Estimated, true, deviceId(), now.wall, now.wall, null, null).row())
+    }
+
     override suspend fun stop(id: String, acceptOverlap: Boolean) = database.withTransaction {
         val current = dao.find(id)?.record()?.takeIf { it.active } ?: return@withTransaction
         val now = clock.read()
         val (duration, confidence) = current.timing(now)
         val result = current.copy(end = current.start + duration, actual = duration, active = false,
             confidence = confidence, updated = now.wall)
+        checkOverlap(result, acceptOverlap)
+        dao.update(result.row())
+    }
+
+    suspend fun stopAt(id: String, endEpochMillis: Long, acceptOverlap: Boolean) = database.withTransaction {
+        val current = dao.find(id)?.record()?.takeIf { it.active } ?: return@withTransaction
+        val now = clock.read().wall
+        require(endEpochMillis >= current.start) {
+            "Stop time must be after the timer started."
+        }
+        val clampedEnd = endEpochMillis.coerceAtMost(now)
+        val duration = (clampedEnd - current.start).coerceAtLeast(0L)
+        val result = current.copy(
+            end = clampedEnd,
+            actual = duration,
+            active = false,
+            confidence = Confidence.Estimated,
+            updated = now,
+        )
         checkOverlap(result, acceptOverlap)
         dao.update(result.row())
     }

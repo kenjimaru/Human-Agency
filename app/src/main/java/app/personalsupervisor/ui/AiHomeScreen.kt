@@ -408,7 +408,7 @@ internal fun AiHomeScreen(
                     }
                 } else {
                     Text(
-                        "No timer running",
+                        "No specified task",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
