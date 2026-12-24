@@ -369,7 +369,7 @@ internal class AiAssistantRepository(
         val sb = StringBuilder()
         sb.appendLine("You are Human Agency, a calm, concise personal AI assistant.")
         sb.appendLine("Today is $today (${zone.id}). Keep replies short, natural, and practical.")
-        sb.appendLine("Use the provided tools whenever the user asks to start/stop a timer, toggle/add/delete a habit, log/delete sleep, set/clear today's focus, manage/delete tasks or maintenance, or delete an activity. The app asks the user to Confirm or Cancel before any tool executes.")
+        sb.appendLine("Use the provided tools whenever the user asks to start/stop a timer (including turning an existing open task into the current timer via start_timer), toggle/add/delete a habit, log/delete sleep, set/clear today's focus, manage/delete tasks or maintenance, or delete an activity. The app asks the user to Confirm or Cancel before any tool executes.")
         sb.appendLine()
         sb.appendLine("CURRENT STATE:")
         sb.appendLine("- Focus: ${todayMission?.intention ?: "None set"}")
@@ -402,8 +402,16 @@ internal class AiAssistantRepository(
         return try {
             when (call.name) {
                 "start_timer" -> {
-                    val title = (call.args["title"] as? String)?.trim().orEmpty().ifBlank { "Focus session" }
-                    val category = (call.args["category"] as? String)?.trim().orEmpty().ifBlank { "Work" }
+                    val requestedTitle = (call.args["title"] as? String)?.trim().orEmpty()
+                    val activeTasks = tasks.observeTasks().first().filter { it.isActive }
+                    val matchedTask = if (requestedTitle.isNotBlank()) {
+                        activeTasks.firstOrNull { it.details.title.equals(requestedTitle, ignoreCase = true) }
+                            ?: activeTasks.firstOrNull { it.details.title.contains(requestedTitle, ignoreCase = true) }
+                    } else null
+                    val title = matchedTask?.details?.title ?: requestedTitle.ifBlank { "Focus session" }
+                    val category = (call.args["category"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: matchedTask?.details?.category?.takeIf { it.isNotBlank() }
+                        ?: "Work"
                     val current = activities.observe().first().firstOrNull { it.active }
                     if (current != null) {
                         activities.stop(current.id, acceptOverlap = true)
@@ -412,8 +420,8 @@ internal class AiAssistantRepository(
                         ActivityDetails(
                             title = title,
                             category = category,
-                            taskId = null,
-                            plannedMinutes = null,
+                            taskId = matchedTask?.id,
+                            plannedMinutes = matchedTask?.details?.estimatedMinutes,
                             description = null,
                             intention = Intention.Planned,
                             evaluation = null,
@@ -421,7 +429,11 @@ internal class AiAssistantRepository(
                         ),
                         requestedId = UUID.randomUUID().toString(),
                     )
-                    true to "Started timer: $title"
+                    if (matchedTask != null) {
+                        true to "Started timer for task: $title"
+                    } else {
+                        true to "Started timer: $title"
+                    }
                 }
                 "stop_timer" -> {
                     val current = activities.observe().first().firstOrNull { it.active }
@@ -581,8 +593,8 @@ internal class AiAssistantRepository(
     private fun toolDeclarations(): List<Map<String, Any?>> = listOf(
         fnDecl(
             "start_timer",
-            "Start a live activity timer (stops any currently running timer first).",
-            mapOf("title" to strProp("Activity title"), "category" to strProp("Optional category")),
+            "Start a live activity timer (stops any currently running timer first). If title matches an open task, links the timer directly to that task.",
+            mapOf("title" to strProp("Activity or open task title"), "category" to strProp("Optional category")),
             listOf("title"),
         ),
         fnDecl("stop_timer", "Stop and save the currently running activity timer.", emptyMap(), emptyList()),
