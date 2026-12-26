@@ -443,7 +443,12 @@ internal class AiAssistantRepository(
     }
 
     private suspend fun buildSystemPrompt(today: LocalDate, zone: ZoneId): String {
-        val activeTasks = tasks.observeTasks().first().filter { it.isActive }.take(8)
+        val allTasks = tasks.observeTasks().first()
+        val activeTasks = allTasks.filter { it.isActive }.take(8)
+        val recentlyCompleted = allTasks
+            .filter { it.status == TaskStatus.Completed && it.completedAt != null }
+            .sortedByDescending { it.completedAt }
+            .take(5)
         val allActivities = activities.observe().first()
         val activeTimer = allActivities.firstOrNull { it.active }
         val activeHabits = habits.habits.first().filter { !it.archived }
@@ -473,6 +478,15 @@ internal class AiAssistantRepository(
         sb.appendLine(
             "- Open tasks: " + if (activeTasks.isEmpty()) "None" else activeTasks.joinToString("; ") { it.details.title },
         )
+        if (recentlyCompleted.isNotEmpty()) {
+            val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+            sb.appendLine(
+                "- Recently finished: " + recentlyCompleted.joinToString("; ") { t ->
+                    val ts = t.completedAt!!.atZone(zone).format(fmt)
+                    "${t.details.title} ($ts)"
+                },
+            )
+        }
         sb.appendLine(
             "- Due maintenance: " + if (dueMaintenance.isEmpty()) "None" else dueMaintenance.joinToString("; ") { occ ->
                 rulesById[occ.ruleId]?.label ?: "Chore"
@@ -672,7 +686,9 @@ internal class AiAssistantRepository(
                         ?: active.firstOrNull { it.details.title.contains(query, ignoreCase = true) }
                         ?: return false to "Task not found: $query"
                     tasks.setStatus(match.id, TaskStatus.Completed)
-                    true to "Completed task: ${match.details.title}"
+                    val hhmm = clock.instant().atZone(zone).toLocalTime()
+                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                    true to "Completed task: ${match.details.title} ($hhmm)"
                 }
                 "add_maintenance" -> {
                     val title = (call.args["title"] as? String)?.trim().orEmpty()

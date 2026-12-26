@@ -883,6 +883,15 @@ private fun TaskCard(
         details.deadline?.let {
             Text("Deadline: ${it.localText(zone)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (task.status == TaskStatus.Completed) {
+            task.completedAt?.let { finished ->
+                Text(
+                    "Finished: ${finished.localText(zone)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         if (worked > 0) {
             Text("Recorded time ${durationText(worked)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

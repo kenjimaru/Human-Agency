@@ -44,6 +44,11 @@ internal class SupabaseSyncRepository(
             is SupabaseAuthResult.Success -> auth.session
             is SupabaseAuthResult.Error -> return recordError(auth.message)
         }
+        // Best-effort merge of remote AI usage so pushing never wipes another device's token count.
+        when (val existing = transport.pull(config, session)) {
+            is SupabasePullResult.Found -> mergeUsageFromRemote(existing.record.snapshotJson)
+            else -> Unit
+        }
         val (json, summary) = try {
             snapshotRepository.exportSnapshot()
         } catch (failure: Exception) {
@@ -112,10 +117,30 @@ internal class SupabaseSyncRepository(
             }
             is SupabasePullResult.Found -> {
                 val remote = pulled.record
+                val month = YearMonth.now()
+                val remoteUsage = AiUsageEnvelopeCodec.extractFromSnapshotJson(remote.snapshotJson)
                 mergeUsageFromRemote(remote.snapshotJson)
+
+                // Protect against an empty/fresh local device accidentally overwriting a populated remote snapshot.
+                if (localSummary.totalRecords == 0 && remote.payloadSha256 != localSha) {
+                    return applyRemote(remote)
+                }
+
                 if (remote.payloadSha256.equals(localSha, ignoreCase = true)) {
                     configStore.saveLastRemoteSha256(remote.payloadSha256)
-                    return recordSuccess("Already in sync (${localSummary.totalRecords} records).")
+                    val localUsage = aiConfigStore?.readDeviceUsageMap(month).orEmpty()
+                    val remoteMap = remoteUsage?.takeIf { it.first == month.toString() }?.second.orEmpty()
+                    val usageNeedsPush = localUsage.isNotEmpty() && localUsage != remoteMap
+                    if (usageNeedsPush) {
+                        val uploadJson = enrichWithUsage(localJson)
+                        return when (val pushed = transport.push(config, session, uploadJson, localSha, localSummary)) {
+                            is SupabasePushResult.Success -> {
+                                recordSuccess("In sync (${localSummary.totalRecords} records · usage updated).")
+                            }
+                            is SupabasePushResult.Error -> recordError(pushed.message)
+                        }
+                    }
+                    return recordSuccess("Already in sync (${localSummary.totalRecords} records · ${remote.sourceDevice}).")
                 }
                 val lastRemoteSha = configStore.readLastRemoteSha256()
                 val remoteTime = runCatching { Instant.parse(remote.exportedAtUtc) }.getOrNull()

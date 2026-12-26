@@ -1,5 +1,9 @@
 package app.personalsupervisor.sync
 
+import app.personalsupervisor.ai.AiBudgetSnapshot
+import app.personalsupervisor.ai.AiConfigStore
+import app.personalsupervisor.ai.AiUsageEnvelopeCodec
+import app.personalsupervisor.ai.DeviceTokenUsage
 import app.personalsupervisor.data.SYNC_SNAPSHOT_SCHEMA_VERSION
 import app.personalsupervisor.data.SYNC_SNAPSHOT_TABLES
 import app.personalsupervisor.data.SyncSnapshotCodec
@@ -9,6 +13,7 @@ import app.personalsupervisor.data.SyncSnapshotSummary
 import app.personalsupervisor.data.SyncSnapshotValidationResult
 import java.time.Clock
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -134,5 +139,85 @@ class SupabaseSyncTest {
         assertTrue(res is SupabaseSyncOutcome.Success)
         assertEquals("From Tablet", localStore.dump()["tasks"]?.single()?.get("title"))
         assertEquals(0, transport.pushCount)
+    }
+
+    private class InMemoryAiConfigStore(
+        initial: Map<String, DeviceTokenUsage> = emptyMap(),
+    ) : AiConfigStore {
+        private var usage = initial.toMutableMap()
+        override fun getApiKey() = ""
+        override fun setApiKey(key: String) {}
+        override fun getModel() = "gemini-3.5-flash-lite"
+        override fun setModel(model: String) {}
+        override fun readBudget(currentMonth: YearMonth) = AiBudgetSnapshot(currentMonth.toString(), 0L, 0L, 0.0)
+        override fun recordUsage(inputTokens: Long, outputTokens: Long, currentMonth: YearMonth) = readBudget(currentMonth)
+        override fun resetBudget(currentMonth: YearMonth) = readBudget(currentMonth)
+        override fun readDeviceUsageMap(currentMonth: YearMonth) = usage.toMap()
+        override fun mergeRemoteUsageMap(monthKey: String, remote: Map<String, DeviceTokenUsage>, currentMonth: YearMonth) {
+            if (monthKey == currentMonth.toString()) {
+                usage = AiUsageEnvelopeCodec.mergeUsageMaps(usage, remote).toMutableMap()
+            }
+        }
+    }
+
+    @Test
+    fun syncNowPullsRemoteWhenLocalIsEmptyEvenIfLastSyncIsNewer() = runBlocking {
+        val cfgStore = InMemoryConfigStore(SupabaseConfig("https://x.supabase.co", "anon", "a@b.c", "pw"))
+        cfgStore.saveLastSyncAtUtc("2026-12-25T23:59:59Z")
+        val transport = FakeTransport()
+        val remoteStore = FakeStore(mapOf("tasks" to listOf(mapOf("id" to "r1", "title" to "Saved Task"))))
+        val remoteClock = Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC)
+        val (remoteJson, remoteSummary) = SyncSnapshotRepository(remoteStore, remoteClock) { "Acer" }.exportSnapshot()
+        val remoteValid = (SyncSnapshotCodec.parseAndValidate(remoteJson) as SyncSnapshotValidationResult.Valid).snapshot
+        transport.remote = RemoteSnapshotRecord(
+            schemaVersion = SYNC_SNAPSHOT_SCHEMA_VERSION,
+            payloadSha256 = remoteValid.payloadSha256,
+            sourceDevice = remoteSummary.sourceDevice,
+            exportedAtUtc = remoteSummary.exportedAtUtc,
+            snapshotJson = remoteJson,
+        )
+
+        val emptyLocal = FakeStore()
+        val localClock = Clock.fixed(Instant.parse("2026-12-26T01:00:00Z"), ZoneOffset.UTC)
+        val syncRepo = SupabaseSyncRepository(cfgStore, transport, SyncSnapshotRepository(emptyLocal, localClock) { "OPPO" })
+
+        val res = syncRepo.syncNow()
+        assertTrue(res is SupabaseSyncOutcome.Success)
+        assertEquals("Saved Task", emptyLocal.dump()["tasks"]?.single()?.get("title"))
+        assertEquals(0, transport.pushCount)
+    }
+
+    @Test
+    fun syncNowAndPushNowMergeRemoteUsageWithoutClobbering() = runBlocking {
+        val month = YearMonth.now().toString()
+        val cfgStore = InMemoryConfigStore(SupabaseConfig("https://x.supabase.co", "anon", "a@b.c", "pw"))
+        val transport = FakeTransport()
+        val sharedTasks = mapOf("tasks" to listOf(mapOf("id" to "t1", "title" to "Same")))
+        val localStore = FakeStore(sharedTasks)
+        val clock = Clock.fixed(Instant.parse("2026-12-26T01:00:00Z"), ZoneOffset.UTC)
+        val (baseJson, baseSummary) = SyncSnapshotRepository(localStore, clock) { "XZ3" }.exportSnapshot()
+        val baseSha = (SyncSnapshotCodec.parseAndValidate(baseJson) as SyncSnapshotValidationResult.Valid).snapshot.payloadSha256
+        val remoteJson = AiUsageEnvelopeCodec.injectIntoSnapshotJson(
+            baseJson,
+            month,
+            mapOf("Acer" to DeviceTokenUsage(2000L, 400L)),
+        )
+        transport.remote = RemoteSnapshotRecord(
+            schemaVersion = SYNC_SNAPSHOT_SCHEMA_VERSION,
+            payloadSha256 = baseSha,
+            sourceDevice = baseSummary.sourceDevice,
+            exportedAtUtc = baseSummary.exportedAtUtc,
+            snapshotJson = remoteJson,
+        )
+
+        val aiStore = InMemoryAiConfigStore(mapOf("XZ3" to DeviceTokenUsage(1000L, 100L)))
+        val syncRepo = SupabaseSyncRepository(cfgStore, transport, SyncSnapshotRepository(localStore, clock) { "XZ3" }, aiStore)
+
+        val res = syncRepo.syncNow()
+        assertTrue(res is SupabaseSyncOutcome.Success)
+        assertEquals(1, transport.pushCount)
+        val mergedAfter = aiStore.readDeviceUsageMap(YearMonth.now())
+        assertEquals(2000L, mergedAfter["Acer"]?.inputTokens)
+        assertEquals(1000L, mergedAfter["XZ3"]?.inputTokens)
     }
 }
