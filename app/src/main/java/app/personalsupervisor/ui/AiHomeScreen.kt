@@ -1073,7 +1073,7 @@ internal fun V2SettingsScreen(
                         aiVm.saveSupabaseConfig(SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, it))
                     },
                 )
-                Text("Auto-sync on app open")
+                Text("Auto-sync (on open, every 5 min, on close)")
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(

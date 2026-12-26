@@ -132,11 +132,6 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
             app.personalsupervisor.ai.SharedPrefsAiChatStore(supApp),
         )
     }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (aiViewModel.readSupabaseConfig().let { it.autoSync && it.isConfigured }) {
-            aiViewModel.runSync("sync")
-        }
-    }
     var privateMode by rememberSaveable { mutableStateOf(readDashboardPreferences(context).simplifyPrivacy) }
     val themeMode = rememberThemeMode()
     var dedicatedMode by rememberSaveable { mutableStateOf(false) }

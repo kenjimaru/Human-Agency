@@ -4,9 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import app.personalsupervisor.ui.ActivityViewModel
 import app.personalsupervisor.ui.DashboardViewModel
 import app.personalsupervisor.ui.SupervisorApp
@@ -18,11 +23,38 @@ import app.personalsupervisor.ui.StrategicMissionViewModel
 import app.personalsupervisor.ui.SupervisionViewModel
 
 class MainActivity : ComponentActivity() {
+    private var syncIntervalJob: Job? = null
+
+    override fun onStart() {
+        super.onStart()
+        (application as SupervisorApplication).triggerAutoSync(force = true)
+    }
+
     override fun onResume() {
         super.onResume()
         val app = application as SupervisorApplication
         app.reminderQueue.reconcile()
         app.supervisionQueue.evaluate()
+        syncIntervalJob?.cancel()
+        syncIntervalJob = lifecycleScope.launch {
+            while (isActive) {
+                delay(5 * 60_000L)
+                app.triggerAutoSync(force = false)
+            }
+        }
+    }
+
+    override fun onPause() {
+        syncIntervalJob?.cancel()
+        syncIntervalJob = null
+        super.onPause()
+    }
+
+    override fun onStop() {
+        val app = application as SupervisorApplication
+        app.triggerAutoSync(force = true)
+        app.enqueueBackgroundSync()
+        super.onStop()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -6,6 +6,11 @@ import androidx.core.content.edit
 import android.util.AtomicFile
 import java.io.File
 import android.provider.Settings
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import app.personalsupervisor.ai.AiAssistantRepository
 import app.personalsupervisor.ai.SharedPrefsAiConfigStore
 import app.personalsupervisor.sync.SharedPrefsSupabaseConfigStore
@@ -29,6 +34,8 @@ import app.personalsupervisor.data.TaskDatabase
 import app.personalsupervisor.domain.ActivityClock
 import app.personalsupervisor.domain.Reading
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.time.Clock
 import app.personalsupervisor.domain.ReminderChannel
 import app.personalsupervisor.domain.ReminderLimits
@@ -45,6 +52,9 @@ import kotlinx.coroutines.launch
 
 class SupervisorApplication : Application() {
     internal val reminderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncInFlight = AtomicBoolean(false)
+    private val lastAutoSyncMs = AtomicLong(0L)
     private val notificationPrefs by lazy { getSharedPreferences("notification-consent", MODE_PRIVATE) }
     internal val reminderOptions by lazy {
         MutableStateFlow(ReminderPreferences(
@@ -162,6 +172,44 @@ class SupervisorApplication : Application() {
             transport = SupabaseClient,
             snapshotRepository = syncSnapshot,
             aiConfigStore = SharedPrefsAiConfigStore(this),
+        )
+    }
+
+    /**
+     * Application-scoped auto-sync safe to call on open, on foreground interval, and on close.
+     * Deduplicates concurrent calls so rapid lifecycle transitions never collide.
+     */
+    internal fun triggerAutoSync(force: Boolean = false) {
+        val cfg = supabaseSync.readConfig()
+        if (!cfg.autoSync || !cfg.isConfigured) return
+        val nowMs = System.currentTimeMillis()
+        if (!force && nowMs - lastAutoSyncMs.get() < 15_000L) return
+        if (!syncInFlight.compareAndSet(false, true)) return
+        syncScope.launch {
+            try {
+                supabaseSync.syncNow()
+                lastAutoSyncMs.set(System.currentTimeMillis())
+            } finally {
+                syncInFlight.set(false)
+            }
+        }
+    }
+
+    /** Schedules a connected-network WorkManager sync so closing the app still completes uploads. */
+    internal fun enqueueBackgroundSync() {
+        val cfg = supabaseSync.readConfig()
+        if (!cfg.autoSync || !cfg.isConfigured) return
+        val request = OneTimeWorkRequestBuilder<SupabaseSyncWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build(),
+            )
+            .build()
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            "ha_supabase_sync",
+            ExistingWorkPolicy.REPLACE,
+            request,
         )
     }
 }
