@@ -10,6 +10,96 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 internal object AppIcons {
+    val Mic: ImageVector by lazy {
+        strokeIcon("Mic") {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 3f)
+                curveTo(10.34f, 3f, 9f, 4.34f, 9f, 6f)
+                verticalLineTo(11f)
+                curveTo(9f, 12.66f, 10.34f, 14f, 12f, 14f)
+                curveTo(13.66f, 14f, 15f, 12.66f, 15f, 11f)
+                verticalLineTo(6f)
+                curveTo(15f, 4.34f, 13.66f, 3f, 12f, 3f)
+                close()
+                moveTo(6f, 11f)
+                curveTo(6f, 14.31f, 8.69f, 17f, 12f, 17f)
+                curveTo(15.31f, 17f, 18f, 14.31f, 18f, 11f)
+                moveTo(12f, 17f)
+                verticalLineTo(21f)
+                moveTo(9f, 21f)
+                horizontalLineTo(15f)
+            }
+        }
+    }
+
+    val Send: ImageVector by lazy {
+        strokeIcon("Send") {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(4f, 12f)
+                lineTo(20f, 4f)
+                lineTo(15f, 20f)
+                lineTo(11f, 13f)
+                close()
+                moveTo(11f, 13f)
+                lineTo(20f, 4f)
+            }
+        }
+    }
+
+    val Sync: ImageVector by lazy {
+        strokeIcon("Sync") {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(20f, 11f)
+                arcTo(8f, 8f, 0f, false, false, 5.5f, 6.5f)
+                moveTo(4f, 13f)
+                arcTo(8f, 8f, 0f, false, false, 18.5f, 17.5f)
+                moveTo(5f, 3f)
+                verticalLineTo(7f)
+                horizontalLineTo(9f)
+                moveTo(19f, 21f)
+                verticalLineTo(17f)
+                horizontalLineTo(15f)
+            }
+        }
+    }
+
+    val Timeline: ImageVector by lazy {
+        strokeIcon("Timeline") {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 3f)
+                arcTo(9f, 9f, 0f, true, false, 12f, 21f)
+                arcTo(9f, 9f, 0f, true, false, 12f, 3f)
+                moveTo(12f, 7f)
+                verticalLineTo(12f)
+                lineTo(15.5f, 14f)
+            }
+        }
+    }
+
     val CommandCenter: ImageVector by lazy {
         strokeIcon("CommandCenter") {
             path(

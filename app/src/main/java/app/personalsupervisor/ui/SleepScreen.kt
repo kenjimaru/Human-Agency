@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -133,6 +134,8 @@ internal fun SleepScreen(
     var formError by rememberSaveable { mutableStateOf<String?>(null) }
     var analysisDays by rememberSaveable { mutableStateOf(7) }
     var confirmDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showLogForm by rememberSaveable { mutableStateOf(false) }
+    val formExpanded = showLogForm || editingId != null || logs.isEmpty()
 
     val analysis = remember(logs, today, zone, analysisDays) {
         computeSleepAnalysis(logs, today, zone, analysisDays)
@@ -145,7 +148,18 @@ internal fun SleepScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ScreenTopBar(onBack = close)
-        Heading("Sleep logs & analysis")
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Heading("Sleep")
+            if (logs.isNotEmpty() && editingId == null) {
+                Button(onClick = { showLogForm = !showLogForm }) {
+                    Text(if (showLogForm) "Close" else "+ Log sleep")
+                }
+            }
+        }
         Text(
             "Local sleep tracking and deterministic averages over recorded nights. Times use 24h HH:mm input.",
             style = MaterialTheme.typography.bodySmall,
@@ -156,7 +170,8 @@ internal fun SleepScreen(
             WarningNotice(msg)
         }
 
-        // Quick Log Form
+        // Collapsible Quick Log Form (stays out of the way when logs exist so analysis sits at top)
+        if (formExpanded) {
         SurfaceCard(Modifier.fillMaxWidth()) {
             SectionHeading(if (editingId != null) "Edit sleep log" else "Log sleep")
             OutlinedTextField(
@@ -171,7 +186,7 @@ internal fun SleepScreen(
                 OutlinedTextField(
                     value = bedtimeText,
                     onValueChange = { bedtimeText = it; formError = null },
-                    label = { Text("Bedtime (HH:mm)") },
+                    label = { Text("Bedtime") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     modifier = Modifier.weight(1f),
@@ -179,7 +194,7 @@ internal fun SleepScreen(
                 OutlinedTextField(
                     value = sleepText,
                     onValueChange = { sleepText = it; formError = null },
-                    label = { Text("Fell asleep") },
+                    label = { Text("Asleep") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     modifier = Modifier.weight(1f),
@@ -187,7 +202,7 @@ internal fun SleepScreen(
                 OutlinedTextField(
                     value = wakeText,
                     onValueChange = { wakeText = it; formError = null },
-                    label = { Text("Wake-up") },
+                    label = { Text("Wake") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = if (simplifyPrivacy) ImeAction.Done else ImeAction.Next),
                     modifier = Modifier.weight(1f),
@@ -235,6 +250,7 @@ internal fun SleepScreen(
                                 editingId = null
                                 noteText = ""
                                 formError = null
+                                showLogForm = false
                             },
                         )
                     },
@@ -248,10 +264,12 @@ internal fun SleepScreen(
                             editingId = null
                             noteText = ""
                             formError = null
+                            showLogForm = false
                         },
                     ) { Text("Cancel edit") }
                 }
             }
+        }
         }
 
         // Simple Analysis Card

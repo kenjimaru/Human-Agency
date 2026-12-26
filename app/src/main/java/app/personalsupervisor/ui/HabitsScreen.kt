@@ -242,15 +242,28 @@ internal fun HabitsScreen(
     }
     var targetVersion by remember { mutableIntStateOf(0) }
     var targetDays by rememberSaveable { mutableIntStateOf(HABIT_FORMATION_REFERENCE_DAYS) }
+    var showAddForm by rememberSaveable { mutableStateOf(false) }
     val cadence = HabitCadenceType.fromStorage(cadenceName)
     val activeHabits = remember(habits) { habits.filter { !it.archived } }
     val archivedHabits = remember(habits) { habits.filter { it.archived } }
+    val formExpanded = showAddForm || editingId != null || activeHabits.isEmpty()
 
     Column(
         modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Heading("Habits")
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Heading("Habits")
+            if (!simplifyPrivacy && activeHabits.isNotEmpty() && editingId == null) {
+                Button(onClick = { showAddForm = !showAddForm }) {
+                    Text(if (showAddForm) "Close" else "+ Add habit")
+                }
+            }
+        }
         Text(
             "Tap a habit to check it off for today. Default is ${HABIT_FORMATION_REFERENCE_DAYS} days (Lally et al., 2009), adjustable per habit — missing a single day won't reset your progress.",
             style = MaterialTheme.typography.bodySmall,
@@ -259,7 +272,8 @@ internal fun HabitsScreen(
 
         error?.let { msg -> WarningNotice(privateLabel(simplifyPrivacy, msg, "Habit update unavailable.")) }
 
-        // Quick Add / Edit Form
+        // Collapsible Quick Add / Edit Form (stays out of the way when you have habits)
+        if (formExpanded) {
         SurfaceCard(Modifier.fillMaxWidth()) {
             SectionHeading(if (editingId != null) "Edit habit" else "Add habit")
             if (simplifyPrivacy) {
@@ -334,6 +348,7 @@ internal fun HabitsScreen(
                                     titleDraft = ""
                                     cadenceName = HabitCadenceType.DAILY.storageValue
                                     targetDays = HABIT_FORMATION_REFERENCE_DAYS
+                                    showAddForm = false
                                 },
                             )
                         },
@@ -346,10 +361,12 @@ internal fun HabitsScreen(
                             titleDraft = ""
                             cadenceName = HabitCadenceType.DAILY.storageValue
                             targetDays = HABIT_FORMATION_REFERENCE_DAYS
+                            showAddForm = false
                         }) { Text("Cancel edit") }
                     }
                 }
             }
+        }
         }
 
         // Today's Habits List

@@ -105,10 +105,17 @@ internal fun ActivityHistory(
         }
         items(visible, key = { it.id }) { record ->
             SurfaceCard(Modifier.fillMaxWidth()) {
-                Text(privateLabel(simplifyPrivacy, record.details.title, "Private activity"), style = MaterialTheme.typography.titleLarge)
-                Text(privateLabel(simplifyPrivacy, record.details.category, "Private category"))
-                Text("${localActivityTime(record.start, zone)} → ${localActivityTime(record.end!!, zone)}")
-                Text("${durationText(record.actual ?: 0)} · ${record.method.name} · ${record.confidence.name}")
+                Text(privateLabel(simplifyPrivacy, record.details.title, "Private activity"), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${formatClockRange(record.start, record.end!!, zone)} · ${privateLabel(simplifyPrivacy, record.details.category, "Private category")}",
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "${durationText(record.actual ?: 0)} · ${record.method.name} · ${record.confidence.name}",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 val portion = (minOf(record.accountedEnd() ?: record.start, dayEnd) -
                     maxOf(record.start, dayStart)).coerceAtLeast(0)
                 if (portion != record.actual) Text("${durationText(portion)} on this date before overlap adjustment")

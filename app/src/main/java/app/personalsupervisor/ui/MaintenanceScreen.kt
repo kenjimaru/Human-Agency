@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,7 @@ internal fun MaintenanceScreen(
     var titleDraft by rememberSaveable { mutableStateOf("") }
     var noteDraft by rememberSaveable { mutableStateOf("") }
     var cadenceName by rememberSaveable { mutableStateOf(MaintenanceCadence.Weekly.name) }
+    var showAddForm by rememberSaveable { mutableStateOf(false) }
     val cadence = MaintenanceCadence.entries.firstOrNull { it.name == cadenceName } ?: MaintenanceCadence.Weekly
     var confirmDeleteRule by remember { mutableStateOf<RecurrenceRule?>(null) }
 
@@ -99,7 +101,18 @@ internal fun MaintenanceScreen(
         modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Heading("Maintenance")
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Heading("Maintenance")
+            if (!simplifyPrivacy && rules.isNotEmpty()) {
+                Button(onClick = { showAddForm = !showAddForm }) {
+                    Text(if (showAddForm) "Close" else "+ Add chore")
+                }
+            }
+        }
         Text(
             "Recurring chores and upkeep (separate from personal habits). Completing an item records its completion timestamp and schedules the next due date.",
             style = MaterialTheme.typography.bodySmall,
@@ -110,7 +123,8 @@ internal fun MaintenanceScreen(
             WarningNotice(privateLabel(simplifyPrivacy, msg, "Maintenance operation unavailable."))
         }
 
-        // Quick Add Maintenance Item
+        // Collapsible Add Maintenance Item (collapsed by default once rules exist)
+        if (showAddForm || rules.isEmpty()) {
         SurfaceCard(Modifier.fillMaxWidth()) {
             SectionHeading("Add maintenance item")
             if (simplifyPrivacy) {
@@ -156,11 +170,13 @@ internal fun MaintenanceScreen(
                         )
                         titleDraft = ""
                         noteDraft = ""
+                        showAddForm = false
                     },
                 ) {
                     Text("Add maintenance item")
                 }
             }
+        }
         }
 
         // Due / Overdue Queue

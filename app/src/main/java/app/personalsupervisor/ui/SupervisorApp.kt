@@ -322,21 +322,27 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                     TextButton(onClick = viewModel::closeEditor) { Text("Task unavailable. Return to dashboard") }
                                 }
                             }
-                            key.destination == AppDestination.DailyPlan ->
-                                PlanningContent(singleColumnContent, planning, activity, loaded.orEmpty(), zone, "plan", categories,
-                                    accountability, privateMode, tasksAvailable = loaded != null && taskReadError == null)
+                            key.destination == AppDestination.DailyPlan -> TodayTimelineScreen(
+                                modifier = singleColumnContent,
+                                records = records,
+                                tasks = loaded.orEmpty(),
+                                habitsVm = habitsViewModel,
+                                sleepVm = sleepViewModel,
+                                operationalVm = operational,
+                                today = today,
+                                zone = zone,
+                                simplifyPrivacy = privateMode,
+                                onOpenHistory = { activity.history.value = true },
+                                onOpenSleep = { planning.route.value = "sleep" },
+                                onOpenMaintenance = { planning.route.value = "maintenance" },
+                            )
                             key.destination == AppDestination.Tasks -> if (loaded == null) {
                                 Text(if (error == null) "Loading tasks…" else "Tasks unavailable")
                             } else {
-                                Column(singleColumnContent) {
-                                    ScreenTopBar(onBack = { navigate(AppDestination.CommandCenter) })
-                                    TaskListContent(Modifier.fillMaxWidth(), loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
-                                }
+                                TaskListContent(singleColumnContent, loaded, now, zone, busy, viewModel, activity, records, planning, privateMode)
                             }
-                            key.destination == AppDestination.Habits -> Column(singleColumnContent) {
-                                ScreenTopBar(onBack = { navigate(AppDestination.CommandCenter) })
-                                HabitsScreen(Modifier.fillMaxWidth(), habitsViewModel, today, privateMode)
-                            }
+                            key.destination == AppDestination.Habits ->
+                                HabitsScreen(singleColumnContent, habitsViewModel, today, privateMode)
                             key.destination == AppDestination.Settings ->
                                 V2SettingsScreen(
                                     modifier = singleColumnContent,
@@ -391,8 +397,27 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                 }
             }
 
-            Scaffold { insets ->
-                contentHost(Modifier.fillMaxSize().padding(insets))
+            val showTopLevelNav = activityEditor == null &&
+                !activityHistory &&
+                planningRoute == null &&
+                editor == null &&
+                !dedicatedMode
+
+            Scaffold(
+                bottomBar = {
+                    if (showTopLevelNav && layout == AdaptiveLayout.Compact) {
+                        V2BottomNavigationBar(destination, ::navigate)
+                    }
+                },
+            ) { insets ->
+                if (showTopLevelNav && layout != AdaptiveLayout.Compact) {
+                    Row(Modifier.fillMaxSize().padding(insets)) {
+                        V2NavigationRail(destination, ::navigate)
+                        contentHost(Modifier.weight(1f).fillMaxSize())
+                    }
+                } else {
+                    contentHost(Modifier.fillMaxSize().padding(insets))
+                }
             }
         }
         ActivityMessages(activity, privateMode)
@@ -848,6 +873,78 @@ private fun PrimaryNavigation(
 }
 
 @Composable
+private fun V2BottomNavigationBar(
+    destination: AppDestination,
+    onNavigate: (AppDestination) -> Unit,
+) {
+    val tabs = listOf(
+        Triple(AppDestination.CommandCenter, "Home", AppIcons.CommandCenter),
+        Triple(AppDestination.Tasks, "Tasks", AppIcons.Tasks),
+        Triple(AppDestination.Habits, "Habits", AppIcons.Habits),
+        Triple(AppDestination.DailyPlan, "Today", AppIcons.Timeline),
+        Triple(AppDestination.Settings, "Settings", AppIcons.Settings),
+    )
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+    ) {
+        tabs.forEach { (dest, label, icon) ->
+            NavigationBarItem(
+                selected = destination == dest,
+                onClick = { onNavigate(dest) },
+                icon = { Icon(icon, contentDescription = label) },
+                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun V2NavigationRail(
+    destination: AppDestination,
+    onNavigate: (AppDestination) -> Unit,
+) {
+    val tabs = listOf(
+        Triple(AppDestination.CommandCenter, "Home", AppIcons.CommandCenter),
+        Triple(AppDestination.Tasks, "Tasks", AppIcons.Tasks),
+        Triple(AppDestination.Habits, "Habits", AppIcons.Habits),
+        Triple(AppDestination.DailyPlan, "Today", AppIcons.Timeline),
+        Triple(AppDestination.Settings, "Settings", AppIcons.Settings),
+    )
+    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        tabs.forEach { (dest, label, icon) ->
+            NavigationRailItem(
+                selected = destination == dest,
+                onClick = { onNavigate(dest) },
+                icon = { Icon(icon, contentDescription = label) },
+                label = {
+                    Text(
+                        label,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
 private fun TaskCard(
     task: Task,
     now: Instant,
@@ -862,21 +959,46 @@ private fun TaskCard(
 ) {
     val details = task.details
     SurfaceCard(Modifier.fillMaxWidth()) {
-        Text(privateLabel(simplifyPrivacy, details.title, "Private task"), style = MaterialTheme.typography.titleMedium)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                privateLabel(simplifyPrivacy, details.title, "Private task"),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Options(
+                task.status.label,
+                TaskStatus.entries,
+                { it.label },
+                { viewModel.setStatus(task.id, it) },
+                enabled = !busy,
+            )
+        }
         if (!simplifyPrivacy) {
             details.description?.let {
-                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            details.category?.let {
-                Text("Category: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text("Importance: ${details.importance}/10", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        details.estimatedMinutes?.let {
-            Text("Estimate: $it min", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val metaParts = buildList {
+            if (!simplifyPrivacy) details.category?.let { add(it) }
+            add("Importance ${details.importance}/10")
+            details.estimatedMinutes?.let { add("${it}m est") }
+            if (worked > 0) add("Tracked ${durationText(worked)}")
         }
+        Text(
+            metaParts.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         details.deadline?.let {
-            Text("Deadline: ${it.localText(zone)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Deadline: ${it.localText(zone)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (task.isOverdue(now)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (task.status == TaskStatus.Completed) {
             task.completedAt?.let { finished ->
@@ -887,22 +1009,9 @@ private fun TaskCard(
                 )
             }
         }
-        if (worked > 0) {
-            Text("Recorded time ${durationText(worked)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        TextButton(onClick = onPlan) { Text("Task planning") }
-        TextButton(onClick = onStart) { Text("Start activity for task") }
-        val status = when {
-            task.isOverdue(now) -> StatusKind.Overdue
-            task.status == TaskStatus.Completed -> StatusKind.Completed
-            task.status == TaskStatus.InProgress -> StatusKind.Active
-            task.status == TaskStatus.Deferred -> StatusKind.Pending
-            else -> StatusKind.Pending
-        }
-        StatusIndicator(status)
-        Options(task.status.label, TaskStatus.entries, { it.label },
-            { viewModel.setStatus(task.id, it) }, enabled = !busy)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onStart) { Text("Start timer") }
+            TextButton(onClick = onPlan) { Text("Plan") }
             TextButton(enabled = !busy, onClick = { viewModel.openEditor(task.id) }) { Text("Edit") }
             TextButton(enabled = !busy, onClick = onDelete) { Text("Delete") }
         }

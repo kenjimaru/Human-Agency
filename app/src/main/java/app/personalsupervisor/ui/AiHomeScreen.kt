@@ -353,46 +353,46 @@ internal fun AiHomeScreen(
         }
     }
 
+    val syncBusy by aiVm.syncBusy.collectAsStateWithLifecycle()
+    val syncStatus by aiVm.syncStatus.collectAsStateWithLifecycle()
+
     Column(
-        modifier = modifier.fillMaxSize().imePadding().padding(top = 8.dp, bottom = 10.dp).testTag("command-center"),
+        modifier = modifier.fillMaxSize().imePadding().padding(top = 8.dp, bottom = 8.dp).testTag("command-center"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Minimal Top Header
+        // Clean Minimal Top Header (navigation now lives in bottom bar / rail)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text("Human Agency", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    today.toString(),
+                    "$today · ${if (syncBusy) "Syncing…" else syncStatus}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenHabits) {
-                    Icon(AppIcons.Habits, contentDescription = "Habits")
-                }
-                IconButton(onClick = onOpenMaintenance) {
-                    Icon(AppIcons.Maintenance, contentDescription = "Maintenance")
-                }
-                IconButton(onClick = onOpenTasks) {
-                    Icon(AppIcons.Tasks, contentDescription = "Tasks")
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(AppIcons.Settings, contentDescription = "Settings")
-                }
+            IconButton(
+                enabled = !syncBusy,
+                onClick = { aiVm.runSync("sync") },
+            ) {
+                Icon(
+                    AppIcons.Sync,
+                    contentDescription = "Sync now",
+                    tint = if (syncBusy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
-        // Glanceable Top Strip: Timer + Focus + 1-Tap Habits
+        // Redesigned 2-Row Glanceable Timer + Quick Chips Card
         SurfaceCard(Modifier.fillMaxWidth()) {
-            // Timer Row
+            // Row 1: Status + Primary Start/Stop Pill (never crushes vertically)
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (activeTimer != null) {
@@ -413,7 +413,7 @@ internal fun AiHomeScreen(
                             Modifier.size(8.dp).alpha(dotAlpha).clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary),
                         )
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text(
                                 privateLabel(simplifyPrivacy, activeTimer.details.title, "Active timer"),
                                 style = MaterialTheme.typography.titleSmall,
@@ -426,72 +426,87 @@ internal fun AiHomeScreen(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = onOpenHistory,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) { Text("History") }
-                        OutlinedButton(
-                            enabled = !activityBusy,
-                            onClick = { activityVm.stop(activeTimer) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        ) {
-                            Text("Stop")
-                        }
+                    OutlinedButton(
+                        enabled = !activityBusy,
+                        onClick = { activityVm.stop(activeTimer) },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Text("Stop", maxLines = 1, softWrap = false)
                     }
                 } else {
-                    Text(
-                        "No specified task",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(
-                            onClick = onOpenHistory,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) { Text("History") }
-                        TextButton(
-                            onClick = onOpenSleep,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) { Text("Sleep") }
-                        Button(
-                            enabled = !activityBusy,
-                            onClick = { activityVm.start() },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        ) {
-                            Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Start")
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "No specified task",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        todayMission?.let { mission ->
+                            Text(
+                                "Focus · ${privateLabel(simplifyPrivacy, mission.intention, "Private focus")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
                         }
+                    }
+                    Button(
+                        enabled = !activityBusy,
+                        onClick = { activityVm.start() },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Start", maxLines = 1, softWrap = false)
                     }
                 }
             }
 
-            // Focus Line
-            todayMission?.let { mission ->
+            // Focus line when timer is active
+            if (activeTimer != null && todayMission != null) {
                 Text(
-                    "Focus · ${privateLabel(simplifyPrivacy, mission.intention, "Private focus")}",
+                    "Focus · ${privateLabel(simplifyPrivacy, todayMission.intention, "Private focus")}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
 
-            // 1-Tap Habit Pills
-            if (activeHabits.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(activeHabits, key = { it.id }) { habit ->
-                        val p = computeHabitProgress(habit, checkIns, today)
-                        FilterChip(
-                            selected = p.completedToday,
-                            onClick = { habitsVm.toggleCheckIn(habit.id, today) },
-                            label = {
-                                Text(
-                                    privateLabel(simplifyPrivacy, habit.title, "Habit"),
-                                    maxLines = 1,
-                                )
-                            },
-                        )
-                    }
+            // Row 2: Compact Quick Chips (Sleep, Maintenance, History) + 1-Tap Habits
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenSleep,
+                        label = { Text("Sleep", maxLines = 1) },
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenMaintenance,
+                        label = { Text("Maintenance", maxLines = 1) },
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenHistory,
+                        label = { Text("History", maxLines = 1) },
+                    )
+                }
+                items(activeHabits, key = { it.id }) { habit ->
+                    val p = computeHabitProgress(habit, checkIns, today)
+                    FilterChip(
+                        selected = p.completedToday,
+                        onClick = { habitsVm.toggleCheckIn(habit.id, today) },
+                        label = {
+                            Text(
+                                (if (p.completedToday) "✓ " else "") + privateLabel(simplifyPrivacy, habit.title, "Habit"),
+                                maxLines = 1,
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -626,7 +641,7 @@ internal fun AiHomeScreen(
             )
         }
 
-        // Bottom Prompt Bar (Text + Voice + Send)
+        // Sleek Rounded Pill Chat Composer (Text + Mic + Send Icon Buttons)
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -635,9 +650,15 @@ internal fun AiHomeScreen(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text(if (isRecording) "Recording… tap Stop to send" else "Ask or tell me anything…") },
+                placeholder = {
+                    Text(
+                        if (isRecording) "Recording… tap Stop" else "Message Human Agency…",
+                        maxLines = 1,
+                    )
+                },
                 singleLine = true,
                 enabled = !isRecording,
+                shape = RoundedCornerShape(26.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(
                     onSend = {
@@ -667,12 +688,13 @@ internal fun AiHomeScreen(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 ) {
-                    Text("Stop")
+                    Text("Stop", maxLines = 1, softWrap = false)
                 }
             } else {
-                TextButton(
+                IconButton(
                     enabled = !sending,
                     onClick = {
                         val granted = ContextCompat.checkSelfPermission(
@@ -682,20 +704,28 @@ internal fun AiHomeScreen(
                         if (granted) startRecording()
                         else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
-                    Text("Voice")
+                    Icon(
+                        AppIcons.Mic,
+                        contentDescription = "Voice",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
-            }
-            Button(
-                enabled = !sending && !isRecording && input.isNotBlank(),
-                onClick = {
-                    val toSend = input
-                    input = ""
-                    aiVm.send(toSend, zone)
-                },
-            ) {
-                Text("Send")
+                IconButton(
+                    enabled = !sending && input.isNotBlank(),
+                    onClick = {
+                        val toSend = input
+                        input = ""
+                        aiVm.send(toSend, zone)
+                    },
+                ) {
+                    Icon(
+                        AppIcons.Send,
+                        contentDescription = "Send",
+                        tint = if (!sending && input.isNotBlank()) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -767,6 +797,8 @@ internal fun V2SettingsScreen(
     var sbEmail by rememberSaveable { mutableStateOf(initialCfg.email) }
     var sbPass by rememberSaveable { mutableStateOf(initialCfg.password) }
     var sbAuto by rememberSaveable { mutableStateOf(initialCfg.autoSync) }
+    var showApiKeyEditor by rememberSaveable { mutableStateOf(apiKeyDraft.isBlank()) }
+    var showSupabaseCreds by rememberSaveable { mutableStateOf(!initialCfg.isConfigured) }
     var configFileStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var chatBackupStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var backupRefresh by remember { mutableStateOf(0) }
@@ -867,7 +899,6 @@ internal fun V2SettingsScreen(
         modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTopBar(onBack = close)
         Heading("Settings")
 
         SettingsGroupCard("Quick Setup (Config File)") {
@@ -988,21 +1019,43 @@ internal fun V2SettingsScreen(
                     }
                 }
             }
-            OutlinedTextField(
-                value = apiKeyDraft,
-                onValueChange = { apiKeyDraft = it; keySavedNotice = null },
-                label = { Text("Google AI Studio API Key") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    aiVm.setApiKey(apiKeyDraft)
-                    keySavedNotice = if (apiKeyDraft.isBlank()) "API key cleared." else "API key saved locally."
-                }) { Text("Save key") }
-                TextButton(onClick = { aiVm.clearChat() }) { Text("Clear chat") }
+            if (apiKeyDraft.isNotBlank() && !showApiKeyEditor) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "AI Studio Free Tier key saved",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { showApiKeyEditor = true }) { Text("Edit key") }
+                        TextButton(onClick = { aiVm.clearChat() }) { Text("Clear chat") }
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = { apiKeyDraft = it; keySavedNotice = null },
+                    label = { Text("Google AI Studio API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        aiVm.setApiKey(apiKeyDraft)
+                        if (apiKeyDraft.isNotBlank()) showApiKeyEditor = false
+                        keySavedNotice = if (apiKeyDraft.isBlank()) "API key cleared." else "API key saved locally."
+                    }) { Text("Save key") }
+                    if (apiKeyDraft.isNotBlank()) {
+                        TextButton(onClick = { showApiKeyEditor = false }) { Text("Hide") }
+                    }
+                    TextButton(onClick = { aiVm.clearChat() }) { Text("Clear chat") }
+                }
             }
             keySavedNotice?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1026,41 +1079,58 @@ internal fun V2SettingsScreen(
         SettingsGroupCard("Cloud Sync (Supabase)") {
             val syncBusy by aiVm.syncBusy.collectAsStateWithLifecycle()
             val syncStatus by aiVm.syncStatus.collectAsStateWithLifecycle()
+            val supabaseReady = sbUrl.isNotBlank() && sbKey.isNotBlank() && sbEmail.isNotBlank() && sbPass.isNotBlank()
 
-            OutlinedTextField(
-                value = sbUrl,
-                onValueChange = { sbUrl = it },
-                label = { Text("Project URL (https://xxx.supabase.co)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = sbKey,
-                onValueChange = { sbKey = it },
-                label = { Text("Anon / Public Key") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = sbEmail,
-                onValueChange = { sbEmail = it },
-                label = { Text("Account Email") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = sbPass,
-                onValueChange = { sbPass = it },
-                label = { Text("Account Password") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (supabaseReady && !showSupabaseCreds) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Connected · $sbEmail",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showSupabaseCreds = true }) { Text("Edit") }
+                }
+            } else {
+                OutlinedTextField(
+                    value = sbUrl,
+                    onValueChange = { sbUrl = it },
+                    label = { Text("Project URL (https://xxx.supabase.co)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = sbKey,
+                    onValueChange = { sbKey = it },
+                    label = { Text("Anon / Public Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = sbEmail,
+                    onValueChange = { sbEmail = it },
+                    label = { Text("Account Email") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = sbPass,
+                    onValueChange = { sbPass = it },
+                    label = { Text("Account Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1076,12 +1146,16 @@ internal fun V2SettingsScreen(
                 Text("Auto-sync (on open, every 5 min, on close)")
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !syncBusy,
-                    onClick = {
-                        aiVm.saveSupabaseConfig(SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto))
-                    },
-                ) { Text("Save") }
+                if (showSupabaseCreds || !supabaseReady) {
+                    Button(
+                        enabled = !syncBusy,
+                        onClick = {
+                            val cfg = SupabaseConfig(sbUrl, sbKey, sbEmail, sbPass, sbAuto)
+                            aiVm.saveSupabaseConfig(cfg)
+                            if (cfg.isConfigured) showSupabaseCreds = false
+                        },
+                    ) { Text("Save") }
+                }
                 OutlinedButton(
                     enabled = !syncBusy,
                     onClick = {
