@@ -403,15 +403,24 @@ internal fun AiHomeScreen(
                     maxLines = 1,
                 )
             }
-            IconButton(
-                enabled = !syncBusy,
-                onClick = { aiVm.runSync("sync") },
-            ) {
-                Icon(
-                    AppIcons.Sync,
-                    contentDescription = "Sync now",
-                    tint = if (syncBusy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    enabled = !syncBusy,
+                    onClick = { aiVm.runSync("sync") },
+                ) {
+                    Icon(
+                        AppIcons.Sync,
+                        contentDescription = "Sync now",
+                        tint = if (syncBusy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        AppIcons.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -1005,6 +1014,7 @@ internal fun V2SettingsScreen(
         modifier.imePadding().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        ScreenTopBar(onBack = close)
         Heading("Settings")
 
         SettingsGroupCard("Quick Setup (Config File)") {

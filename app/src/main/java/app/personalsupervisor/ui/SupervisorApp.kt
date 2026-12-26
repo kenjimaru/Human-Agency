@@ -86,6 +86,7 @@ private enum class AppDestination(val label: String) {
     DailyPlan("Daily Plan"),
     Tasks("Tasks"),
     Habits("Habits"),
+    Maintenance("Maintenance"),
     Settings("Settings"),
 }
 
@@ -335,7 +336,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 simplifyPrivacy = privateMode,
                                 onOpenHistory = { activity.history.value = true },
                                 onOpenSleep = { planning.route.value = "sleep" },
-                                onOpenMaintenance = { planning.route.value = "maintenance" },
+                                onOpenMaintenance = { navigate(AppDestination.Maintenance) },
                             )
                             key.destination == AppDestination.Tasks -> if (loaded == null) {
                                 Text(if (error == null) "Loading tasks…" else "Tasks unavailable")
@@ -344,6 +345,8 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                             }
                             key.destination == AppDestination.Habits ->
                                 HabitsScreen(singleColumnContent, habitsViewModel, today, privateMode)
+                            key.destination == AppDestination.Maintenance ->
+                                MaintenanceScreen(singleColumnContent, operational, now, zone, privateMode)
                             key.destination == AppDestination.Settings ->
                                 V2SettingsScreen(
                                     modifier = singleColumnContent,
@@ -365,7 +368,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 zone = zone,
                                 simplifyPrivacy = privateMode,
                                 onOpenHabits = { navigate(AppDestination.Habits) },
-                                onOpenMaintenance = { planning.route.value = "maintenance" },
+                                onOpenMaintenance = { navigate(AppDestination.Maintenance) },
                                 onOpenSleep = { planning.route.value = "sleep" },
                                 onOpenTasks = { navigate(AppDestination.Tasks) },
                                 onOpenHistory = { activity.history.value = true },
@@ -816,6 +819,7 @@ private fun AppDestination.icon() = when (this) {
     AppDestination.DailyPlan -> AppIcons.DailyPlan
     AppDestination.Tasks -> AppIcons.Tasks
     AppDestination.Habits -> AppIcons.Habits
+    AppDestination.Maintenance -> AppIcons.Maintenance
     AppDestination.Settings -> AppIcons.Settings
 }
 
@@ -885,8 +889,8 @@ private fun V2BottomNavigationBar(
         Triple(AppDestination.CommandCenter, "Home", AppIcons.CommandCenter),
         Triple(AppDestination.Tasks, "Tasks", AppIcons.Tasks),
         Triple(AppDestination.Habits, "Habits", AppIcons.Habits),
+        Triple(AppDestination.Maintenance, "Chores", AppIcons.Maintenance),
         Triple(AppDestination.DailyPlan, "Today", AppIcons.Timeline),
-        Triple(AppDestination.Settings, "Settings", AppIcons.Settings),
     )
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -919,6 +923,7 @@ private fun V2NavigationRail(
         Triple(AppDestination.CommandCenter, "Home", AppIcons.CommandCenter),
         Triple(AppDestination.Tasks, "Tasks", AppIcons.Tasks),
         Triple(AppDestination.Habits, "Habits", AppIcons.Habits),
+        Triple(AppDestination.Maintenance, "Chores", AppIcons.Maintenance),
         Triple(AppDestination.DailyPlan, "Today", AppIcons.Timeline),
         Triple(AppDestination.Settings, "Settings", AppIcons.Settings),
     )
