@@ -1,5 +1,6 @@
 package app.personalsupervisor.ui
 
+import android.app.DatePickerDialog
 import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -455,9 +456,11 @@ internal fun HabitsScreen(
                         )
                     }
 
-                    // 30-day mini heatmap strip
+                    // 30-day mini heatmap strip (tap any dot to toggle past check-in)
                     if (progress.lastThirtyDays.isNotEmpty()) {
-                        ThirtyDayHeatmap(progress.lastThirtyDays)
+                        ThirtyDayHeatmap(progress.lastThirtyDays) { date ->
+                            vm.toggleCheckIn(habit.id, date)
+                        }
                     }
 
                     Row(
@@ -465,8 +468,26 @@ internal fun HabitsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SevenDayDots(progress.lastSevenDays)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SevenDayDots(progress.lastSevenDays) { date ->
+                            vm.toggleCheckIn(habit.id, date)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TextButton(onClick = {
+                                val picker = DatePickerDialog(
+                                    context,
+                                    { _, year, month, day ->
+                                        val picked = LocalDate.of(year, month + 1, day)
+                                        if (!picked.isAfter(today)) {
+                                            vm.toggleCheckIn(habit.id, picked)
+                                        }
+                                    },
+                                    today.year,
+                                    today.monthValue - 1,
+                                    today.dayOfMonth,
+                                )
+                                picker.datePicker.maxDate = System.currentTimeMillis()
+                                picker.show()
+                            }) { Text("Past day") }
                             if (!simplifyPrivacy) {
                                 TextButton(onClick = {
                                     editingId = habit.id
@@ -562,17 +583,21 @@ private fun HabitCheckCircle(completed: Boolean, label: String) {
 }
 
 @Composable
-private fun SevenDayDots(dots: List<HabitDayDot>) {
+private fun SevenDayDots(
+    dots: List<HabitDayDot>,
+    onToggleDate: (LocalDate) -> Unit = {},
+) {
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         dots.forEach { dot ->
             val fill = if (dot.completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest
             val stroke = if (dot.completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
             Box(
                 Modifier
-                    .size(10.dp)
+                    .size(12.dp)
                     .clip(CircleShape)
                     .background(fill)
                     .border(1.dp, stroke, CircleShape)
+                    .clickable { onToggleDate(dot.date) }
                     .semantics {
                         contentDescription = if (dot.completed) "${dot.date}: done" else "${dot.date}: not done"
                     },
@@ -583,10 +608,13 @@ private fun SevenDayDots(dots: List<HabitDayDot>) {
 }
 
 @Composable
-private fun ThirtyDayHeatmap(days: List<HabitDayDot>) {
+private fun ThirtyDayHeatmap(
+    days: List<HabitDayDot>,
+    onToggleDate: (LocalDate) -> Unit = {},
+) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
     ) {
         days.forEach { dot ->
@@ -597,9 +625,10 @@ private fun ThirtyDayHeatmap(days: List<HabitDayDot>) {
             }
             Box(
                 Modifier
-                    .size(7.dp)
+                    .size(9.dp)
                     .clip(CircleShape)
                     .background(fill)
+                    .clickable { onToggleDate(dot.date) }
                     .semantics {
                         contentDescription = if (dot.completed) "${dot.date}: done" else "${dot.date}: missed"
                     },

@@ -8,10 +8,14 @@ import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -90,6 +96,7 @@ import app.personalsupervisor.sync.SupabaseConfig
 import app.personalsupervisor.sync.SupabaseSyncOutcome
 import app.personalsupervisor.sync.SupabaseSyncRepository
 import app.personalsupervisor.domain.ActivityRecord
+import app.personalsupervisor.domain.computeDailyPulse
 import app.personalsupervisor.domain.computeHabitProgress
 import java.time.LocalDate
 import java.time.ZoneId
@@ -292,6 +299,7 @@ internal fun AiHomeScreen(
     modifier: Modifier,
     aiVm: AiHomeViewModel,
     habitsVm: HabitsViewModel,
+    sleepVm: SleepViewModel,
     activityVm: ActivityViewModel,
     strategicVm: StrategicMissionViewModel?,
     records: List<ActivityRecord>,
@@ -303,6 +311,7 @@ internal fun AiHomeScreen(
     onOpenSleep: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenToday: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val messages by aiVm.messages.collectAsStateWithLifecycle()
@@ -311,6 +320,7 @@ internal fun AiHomeScreen(
     val budget by aiVm.budget.collectAsStateWithLifecycle()
     val habits by habitsVm.habits.collectAsStateWithLifecycle()
     val checkIns by habitsVm.checkIns.collectAsStateWithLifecycle()
+    val sleepLogs by sleepVm.logs.collectAsStateWithLifecycle()
     val missions = strategicVm?.missions?.collectAsStateWithLifecycle()?.value.orEmpty()
     val reading by activityVm.reading.collectAsStateWithLifecycle()
     val activityBusy by activityVm.busy.collectAsStateWithLifecycle()
@@ -318,6 +328,24 @@ internal fun AiHomeScreen(
     val activeTimer = remember(records) { records.firstOrNull { it.active } }
     val todayMission = remember(missions, today) { missions.firstOrNull { it.localDate == today } }
     val activeHabits = remember(habits) { habits.filter { !it.archived } }
+    val dayStart = remember(today, zone) { today.atStartOfDay(zone).toInstant().toEpochMilli() }
+    val dayEnd = remember(today, zone) { today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() }
+    val focusMillisToday = remember(records, dayStart, dayEnd, reading) {
+        val finished = records
+            .filter { !it.active && it.start < dayEnd && ((it.end ?: it.start) > dayStart || it.start >= dayStart) }
+            .sumOf { it.actual ?: 0L }
+        val activeMs = activeTimer?.timing(reading)?.first ?: 0L
+        finished + activeMs
+    }
+    val habitsDoneToday = remember(activeHabits, checkIns, today) {
+        activeHabits.count { computeHabitProgress(it, checkIns, today).completedToday }
+    }
+    val latestSleepMin = remember(sleepLogs) {
+        sleepLogs.firstOrNull()?.let { (it.wakeEpochMillis - it.sleepEpochMillis) / 60_000L }
+    }
+    val dailyPulse = remember(focusMillisToday, habitsDoneToday, activeHabits.size, latestSleepMin) {
+        computeDailyPulse(focusMillisToday, habitsDoneToday, activeHabits.size, latestSleepMin)
+    }
 
     val context = LocalContext.current
     var input by rememberSaveable { mutableStateOf("") }
@@ -387,14 +415,18 @@ internal fun AiHomeScreen(
             }
         }
 
-        // Redesigned 2-Row Glanceable Timer + Quick Chips Card
-        SurfaceCard(Modifier.fillMaxWidth()) {
-            // Row 1: Status + Primary Start/Stop Pill (never crushes vertically)
+        // 3.0 Cockpit Hero Card: Animated Daily Pulse Ring + Live Timer + AI Briefings + Quick Chips
+        CockpitHeroCard(Modifier.fillMaxWidth()) {
+            // Row 1: Daily Pulse Ring + Timer Status + Start/Stop Pill
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                DailyPulseRing(
+                    percent = dailyPulse.overallPercent,
+                    onClick = onOpenToday,
+                )
                 if (activeTimer != null) {
                     val (elapsed, _) = activeTimer.timing(reading)
                     val pulse = rememberInfiniteTransition(label = "AiTimerPulse")
@@ -404,59 +436,58 @@ internal fun AiHomeScreen(
                         animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
                         label = "AiTimerDot",
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Box(
-                            Modifier.size(8.dp).alpha(dotAlpha).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                        Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                Modifier.size(7.dp).alpha(dotAlpha).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
                             Text(
                                 privateLabel(simplifyPrivacy, activeTimer.details.title, "Active timer"),
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                             )
-                            Text(
-                                durationText(elapsed),
-                                style = MaterialTheme.typography.labelLarge.tabular(),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
                         }
+                        Text(
+                            "${durationText(elapsed)} · ${dailyPulse.headline}",
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
                     }
                     OutlinedButton(
                         enabled = !activityBusy,
                         onClick = { activityVm.stop(activeTimer) },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Text("Stop", maxLines = 1, softWrap = false)
                     }
                 } else {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             "No specified task",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                         )
-                        todayMission?.let { mission ->
-                            Text(
-                                "Focus · ${privateLabel(simplifyPrivacy, mission.intention, "Private focus")}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
+                        Text(
+                            todayMission?.let { "Focus · ${privateLabel(simplifyPrivacy, it.intention, "Private")}" }
+                                ?: "${dailyPulse.headline} · ${durationText(focusMillisToday)} today",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
                     }
                     Button(
                         enabled = !activityBusy,
                         onClick = { activityVm.start() },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text("Start", maxLines = 1, softWrap = false)
                     }
                 }
@@ -472,8 +503,34 @@ internal fun AiHomeScreen(
                 )
             }
 
-            // Row 2: Compact Quick Chips (Sleep, Maintenance, History) + 1-Tap Habits
+            // Row 2: AI Briefing / Recap + Quick Chips + 1-Tap Habits
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    FilterChip(
+                        selected = false,
+                        enabled = !sending,
+                        onClick = {
+                            aiVm.send(
+                                "Give me a concise Morning Briefing based on my sleep, open tasks, due maintenance, and habits. Suggest my #1 focus for today.",
+                                zone,
+                            )
+                        },
+                        label = { Text("☀ Morning briefing", maxLines = 1) },
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = false,
+                        enabled = !sending,
+                        onClick = {
+                            aiVm.send(
+                                "Give me an Evening Recap of today's focus time, finished tasks, and habit progress, plus 1 clear priority for tomorrow.",
+                                zone,
+                            )
+                        },
+                        label = { Text("☾ Evening recap", maxLines = 1) },
+                    )
+                }
                 item {
                     FilterChip(
                         selected = false,
@@ -732,6 +789,54 @@ internal fun AiHomeScreen(
 }
 
 @Composable
+private fun DailyPulseRing(
+    percent: Int,
+    onClick: () -> Unit,
+) {
+    val animatedSweep by animateFloatAsState(
+        targetValue = (percent.coerceIn(0, 100) / 100f) * 360f,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "DailyPulseSweep",
+    )
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val arcColor = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize().padding(3.dp)) {
+            val stroke = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = stroke,
+            )
+            if (animatedSweep > 0f) {
+                drawArc(
+                    color = arcColor,
+                    startAngle = -90f,
+                    sweepAngle = animatedSweep,
+                    useCenter = false,
+                    style = stroke,
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "$percent%",
+                style = MaterialTheme.typography.labelLarge.tabular(),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ChatBubble(message: AiChatMessage) {
     val alignment = if (message.isUser) Alignment.End else Alignment.Start
     val containerColor = if (message.isUser) {
@@ -777,6 +882,7 @@ internal fun V2SettingsScreen(
     modifier: Modifier,
     aiVm: AiHomeViewModel,
     themeMode: MutableState<ThemeMode>,
+    themePack: MutableState<ThemePack>,
     onPrivacyChange: (Boolean) -> Unit,
     close: () -> Unit,
 ) {
@@ -1200,6 +1306,55 @@ internal fun V2SettingsScreen(
                     },
                 )
                 Text("Privacy Mode (hide titles)")
+            }
+            Text("Theme Pack", style = MaterialTheme.typography.titleSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemePack.entries.forEach { pack ->
+                    val selected = themePack.value == pack
+                    Surface(
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            themePack.value = pack
+                            if (pack == ThemePack.DaylightPaper) {
+                                themeMode.value = ThemeMode.Light
+                            } else if (themeMode.value == ThemeMode.Light) {
+                                themeMode.value = ThemeMode.Dark
+                            }
+                        },
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(pack.previewBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(pack.previewAccent))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(pack.label, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    pack.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (selected) {
+                                Text("Active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->

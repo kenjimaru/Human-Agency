@@ -3,6 +3,7 @@ package app.personalsupervisor.ui
 import android.app.Activity
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -56,6 +58,36 @@ enum class ThemeMode(val label: String) {
     System("System"),
     Light("Light"),
     Dark("Dark"),
+}
+
+enum class ThemePack(
+    val label: String,
+    val subtitle: String,
+    val previewBg: Color,
+    val previewAccent: Color,
+    val isDarkPalette: Boolean,
+) {
+    MidnightGlass(
+        label = "Midnight Glass",
+        subtitle = "Deep obsidian & electric mint",
+        previewBg = Color(0xFF0A1018),
+        previewAccent = Color(0xFF52F7CE),
+        isDarkPalette = true,
+    ),
+    ObsidianGold(
+        label = "Obsidian Gold",
+        subtitle = "Warm charcoal & champagne gold",
+        previewBg = Color(0xFF120F0C),
+        previewAccent = Color(0xFFF2C166),
+        isDarkPalette = true,
+    ),
+    DaylightPaper(
+        label = "Daylight Paper",
+        subtitle = "Warm alabaster & forest emerald",
+        previewBg = Color(0xFFF7F4EC),
+        previewAccent = Color(0xFF0C5946),
+        isDarkPalette = false,
+    ),
 }
 
 enum class AdaptiveLayout { Compact, Medium, Expanded }
@@ -113,64 +145,96 @@ enum class StatusKind(val label: String, val symbol: String) {
     Stale("Stale", "↻"),
 }
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF0F5C4D),
+private val DaylightPaperColors = lightColorScheme(
+    primary = Color(0xFF0C5946),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD2F2E7),
-    onPrimaryContainer = Color(0xFF07332A),
-    secondary = Color(0xFF47635C),
+    primaryContainer = Color(0xFFCDEEE2),
+    onPrimaryContainer = Color(0xFF062E24),
+    secondary = Color(0xFF6B5A48),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD8E7E2),
-    onSecondaryContainer = Color(0xFF162E28),
-    tertiary = Color(0xFF3A5A78),
+    secondaryContainer = Color(0xFFEDE3D4),
+    onSecondaryContainer = Color(0xFF2B2117),
+    tertiary = Color(0xFFB85437),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFD6E7F7),
-    onTertiaryContainer = Color(0xFF102940),
-    background = Color(0xFFF4F7F6),
-    onBackground = Color(0xFF141D1B),
-    surface = Color(0xFFF4F7F6),
-    onSurface = Color(0xFF141D1B),
-    surfaceVariant = Color(0xFFE5ECEA),
-    onSurfaceVariant = Color(0xFF4E5E5A),
+    tertiaryContainer = Color(0xFFF9DDD4),
+    onTertiaryContainer = Color(0xFF3E160A),
+    background = Color(0xFFF7F4EC),
+    onBackground = Color(0xFF1A1815),
+    surface = Color(0xFFF7F4EC),
+    onSurface = Color(0xFF1A1815),
+    surfaceVariant = Color(0xFFEBE5D8),
+    onSurfaceVariant = Color(0xFF5A5348),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFEDF2F1),
-    surfaceContainer = Color(0xFFE5ECEA),
-    surfaceContainerHigh = Color(0xFFDCE5E3),
-    surfaceContainerHighest = Color(0xFFD2DDDA),
-    outline = Color(0xFF7A8B87),
-    outlineVariant = Color(0xFFCDD8D5),
+    surfaceContainerLow = Color(0xFFF1ECE1),
+    surfaceContainer = Color(0xFFEAE3D5),
+    surfaceContainerHigh = Color(0xFFE2DAC9),
+    surfaceContainerHighest = Color(0xFFD9CFBC),
+    outline = Color(0xFF8A8173),
+    outlineVariant = Color(0xFFD8D0C1),
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF6EE7C8),
-    onPrimary = Color(0xFF00382C),
-    primaryContainer = Color(0xFF0E3B33),
-    onPrimaryContainer = Color(0xFFC6F7E9),
-    secondary = Color(0xFF9FB8B1),
-    onSecondary = Color(0xFF162C27),
-    secondaryContainer = Color(0xFF223531),
-    onSecondaryContainer = Color(0xFFD6EAE4),
-    tertiary = Color(0xFF9CC3E6),
-    onTertiary = Color(0xFF0F2D45),
-    tertiaryContainer = Color(0xFF1C344A),
-    onTertiaryContainer = Color(0xFFD2E7FA),
-    background = Color(0xFF0D1214),
-    onBackground = Color(0xFFE6EEEC),
-    surface = Color(0xFF0D1214),
-    onSurface = Color(0xFFE6EEEC),
-    surfaceVariant = Color(0xFF182125),
-    onSurfaceVariant = Color(0xFF9EAEA9),
-    surfaceContainerLowest = Color(0xFF090D0F),
-    surfaceContainerLow = Color(0xFF131A1D),
-    surfaceContainer = Color(0xFF182125),
-    surfaceContainerHigh = Color(0xFF202B30),
-    surfaceContainerHighest = Color(0xFF28363C),
-    outline = Color(0xFF46565B),
-    outlineVariant = Color(0xFF273439),
-    error = Color(0xFFF2B8B5),
-    onError = Color(0xFF601410),
-    errorContainer = Color(0xFF4C1B1A),
-    onErrorContainer = Color(0xFFFCDAD7),
+private val MidnightGlassColors = darkColorScheme(
+    primary = Color(0xFF52F7CE),
+    onPrimary = Color(0xFF003629),
+    primaryContainer = Color(0xFF0B3530),
+    onPrimaryContainer = Color(0xFFBDFCE9),
+    secondary = Color(0xFF8EC5E8),
+    onSecondary = Color(0xFF0B293D),
+    secondaryContainer = Color(0xFF152938),
+    onSecondaryContainer = Color(0xFFD1ECFF),
+    tertiary = Color(0xFFFFB870),
+    onTertiary = Color(0xFF3D2100),
+    tertiaryContainer = Color(0xFF3B2610),
+    onTertiaryContainer = Color(0xFFFFDFC0),
+    background = Color(0xFF080C12),
+    onBackground = Color(0xFFEAF2F5),
+    surface = Color(0xFF080C12),
+    onSurface = Color(0xFFEAF2F5),
+    surfaceVariant = Color(0xFF141D28),
+    onSurfaceVariant = Color(0xFF96A7B8),
+    surfaceContainerLowest = Color(0xFF05080D),
+    surfaceContainerLow = Color(0xFF0F1620),
+    surfaceContainer = Color(0xFF141E2B),
+    surfaceContainerHigh = Color(0xFF1B2736),
+    surfaceContainerHighest = Color(0xFF233244),
+    outline = Color(0xFF3E5266),
+    outlineVariant = Color(0xFF223040),
+    error = Color(0xFFFF9B96),
+    onError = Color(0xFF5A110E),
+    errorContainer = Color(0xFF471817),
+    onErrorContainer = Color(0xFFFFDAD8),
+)
+
+private val ObsidianGoldColors = darkColorScheme(
+    primary = Color(0xFFF2C166),
+    onPrimary = Color(0xFF382600),
+    primaryContainer = Color(0xFF3A2B12),
+    onPrimaryContainer = Color(0xFFFFE5B4),
+    secondary = Color(0xFFCBB69B),
+    onSecondary = Color(0xFF2D2317),
+    secondaryContainer = Color(0xFF2B231B),
+    onSecondaryContainer = Color(0xFFEBDEC9),
+    tertiary = Color(0xFF8FD4B6),
+    onTertiary = Color(0xFF083526),
+    tertiaryContainer = Color(0xFF163329),
+    onTertiaryContainer = Color(0xFFC9F2DF),
+    background = Color(0xFF0E0C0A),
+    onBackground = Color(0xFFF3ECE2),
+    surface = Color(0xFF0E0C0A),
+    onSurface = Color(0xFFF3ECE2),
+    surfaceVariant = Color(0xFF1D1814),
+    onSurfaceVariant = Color(0xFFB3A697),
+    surfaceContainerLowest = Color(0xFF090806),
+    surfaceContainerLow = Color(0xFF161310),
+    surfaceContainer = Color(0xFF1D1814),
+    surfaceContainerHigh = Color(0xFF26201A),
+    surfaceContainerHighest = Color(0xFF302821),
+    outline = Color(0xFF594D40),
+    outlineVariant = Color(0xFF332B23),
+    error = Color(0xFFF5A39B),
+    onError = Color(0xFF5C1510),
+    errorContainer = Color(0xFF4A1B18),
+    onErrorContainer = Color(0xFFFCDAD6),
 )
 
 private val BaseTypography = Typography()
@@ -211,21 +275,51 @@ fun rememberThemeMode(): MutableState<ThemeMode> {
 }
 
 @Composable
-fun SupervisorTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
+fun rememberThemePack(): MutableState<ThemePack> {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("personal_command_center", Context.MODE_PRIVATE)
+    }
+    return remember(preferences) {
+        val saved = preferences.getString("theme_pack", ThemePack.MidnightGlass.name)
+        mutableStateOf(ThemePack.entries.firstOrNull { it.name == saved } ?: ThemePack.MidnightGlass)
+    }.also { state ->
+        state.value.let { pack ->
+            preferences.edit().putString("theme_pack", pack.name).apply()
+        }
+    }
+}
+
+@Composable
+fun SupervisorTheme(
+    themeMode: ThemeMode,
+    themePack: ThemePack = ThemePack.MidnightGlass,
+    content: @Composable () -> Unit,
+) {
     val systemDark = isSystemInDarkTheme()
-    val dark = themeMode == ThemeMode.Dark || (themeMode == ThemeMode.System && systemDark)
+    val dark = when (themeMode) {
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+        ThemeMode.System -> if (themePack == ThemePack.DaylightPaper) false else systemDark || themePack.isDarkPalette
+    }
+    val scheme = when {
+        !dark || themePack == ThemePack.DaylightPaper -> DaylightPaperColors
+        themePack == ThemePack.ObsidianGold -> ObsidianGoldColors
+        else -> MidnightGlassColors
+    }
+    val isLightBars = scheme == DaylightPaperColors
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
+                isAppearanceLightStatusBars = isLightBars
+                isAppearanceLightNavigationBars = isLightBars
             }
         }
     }
     androidx.compose.material3.MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
+        colorScheme = scheme,
         typography = AppTypography,
         shapes = AppShapes,
         content = content,
@@ -267,6 +361,32 @@ internal fun SurfaceCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+internal fun CockpitHeroCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val grad = Brush.linearGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            MaterialTheme.colorScheme.surfaceContainerLow,
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        ),
+    )
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(grad).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content,
+        )
     }
 }
 

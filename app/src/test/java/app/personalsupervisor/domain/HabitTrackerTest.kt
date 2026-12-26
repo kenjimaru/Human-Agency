@@ -128,4 +128,20 @@ class HabitTrackerTest {
         assertEquals(90, complex90.targetFormationDays)
         assertTrue("90-day target should be lower than 21-day target after 21 days", complex90.strengthPercent < simpleResult.strengthPercent)
     }
+
+    @Test
+    fun dailyPulseBlendsFocusHabitsAndSleepCleanly() {
+        val fresh = computeDailyPulse(0L, 0, 2, null)
+        assertEquals(0, fresh.overallPercent)
+        assertEquals("Fresh start", fresh.headline)
+
+        val peak = computeDailyPulse(
+            focusMillisToday = 180L * 60_000L,
+            habitsDoneToday = 3,
+            totalActiveHabits = 3,
+            latestSleepMinutes = 450L,
+        )
+        assertEquals(100, peak.overallPercent)
+        assertEquals("Peak flow", peak.headline)
+    }
 }

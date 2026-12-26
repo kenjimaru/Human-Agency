@@ -134,6 +134,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
     }
     var privateMode by rememberSaveable { mutableStateOf(readDashboardPreferences(context).simplifyPrivacy) }
     val themeMode = rememberThemeMode()
+    val themePack = rememberThemePack()
     var dedicatedMode by rememberSaveable { mutableStateOf(false) }
     var destination by rememberSaveable { mutableStateOf(AppDestination.CommandCenter) }
     var reviewOrigin by rememberSaveable { mutableStateOf<String?>(null) }
@@ -182,7 +183,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
         }
     }
     val presentationState = rememberSaveableStateHolder()
-    SupervisorTheme(themeMode.value) {
+    SupervisorTheme(themeMode.value, themePack.value) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val layout = adaptiveLayout(maxWidth.value)
             val content = Modifier.widthIn(max = if (layout == AdaptiveLayout.Expanded) 1120.dp else 720.dp)
@@ -348,6 +349,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                     modifier = singleColumnContent,
                                     aiVm = aiViewModel,
                                     themeMode = themeMode,
+                                    themePack = themePack,
                                     onPrivacyChange = { privateMode = it },
                                     close = { navigate(AppDestination.CommandCenter) },
                                 )
@@ -355,6 +357,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 modifier = singleColumnContent,
                                 aiVm = aiViewModel,
                                 habitsVm = habitsViewModel,
+                                sleepVm = sleepViewModel,
                                 activityVm = activity,
                                 strategicVm = strategic,
                                 records = records,
@@ -366,6 +369,7 @@ internal fun SupervisorApp(viewModel: DashboardViewModel, activity: ActivityView
                                 onOpenSleep = { planning.route.value = "sleep" },
                                 onOpenTasks = { navigate(AppDestination.Tasks) },
                                 onOpenHistory = { activity.history.value = true },
+                                onOpenToday = { navigate(AppDestination.DailyPlan) },
                                 onOpenSettings = { navigate(AppDestination.Settings) },
                             )
                         }
